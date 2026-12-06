@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>تسميع الأدعية والخطب · نسخة 31</title>
+<title>تسميع الأدعية والخطب · نسخة 32</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎙️</text></svg>">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Cairo:wght@400;600&display=swap">
 <style>
@@ -186,6 +186,10 @@ function feed(list,final){
 function recent(h){if(rp!==null&&rp+1<pos&&same(h,words[rp+1].n))return rp+1;for(let j=1;j<=15&&pos-j>=0;j++)if(same(h,words[pos-j].n))return pos-j;return -1}
 function finish(){mark();stats();stop();const d=document.createElement("div");d.className="done";d.textContent="أحسنت، أكملت النص";$("page").append(d);showReview()}
 
+(async()=>{try{if(!/github\.io$/.test(location.hostname))return;const cur=+((document.title.match(/(\d+)\s*$/)||[])[1]||0);
+  const r=await fetch(location.pathname+"?_="+Date.now(),{cache:"no-store"});if(!r.ok)return;const t=await r.text();
+  const m=t.match(/<title>[^<]*?(\d+)\s*<\/title>/);const v=m?+m[1]:0;
+  if(v>cur){const u=new URL(location.href);u.searchParams.set("v",v);location.replace(u.toString())}}catch(_){}})();
 let DICT=null,dpc=0,dli=0;const DLANGS=["ar","ar-SA",null];
 (async()=>{try{if(typeof claude!=="undefined"){const d=await claude.use("dictation");if(d){DICT=d;
   d.onPartial(({text})=>{if(!text||!listening)return;const l=text.trim().split(/\s+/);consumed=Math.min(dpc,l.length);feed(l,false);dpc=consumed});
