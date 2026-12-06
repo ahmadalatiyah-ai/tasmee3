@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>تسميع الأدعية والخطب · نسخة 34</title>
+<title>تسميع الأدعية والخطب · نسخة 35</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎙️</text></svg>">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Cairo:wght@400;600&display=swap">
 <style>
@@ -121,8 +121,8 @@ function lev(a,b){const m=a.length,n=b.length;if(!m)return n;if(!n)return m;let 
 const ph=s=>s.replace(/ظ/g,"ض").replace(/(.)\1+/g,"$1");
 const same=(a,b)=>{if(!a||!b)return false;a=ph(a);b=ph(b);if(Math.min(a.length,b.length)>=2&&(a==="ا"+b||b==="ا"+a))return true;const sk=s=>s.replace(/ا/g,"").replace(/(.)\1+/g,"$1");if(b.length>=5&&sk(a)===sk(b)&&sk(b).length>=3)return true;const t=b.length<=2?0:b.length<=6?1:2;if(b.length===3&&a[0]!==b[0])return false;if(lev(a,b)<=t)return true;
   if(b.length>=5&&sk(b).length>=4&&lev(sk(a),sk(b))<=1)return true;
-  if(a.length>=5&&b.length>a.length&&b.length-a.length<=3&&b.endsWith(a))return true;
-  if(b.length>=5&&a.length>b.length&&a.length-b.length<=3&&a.endsWith(b))return true;
+  if(a.length>=4&&b.length>=6&&b.length>a.length&&b.length-a.length<=3&&b.endsWith(a))return true;
+  if(b.length>=4&&a.length>=6&&a.length>b.length&&a.length-b.length<=3&&a.endsWith(b))return true;
   const cr=x=>{x=x.replace(/^ال(?=..)/,"").replace(/ه$/,"");if(x.length>4)x=x.replace(/(?<=...)ت[ا]?$/,"");return x};
   const ca=cr(a),cb=cr(b);if(ca.length<3||cb.length<3)return false;
   if(ca===cb)return true;if(cb.length>=4&&(ca==="ا"+cb||cb==="ا"+ca))return true;
