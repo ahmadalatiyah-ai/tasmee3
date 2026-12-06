@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>تسميع الأدعية والخطب · نسخة 35</title>
+<title>تسميع الأدعية والخطب · نسخة 36</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎙️</text></svg>">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Cairo:wght@400;600&display=swap">
 <style>
@@ -119,7 +119,7 @@ const AR="٠١٢٣٤٥٦٧٨٩";const nm=n=>String(n).replace(/\d/g,d=>AR[d]);
 const norm=s=>s.replace(/[\u064B-\u065F\u0670\u0640\u06D6-\u06ED]/g,"").replace(/[أإآٱ]/g,"ا").replace(/ى/g,"ي").replace(/ة/g,"ه").replace(/ؤ/g,"و").replace(/ئ/g,"ي").replace(/[^\u0621-\u064A]/g,"").replace(/(?<=..)[ايى]$/,"ا");
 function lev(a,b){const m=a.length,n=b.length;if(!m)return n;if(!n)return m;let p=Array.from({length:n+1},(_,i)=>i);for(let i=1;i<=m;i++){let c=[i];for(let j=1;j<=n;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[n]}
 const ph=s=>s.replace(/ظ/g,"ض").replace(/(.)\1+/g,"$1");
-const same=(a,b)=>{if(!a||!b)return false;a=ph(a);b=ph(b);if(Math.min(a.length,b.length)>=2&&(a==="ا"+b||b==="ا"+a))return true;const sk=s=>s.replace(/ا/g,"").replace(/(.)\1+/g,"$1");if(b.length>=5&&sk(a)===sk(b)&&sk(b).length>=3)return true;const t=b.length<=2?0:b.length<=6?1:2;if(b.length===3&&a[0]!==b[0])return false;if(lev(a,b)<=t)return true;
+const same0=(a,b)=>{if(!a||!b)return false;a=ph(a);b=ph(b);if(Math.min(a.length,b.length)>=2&&(a==="ا"+b||b==="ا"+a))return true;const sk=s=>s.replace(/ا/g,"").replace(/(.)\1+/g,"$1");if(b.length>=5&&sk(a)===sk(b)&&sk(b).length>=3)return true;const t=b.length<=2?0:b.length<=6?1:2;if(b.length===3&&a[0]!==b[0])return false;if(lev(a,b)<=t)return true;
   if(b.length>=5&&sk(b).length>=4&&lev(sk(a),sk(b))<=1)return true;
   if(a.length>=4&&b.length>=6&&b.length>a.length&&b.length-a.length<=3&&b.endsWith(a))return true;
   if(b.length>=4&&a.length>=6&&a.length>b.length&&a.length-b.length<=3&&a.endsWith(b))return true;
@@ -127,6 +127,9 @@ const same=(a,b)=>{if(!a||!b)return false;a=ph(a);b=ph(b);if(Math.min(a.length,b
   const ca=cr(a),cb=cr(b);if(ca.length<3||cb.length<3)return false;
   if(ca===cb)return true;if(cb.length>=4&&(ca==="ا"+cb||cb==="ا"+ca))return true;
   return cb.length>=4&&lev(ca,cb)<=1&&(ca[0]===cb[0]||["قغك","سصث","تط","ذزظض","حخ"].some(g=>g.includes(ca[0])&&g.includes(cb[0])))};
+const sp=x=>x.replace(/^(?:و+ا?|ف)(?=.{3})/,"");
+const subs=(h,e)=>{let i=0;for(const c of e)if(c===h[i])i++;return i===h.length};
+const same=(a,b)=>{if(same0(a,b))return true;if(!a||!b)return false;const A=sp(a),B=sp(b);if((A!==a||B!==b)&&A.length>=2&&B.length>=3&&same0(A,B))return true;return B.length>=5&&A.length>=3&&B.length-A.length<=2&&A[0]===B[0]&&subs(A,B)};
 
 let rp=null,mode="word",log=[],t0=0,P={weak:{},last:0},words=[],pos=0,errs=0,hints=false,peek=false,rec=null,listening=false,consumed=0;
 
@@ -175,7 +178,7 @@ function feed(list,final){
       let rs=0;
       if(h1&&h2&&same(h1,w1.n)&&same(h2,w2.n))rs=1;
       else if(same(heard,w1.n)&&h1&&same(h1,w2.n))rs=2;
-      if(AUTOSKIP&&rs&&!words[pos].opt){logE(pos,"(لم يُلتقط)","hint");reveal(pos);words[pos].el.classList.add("skip");pos++;if(rs===1)consumed=k+1;touch();mark();stats();if(rs===2){k--}continue}
+      if((AUTOSKIP||words[pos].n.length<=2)&&rs&&!words[pos].opt){logE(pos,"(لم يُلتقط)","hint");reveal(pos);words[pos].el.classList.add("skip");pos++;if(rs===1)consumed=k+1;touch();mark();stats();if(rs===2){k--}continue}
     }
     if(same(heard,words[pos].n)){rp=null;const wk=words[pos];if(!wk.miss&&P.weak[wk.key]){if(--P.weak[wk.key]<=0)delete P.weak[wk.key];saveProg()}reveal(pos);pos++;consumed=k+1;touch();if(pos<words.length&&words.slice(pos).every(x=>x.opt)){for(let q=pos;q<words.length;q++){show(q);words[q].el.classList.add("skip")}pos=words.length}
       if(pos>=words.length){finish();return}}
