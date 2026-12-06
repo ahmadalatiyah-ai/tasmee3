@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>تسميع الأدعية والخطب · نسخة 32</title>
+<title>تسميع الأدعية والخطب · نسخة 33</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎙️</text></svg>">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Cairo:wght@400;600&display=swap">
 <style>
@@ -64,6 +64,7 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--ink);outline-o
   <button id="bReset">إعادة</button>
   <button class="mic" id="bMic" aria-label="ميكروفون">🎙</button>
   <button id="bHint">تلميح</button>
+  <button id="bAuto"></button>
   <button id="bMode" hidden>الكشف: كلمة</button>
   <button id="bRW">اكشف الكلمة</button>
   <button id="bRS">اكشف الجملة</button>
@@ -171,7 +172,7 @@ function feed(list,final){
       let rs=0;
       if(h1&&h2&&same(h1,w1.n)&&same(h2,w2.n))rs=1;
       else if(same(heard,w1.n)&&h1&&same(h1,w2.n))rs=2;
-      if(rs&&!words[pos].opt){logE(pos,"(لم يُلتقط)","hint");reveal(pos);words[pos].el.classList.add("skip");pos++;if(rs===1)consumed=k+1;touch();mark();stats();if(rs===2){k--}continue}
+      if(AUTOSKIP&&rs&&!words[pos].opt){logE(pos,"(لم يُلتقط)","hint");reveal(pos);words[pos].el.classList.add("skip");pos++;if(rs===1)consumed=k+1;touch();mark();stats();if(rs===2){k--}continue}
     }
     if(same(heard,words[pos].n)){rp=null;const wk=words[pos];if(!wk.miss&&P.weak[wk.key]){if(--P.weak[wk.key]<=0)delete P.weak[wk.key];saveProg()}reveal(pos);pos++;consumed=k+1;touch();if(pos<words.length&&words.slice(pos).every(x=>x.opt)){for(let q=pos;q<words.length;q++){show(q);words[q].el.classList.add("skip")}pos=words.length}
       if(pos>=words.length){finish();return}}
@@ -190,6 +191,7 @@ function finish(){mark();stats();stop();const d=document.createElement("div");d.
   const r=await fetch(location.pathname+"?_="+Date.now(),{cache:"no-store"});if(!r.ok)return;const t=await r.text();
   const m=t.match(/<title>[^<]*?(\d+)\s*<\/title>/);const v=m?+m[1]:0;
   if(v>cur){const u=new URL(location.href);u.searchParams.set("v",v);location.replace(u.toString())}}catch(_){}})();
+let AUTOSKIP=false;try{AUTOSKIP=localStorage.getItem("autoskip")==="1"}catch(_){}
 let DICT=null,dpc=0,dli=0;const DLANGS=["ar","ar-SA",null];
 (async()=>{try{if(typeof claude!=="undefined"){const d=await claude.use("dictation");if(d){DICT=d;
   d.onPartial(({text})=>{if(!text||!listening)return;const l=text.trim().split(/\s+/);consumed=Math.min(dpc,l.length);feed(l,false);dpc=consumed});
@@ -221,6 +223,8 @@ fill();
 $("sel").onchange=loadSel;
 $("bMic").onclick=()=>listening?stop():start();
 $("bReset").onclick=()=>{stop();build(window.built,window.builtNos)};
+const showAuto=()=>{$("bAuto").textContent="تخطي تلقائي: "+(AUTOSKIP?"تشغيل":"إيقاف");$("bAuto").classList.toggle("on",AUTOSKIP)};showAuto();
+$("bAuto").onclick=()=>{AUTOSKIP=!AUTOSKIP;try{localStorage.setItem("autoskip",AUTOSKIP?"1":"0")}catch(_){}showAuto()};
 $("bHint").onclick=()=>{hints=!hints;$("bHint").classList.toggle("on",hints);words.forEach(w=>{if(w.el.classList.contains("hid"))w.el.classList.toggle("hint",hints)})};
 $("bMode").onclick=()=>{stop();mode=mode==="word"?"sent":"word";$("bMode").textContent="الكشف: "+(mode==="word"?"كلمة":"جملة");$("page").querySelectorAll(".done").forEach(e=>e.remove());reset();$("msg").textContent=mode==="word"?"تظهر كل كلمة بعد قراءتها":"تظهر الجملة كاملة بعد ما تكملها"};
 $("bPeek").onclick=()=>{peek=!peek;$("bPeek").classList.toggle("on",peek);$("page").querySelectorAll(".w.hid").forEach(e=>{e.style.color=peek?"var(--muted)":""})};
