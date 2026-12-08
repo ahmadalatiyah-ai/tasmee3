@@ -1,0 +1,31 @@
+name: ios-build
+on:
+  push:
+    paths: ["ios/**", ".github/workflows/ios-build.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          set +e
+          cd ios
+          brew install xcodegen > ../build.log 2>&1
+          xcodegen generate >> ../build.log 2>&1
+          xcodebuild -project Tasmee3.xcodeproj -scheme Tasmee3 -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build > ../xcb.log 2>&1
+          echo "exit=$?" >> ../build.log
+          grep -E "error:|warning: unre|BUILD (SUCCEEDED|FAILED)" ../xcb.log | sort -u | head -80 >> ../build.log
+          tail -40 ../xcb.log >> ../build.log
+      - name: Publish log
+        run: |
+          mkdir /tmp/out && cp build.log /tmp/out/
+          git config user.name github-actions && git config user.email a@b.c
+          git checkout --orphan build-logs
+          git rm -rf . -q
+          cp /tmp/out/build.log .
+          git add build.log && git commit -qm "build log ${{ github.sha }}"
+          git push -f origin build-logs

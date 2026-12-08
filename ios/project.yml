@@ -1,0 +1,20 @@
+name: Tasmee3
+options:
+  bundleIdPrefix: com.ahmad
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  Tasmee3:
+    type: application
+    platform: iOS
+    sources:
+      - path: Tasmee3
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ahmad.tasmee3
+        SWIFT_VERSION: "5.9"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "للتعرف على قراءتك"
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "لسماع قراءتك"
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
