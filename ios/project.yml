@@ -12,6 +12,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ahmad.tasmee3
+        DEVELOPMENT_TEAM: 68644825U4
+        CODE_SIGN_STYLE: Automatic
         SWIFT_VERSION: "5.9"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "للتعرف على قراءتك"

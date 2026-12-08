@@ -76,6 +76,7 @@ final class SpeechEngine: NSObject, ObservableObject {
     func stop() {
         generation += 1
         listening = false
+        if status == "اقرأ الآن…" { status = "" }
         lock.lock()
         request?.endAudio()
         request = nil
