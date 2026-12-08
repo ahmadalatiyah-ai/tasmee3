@@ -268,7 +268,10 @@ struct ContentView: View {
         speech.onWords = { words, final in
             session.heardNow = words.suffix(8).joined(separator: " ")
             session.feed(words, final: final)
-            if final { session.taskStarted() }
+            if final {
+                LogFile.write("سُمع (نهائي): \(words.joined(separator: " ")) — الموضع \(session.pos)")
+                session.taskStarted()
+            }
         }
         speech.hints = { hintStrings() }
     }

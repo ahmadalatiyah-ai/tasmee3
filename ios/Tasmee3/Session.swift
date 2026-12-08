@@ -22,6 +22,43 @@ struct TextItem: Codable, Identifiable {
     var id: String { title }
 }
 
+/// Session log kept in the app's Documents folder (Documents/tasmee3-log.txt), so it can be
+/// read from a Mac over the cable with `xcrun devicectl device copy from` when a reading
+/// gets stuck, without screenshots.
+enum LogFile {
+    private static let queue = DispatchQueue(label: "tasmee3.log")
+    private static let formatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        return f
+    }()
+
+    static var url: URL? {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("tasmee3-log.txt")
+    }
+
+    static func write(_ line: String) {
+        let stamp = formatter.string(from: Date())
+        queue.async {
+            guard let url = url, let data = "\(stamp) \(line)\n".data(using: .utf8) else { return }
+            let fm = FileManager.default
+            // Keep it small: start over once it passes 2 MB (the previous one is kept as .old).
+            if let size = (try? fm.attributesOfItem(atPath: url.path))?[.size] as? Int, size > 2_000_000 {
+                let old = url.appendingPathExtension("old")
+                try? fm.removeItem(at: old)
+                try? fm.moveItem(at: url, to: old)
+            }
+            if let h = try? FileHandle(forWritingTo: url) {
+                h.seekToEndOfFile(); h.write(data); try? h.close()
+            } else {
+                try? data.write(to: url)
+            }
+        }
+    }
+}
+
 /// One memorisation session: hidden words, matching against what the recogniser heard.
 final class Session: ObservableObject {
     @Published var words: [Word] = []
@@ -84,6 +121,7 @@ final class Session: ObservableObject {
         words = out
         resetProgress()
         log.removeAll()
+        LogFile.write("=== بدء: \(item.title) (\(out.count) كلمة)")
     }
 
     func resetProgress() {
@@ -145,7 +183,10 @@ final class Session: ObservableObject {
         }
     }
 
-    func logEvent(_ s: String) { log.append(s) }
+    func logEvent(_ s: String) {
+        log.append(s)
+        LogFile.write(s)
+    }
 
     // MARK: optional spans
 
@@ -205,6 +246,18 @@ final class Session: ObservableObject {
             consumed = b + 1
             message = "اضغط الميكروفون وابدأ القراءة"
             skipTrailingOptional(); checkFinish()
+        } else if pos > 0, pos < words.count, words[pos].state == .bad, let b = badAt,
+                  b > 0, b - 1 < list.count, words[pos - 1].state == .shown,
+                  AR.same(AR.norm(list[b - 1]), words[pos - 1].n + words[pos].n) {
+            // A revision merged the previous word with this one ("عبد" "الله" → "عبدالله").
+            words[pos].state = .shown
+            logEvent("تصحيح: «\(words[pos].txt)» كانت ملتصقة بالكلمة قبلها")
+            errs = errsBeforeBad
+            pos += 1
+            rp = nil; badAt = nil
+            consumed = b
+            message = "اضغط الميكروفون وابدأ القراءة"
+            skipTrailingOptional(); checkFinish()
         } else if pos < words.count, words[pos].state == .bad, let b = badAt, b <= list.count {
             let stop = final ? list.count : list.count - 1
             var i = b
@@ -244,6 +297,18 @@ final class Session: ObservableObject {
                     for q in pos..<f { words[q].state = .skipped }
                     pos = f
                 }
+            }
+
+            // The recogniser merged two words in a revision ("عبد" "الله" → "عبدالله"), which
+            // shifts the list: the word at `pos` was already said, inside the previous heard word.
+            if !same(heard, pos), k > 0, pos > 0, words[pos - 1].state == .shown,
+               AR.same(AR.norm(list[k - 1]), words[pos - 1].n + words[pos].n) {
+                optRun = nil; badAt = nil; rp = nil
+                words[pos].state = .shown
+                pos += 1
+                skipTrailingOptional(); checkFinish()
+                if pos >= words.count { return }
+                continue   // re-check the same heard word against the next expected word
             }
 
             if !same(heard, pos) && realignAfterOptional(heard) {
@@ -327,7 +392,7 @@ final class Session: ObservableObject {
                     errs += 1
                     badAt = k
                 }
-                logEvent("خطأ عند «\(words[pos].txt)» سُمع: \(list[k])")
+                logEvent("خطأ عند «\(words[pos].txt)» (\(pos)) سُمع: \(list[k]) — آخر ما سُمع: \(list.suffix(8).joined(separator: " "))")
                 words[pos].state = .bad
                 consumed = k + 1; k += 1
                 message = "غلط، أعد الكلمة أو اضغط اكشف الكلمة"
