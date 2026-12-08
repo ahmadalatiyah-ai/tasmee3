@@ -10,6 +10,9 @@ struct Word: Identifiable {
     let n: String
     let opt: Bool
     var state: WState = .hidden
+    /// A "[" is shown before this word / a "]" after it (optional text, as on the web version).
+    var open = false
+    var close = false
 }
 
 struct TextItem: Codable, Identifiable {
@@ -40,17 +43,27 @@ final class Session: ObservableObject {
     func load(_ item: TextItem) {
         var out: [Word] = []
         for (si, line) in item.lines.enumerated() {
+            // Same as the web version: brackets become their own tokens wherever they are
+            // (also "]word" or "word["), and are kept on screen around the optional words.
             var opt = false
-            for tok in line.split(separator: " ") {
-                var t = String(tok)
-                if t == "[" { opt = true; continue }
-                if t == "]" { opt = false; continue }
-                var o = opt
-                if t.hasPrefix("[") { t.removeFirst(); opt = true; o = true }
-                if t.hasSuffix("]") { t.removeLast(); o = true; opt = false }
+            var pendingOpen = false
+            let lineStart = out.count
+            let spaced = line.replacingOccurrences(of: "[", with: " [ ")
+                             .replacingOccurrences(of: "]", with: " ] ")
+            for tok in spaced.split(whereSeparator: { $0 == " " || $0 == "\n" || $0 == "\t" }) {
+                let t = String(tok)
+                if t == "[" { opt = true; pendingOpen = true; continue }
+                if t == "]" {
+                    opt = false
+                    if !pendingOpen, out.count > lineStart { out[out.count - 1].close = true }
+                    pendingOpen = false
+                    continue
+                }
                 let n = AR.norm(t)
                 if n.isEmpty { continue }
-                out.append(Word(id: out.count, seg: si, txt: t, n: n, opt: o))
+                var w = Word(id: out.count, seg: si, txt: t, n: n, opt: opt)
+                if pendingOpen { w.open = true; pendingOpen = false }
+                out.append(w)
             }
         }
         words = out

@@ -52,12 +52,29 @@ struct WordView: View {
     let isCursor: Bool
 
     var body: some View {
+        HStack(spacing: 4) {
+            if word.open { bracket("[") }
+            wordBody
+            if word.close { bracket("]") }
+        }
+    }
+
+    /// Brackets are laid out in the app's RTL direction; force LTR inside the Text so the
+    /// glyph isn't mirrored a second time, and pick the one that opens toward the words.
+    private func bracket(_ b: String) -> some View {
+        Text(b == "[" ? "]" : "[")
+            .font(.system(size: 26, weight: .semibold))
+            .foregroundColor(.gray)
+            .environment(\.layoutDirection, .leftToRight)
+    }
+
+    private var wordBody: some View {
         ZStack {
             switch word.state {
             case .shown:
                 Text(word.txt).font(.system(size: 26)).foregroundColor(.white)
             case .skipped:
-                Text(word.txt).font(.system(size: 26)).foregroundColor(.gray)
+                Text(word.txt).font(.system(size: 26)).italic().foregroundColor(.gray)
             case .hidden, .bad:
                 RoundedRectangle(cornerRadius: 5)
                     .fill(word.state == .bad ? Color.red.opacity(0.45) : Color.white.opacity(0.10))
@@ -70,7 +87,6 @@ struct WordView: View {
                 .fill(isCursor ? Color.orange : Color.clear)
                 .frame(height: 3)
         }
-        .opacity(word.opt && word.state == .hidden ? 0.6 : 1)
         .background {
             if isCursor {
                 GeometryReader { g in
