@@ -264,11 +264,11 @@ struct ContentView: View {
         } else {
             speech.status = "ملف texts.json غير موجود في المشروع"
         }
-        speech.onTaskStart = { session.consumed = 0 }
+        speech.onTaskStart = { session.taskStarted() }
         speech.onWords = { words, final in
             session.heardNow = words.suffix(8).joined(separator: " ")
             session.feed(words, final: final)
-            if final { session.consumed = 0 }
+            if final { session.taskStarted() }
         }
         speech.hints = { hintStrings() }
     }
