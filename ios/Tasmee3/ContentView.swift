@@ -1,7 +1,10 @@
 import SwiftUI
 import UIKit
 
-/// Lays subviews out in wrapping lines, starting from the right edge (Arabic).
+/// Lays subviews out in wrapping lines from the leading edge.
+/// SwiftUI mirrors custom layouts under `.rightToLeft`, so with the app's RTL environment
+/// the words start at the right edge. Placing them from the right by hand here would be
+/// mirrored a second time and come out left-to-right.
 struct FlowLayout: Layout {
     var spacing: CGFloat = 8
     var lineSpacing: CGFloat = 12
@@ -19,15 +22,29 @@ struct FlowLayout: Layout {
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x = bounds.maxX, y = bounds.minY, lineH: CGFloat = 0
+        var x = bounds.minX, y = bounds.minY, lineH: CGFloat = 0
         for v in subviews {
             let s = v.sizeThatFits(.unspecified)
-            if x < bounds.maxX && x - s.width < bounds.minX { x = bounds.maxX; y += lineH + lineSpacing; lineH = 0 }
-            v.place(at: CGPoint(x: x - s.width, y: y), anchor: .topLeading, proposal: ProposedViewSize(s))
-            x -= s.width + spacing
+            if x > bounds.minX && x + s.width > bounds.maxX { x = bounds.minX; y += lineH + lineSpacing; lineH = 0 }
+            v.place(at: CGPoint(x: x, y: y), anchor: .topLeading, proposal: ProposedViewSize(s))
+            x += s.width + spacing
             lineH = max(lineH, s.height)
         }
     }
+}
+
+/// Frame of the cursor word, in the scroll view's visible coordinate space.
+struct CursorFrameKey: PreferenceKey {
+    static var defaultValue: CGRect? = nil
+    static func reduce(value: inout CGRect?, nextValue: () -> CGRect?) {
+        if let n = nextValue() { value = n }
+    }
+}
+
+/// Plain holder so frame updates while scrolling don't re-render the whole text.
+final class ScrollTracker {
+    var cursorFrame: CGRect?
+    var viewportHeight: CGFloat = 0
 }
 
 struct WordView: View {
@@ -54,6 +71,13 @@ struct WordView: View {
                 .frame(height: 3)
         }
         .opacity(word.opt && word.state == .hidden ? 0.6 : 1)
+        .background {
+            if isCursor {
+                GeometryReader { g in
+                    Color.clear.preference(key: CursorFrameKey.self, value: g.frame(in: .named("scroll")))
+                }
+            }
+        }
     }
 }
 
@@ -66,6 +90,7 @@ struct ContentView: View {
     @State private var useHints = true
     @State private var onDevice = false
     @State private var autoSkip = false
+    @State private var tracker = ScrollTracker()
 
     private var cats: [String] {
         var seen: [String] = []
@@ -91,8 +116,19 @@ struct ContentView: View {
                     }
                     .padding()
                 }
+                .coordinateSpace(name: "scroll")
+                .background {
+                    GeometryReader { g in
+                        Color.clear
+                            .onAppear { tracker.viewportHeight = g.size.height }
+                            .onChange(of: g.size.height) { h in tracker.viewportHeight = h }
+                    }
+                }
+                .onPreferenceChange(CursorFrameKey.self) { f in tracker.cursorFrame = f }
                 .onChange(of: session.cursor) { c in
-                    withAnimation { proxy.scrollTo(c, anchor: .center) }
+                    // Wait for the new layout, then scroll only if the cursor left the
+                    // comfortable reading zone, so the text stays still while reading a page.
+                    DispatchQueue.main.async { followCursor(c, proxy: proxy) }
                 }
             }
             Divider()
@@ -146,13 +182,13 @@ struct ContentView: View {
             Text(speech.listening ? session.message : (speech.status.isEmpty ? session.message : speech.status))
                 .font(.footnote)
                 .foregroundColor(.secondary)
-            if !session.heardNow.isEmpty {
-                Text("سُمع: " + session.heardNow)
-                    .font(.caption)
-                    .foregroundColor(.cyan)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.trailing)
-            }
+                .lineLimit(1)
+            // Always reserve this line so the text area above doesn't resize while speaking.
+            Text(session.heardNow.isEmpty ? " " : "سُمع: " + session.heardNow)
+                .font(.caption)
+                .foregroundColor(.cyan)
+                .lineLimit(1)
+                .truncationMode(.head)
             HStack(spacing: 12) {
                 Button("إعادة") { speech.stop(); session.resetProgress() }
                 Button { speech.toggle() } label: {
@@ -192,6 +228,15 @@ struct ContentView: View {
     }
 
     // MARK: logic
+
+    private func followCursor(_ c: Int, proxy: ScrollViewProxy) {
+        let h = tracker.viewportHeight
+        guard h > 0 else { return }
+        if let f = tracker.cursorFrame, f.minY >= 0, f.maxY <= h * 0.8 { return }
+        withAnimation(.easeInOut(duration: 0.35)) {
+            proxy.scrollTo(c, anchor: UnitPoint(x: 0.5, y: 0.25))
+        }
+    }
 
     private func setup() {
         guard texts.isEmpty else { return }
