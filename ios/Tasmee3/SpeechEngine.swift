@@ -23,6 +23,8 @@ final class SpeechEngine: NSObject, ObservableObject {
     private var task: SFSpeechRecognitionTask?
     private let lock = NSLock()
     private var generation = 0
+    /// Recognition tasks in a row that failed before hearing anything.
+    private var failStreak = 0
 
     func authorize(_ done: @escaping (Bool) -> Void) {
         SFSpeechRecognizer.requestAuthorization { auth in
@@ -61,6 +63,7 @@ final class SpeechEngine: NSObject, ObservableObject {
                     self.request?.append(buffer)
                     self.lock.unlock()
                 }
+                self.failStreak = 0
                 self.engine.prepare()
                 try self.engine.start()
                 self.listening = true
@@ -113,10 +116,24 @@ final class SpeechEngine: NSObject, ObservableObject {
                 var finished = false
                 if let result = result {
                     let words = result.bestTranscription.segments.map { $0.substring }
+                    if !words.isEmpty { self.failStreak = 0 }
                     self.onWords?(words, result.isFinal)
                     if result.isFinal { finished = true }
                 }
-                if error != nil { finished = true }
+                if let error = error {
+                    finished = true
+                    NSLog("Tasmee3 speech task error: %@", String(describing: error))
+                    // A recogniser that can't start fails at once, forever: don't restart it
+                    // in a silent loop, stop and say why.
+                    if result == nil {
+                        self.failStreak += 1
+                        if self.failStreak >= 3 {
+                            self.stop()
+                            self.status = "التعرف على الكلام لا يعمل على هذا الجهاز الآن."
+                            return
+                        }
+                    }
+                }
                 if finished && self.listening {
                     // the task ends after about a minute or a long pause: start a new one
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
