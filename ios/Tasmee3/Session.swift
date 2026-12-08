@@ -71,11 +71,6 @@ final class Session: ObservableObject {
     var log: [String] = []
     var autoSkip = false
     var consumed = 0
-    /// Heard words that were matched to the optional [ ] span the reader is in (or just
-    /// left). Optional text often starts like the text after it (زيارة عاشوراء:
-    /// "[ السلام عليك يا خيرة الله … ] السلام عليك يا بن أمير…"), so a reader who skips it
-    /// gets matched into it. Kept so the match can be moved to after the span.
-    private var optRun: (start: Int, heard: [String])? = nil
     /// Index (in the current recognition task's word list) where the word at `pos` was
     /// marked wrong, and the error count before that, so a later revision can undo it.
     private var badAt: Int? = nil
@@ -126,7 +121,7 @@ final class Session: ObservableObject {
 
     func resetProgress() {
         for i in words.indices { words[i].state = .hidden }
-        pos = 0; errs = 0; rp = nil; consumed = 0; finished = false; optRun = nil; badAt = nil
+        pos = 0; errs = 0; rp = nil; consumed = 0; finished = false; badAt = nil
         message = "اضغط الميكروفون وابدأ القراءة"
         heardNow = ""
     }
@@ -203,32 +198,50 @@ final class Session: ObservableObject {
         return e
     }
 
-    /// Records that `heard` matched the word at `i` (just before `pos` moves past it).
-    private func noteMatch(_ heard: String, at i: Int) {
-        if words[i].opt {
-            let s = spanStart(i)
-            if optRun?.start == s { optRun?.heard.append(heard) } else { optRun = (s, [heard]) }
-        } else {
-            optRun = nil
+    /// Matches heard words, in order, against the text from `from`. Short words (≤ 2 letters,
+    /// like «يا») and optional words may be passed over, at most two in a row, since the
+    /// recogniser often drops them. Returns the next text position and the words passed over.
+    private func align(_ hs: [String], from: Int) -> (next: Int, passed: [Int])? {
+        var e = from
+        var passed: [Int] = []
+        for h in hs {
+            var gap = 0
+            while e < words.count && !same(h, e) {
+                guard gap < 2, words[e].n.count <= 2 || words[e].opt else { return nil }
+                passed.append(e); e += 1; gap += 1
+            }
+            if e >= words.count { return nil }
+            e += 1
         }
+        return (e, passed)
     }
 
-    /// `heard` doesn't fit at `pos`, inside or right after an optional span the reader was
-    /// matched into. If the words heard in that span plus `heard` fit the text right after
-    /// the span, the reader skipped it: mark the span skipped and move the match there.
-    private func realignAfterOptional(_ heard: String) -> Bool {
-        guard let run = optRun else { return false }
-        let end = spanEnd(run.start)
-        guard pos >= run.start && pos <= end else { optRun = nil; return false }
-        let h = run.heard + [heard]
-        guard end + h.count <= words.count else { return false }
-        for (i, x) in h.enumerated() where !same(x, end + i) { return false }
-        for q in run.start..<end { words[q].state = .skipped }
-        for q in end..<(end + h.count) { words[q].state = .shown }
-        pos = end + h.count
-        optRun = nil
-        logEvent("تجاوز ما بين الأقواس عند «\(words[run.start].txt)»")
-        return true
+    /// The heard word at `list[k]` doesn't fit at `pos`, which is inside an optional [ ] span
+    /// or right after one. Optional text often starts like the text after it (زيارة عاشوراء:
+    /// "[ السلام عليك يا خيرة الله … ] السلام عليك يا بن أمير…"), so a reader who skipped it
+    /// got matched into it. If the latest heard words (ending at `k`, at least two) fit the
+    /// text right after the span, mark the span skipped and continue from there.
+    private func realignAfterOptional(_ list: [String], _ k: Int) -> Bool {
+        let start: Int, end: Int
+        if pos < words.count && words[pos].opt {
+            start = spanStart(pos); end = spanEnd(pos)
+        } else if pos > 0 && words[pos - 1].opt {
+            start = spanStart(pos - 1); end = pos
+        } else {
+            return false
+        }
+        guard end < words.count, k < list.count else { return false }
+        // Longest window first: the earliest heard word that still lets everything fit.
+        for st in max(0, k - 12)..<k {
+            let hs = list[st...k].map { AR.norm($0) }.filter { !$0.isEmpty }
+            guard hs.count >= 2, let (next, passed) = align(hs, from: end) else { continue }
+            for q in start..<end { words[q].state = .skipped }
+            for q in end..<next { words[q].state = passed.contains(q) ? .skipped : .shown }
+            pos = next
+            logEvent("تجاوز ما بين الأقواس عند «\(words[start].txt)» — سُمع: \(list[st...k].joined(separator: " "))")
+            return true
+        }
+        return false
     }
 
     /// `list` = words returned so far by the current recognition task. `final` = task finished.
@@ -239,7 +252,7 @@ final class Session: ObservableObject {
         // carry on from the word after it.
         if pos < words.count, words[pos].state == .bad, let b = badAt, b < list.count,
            b < list.count - 1 || final,
-           realignAfterOptional(AR.norm(list[b])) {
+           realignAfterOptional(list, b) {
             // The revised word shows the reader had skipped the [ ] text before it.
             errs = errsBeforeBad
             rp = nil; badAt = nil
@@ -303,7 +316,7 @@ final class Session: ObservableObject {
             // shifts the list: the word at `pos` was already said, inside the previous heard word.
             if !same(heard, pos), k > 0, pos > 0, words[pos - 1].state == .shown,
                AR.same(AR.norm(list[k - 1]), words[pos - 1].n + words[pos].n) {
-                optRun = nil; badAt = nil; rp = nil
+                badAt = nil; rp = nil
                 words[pos].state = .shown
                 pos += 1
                 skipTrailingOptional(); checkFinish()
@@ -311,7 +324,7 @@ final class Session: ObservableObject {
                 continue   // re-check the same heard word against the next expected word
             }
 
-            if !same(heard, pos) && realignAfterOptional(heard) {
+            if !same(heard, pos) && realignAfterOptional(list, k) {
                 rp = nil; badAt = nil
                 consumed = k + 1; k += 1
                 skipTrailingOptional(); checkFinish()
@@ -323,7 +336,7 @@ final class Session: ObservableObject {
                 // heard word glued from two expected words, or two heard words for one expected word
                 let nx = k + 1 < list.count ? AR.norm(list[k + 1]) : ""
                 if !nx.isEmpty && AR.same(heard + nx, words[pos].n) {
-                    optRun = nil; badAt = nil
+                    badAt = nil
                     words[pos].state = .shown
                     pos += 1
                     consumed = k + 2; k += 2
@@ -339,7 +352,7 @@ final class Session: ObservableObject {
                     m = pos + 2
                 }
                 if m >= 0 {
-                    optRun = nil; badAt = nil
+                    badAt = nil
                     for q in pos...m {
                         if words[q].opt && q < m { words[q].state = .skipped } else { words[q].state = .shown }
                     }
@@ -363,7 +376,7 @@ final class Session: ObservableObject {
                 }
                 if (autoSkip || words[pos].n.count <= 2) && rs != 0 && !words[pos].opt {
                     logEvent("لم يُلتقط: \(words[pos].txt)")
-                    optRun = nil; badAt = nil
+                    badAt = nil
                     words[pos].state = .skipped
                     pos += 1
                     if rs == 1 { consumed = k + 1; k += 1 }
@@ -373,7 +386,6 @@ final class Session: ObservableObject {
 
             if same(heard, pos) {
                 rp = nil; badAt = nil
-                noteMatch(heard, at: pos)
                 words[pos].state = .shown
                 pos += 1
                 consumed = k + 1; k += 1
