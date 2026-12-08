@@ -216,6 +216,24 @@ final class Session: ObservableObject {
         return (e, passed)
     }
 
+    /// The recogniser often misses a word completely (e.g. «العالمين») while the reader goes
+    /// on. If the latest heard words (ending at `k`, at least three) fit the text right after
+    /// `pos`, the word at `pos` was not caught: show it in grey and continue from there.
+    /// If it had already been marked wrong, that one error stays.
+    private func resyncPastMissedWord(_ list: [String], _ k: Int) -> Bool {
+        guard pos + 1 < words.count, k < list.count else { return false }
+        for st in max(0, k - 12)...max(0, k - 2) where k - st >= 2 {
+            let hs = list[st...k].map { AR.norm($0) }.filter { !$0.isEmpty }
+            guard hs.count >= 3, let (next, passed) = align(hs, from: pos + 1) else { continue }
+            logEvent("لم يُلتقط: \(words[pos].txt) — سُمع بعده: \(list[st...k].joined(separator: " "))")
+            words[pos].state = .skipped
+            for q in (pos + 1)..<next { words[q].state = passed.contains(q) ? .skipped : .shown }
+            pos = next
+            return true
+        }
+        return false
+    }
+
     /// The heard word at `list[k]` doesn't fit at `pos`, which is inside an optional [ ] span
     /// or right after one. Optional text often starts like the text after it (زيارة عاشوراء:
     /// "[ السلام عليك يا خيرة الله … ] السلام عليك يا بن أمير…"), so a reader who skipped it
@@ -362,6 +380,14 @@ final class Session: ObservableObject {
                     if pos >= words.count { return }
                     continue
                 }
+            }
+
+            if !same(heard, pos) && resyncPastMissedWord(list, k) {
+                rp = nil; badAt = nil
+                consumed = k + 1; k += 1
+                skipTrailingOptional(); checkFinish()
+                if pos >= words.count { return }
+                continue
             }
 
             // recogniser missed one word but heard the next two correctly
