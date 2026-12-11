@@ -236,6 +236,12 @@ final class Session: ObservableObject {
         }
     }
 
+    /// The last word of a partial result is often cut short ("الوصي" for "الوصيين").
+    private func startsWord(_ h: String, _ i: Int) -> Bool {
+        guard i < words.count, h.count >= 3 else { return false }
+        return words[i].n.hasPrefix(String(h.dropLast()))
+    }
+
     private func isSplitTail(_ list: [String], _ k: Int) -> Bool {
         guard k > 0, pos > 0, words[pos - 1].state == .shown else { return false }
         let h = AR.norm(list[k]), prev = AR.norm(list[k - 1]), w = words[pos - 1].n
@@ -282,6 +288,20 @@ final class Session: ObservableObject {
     /// sometimes drops a whole phrase when it restarts after a pause).
     private func resyncPastMissedWord(_ list: [String], _ k: Int, final: Bool) -> Bool {
         guard k < list.count else { return false }
+        // One word misheard in its place ("ومن" for "وابن") and the next two heard right
+        // ("سيد الوصي…"): move on now. The reader sees the red word and may stop, so waiting
+        // for more words would leave both waiting.
+        if words[pos].state == .bad, let b = badAt, b + 2 == k,
+           pos + 2 < words.count,
+           same(AR.norm(list[b + 1]), pos + 1), same(AR.norm(list[b + 2]), pos + 2)
+            || (k == list.count - 1 && !final && startsWord(AR.norm(list[b + 2]), pos + 2)) {
+            logEvent("لم يُلتقط: \(words[pos].txt) — سُمع مكانها: \(list[b]) ثم \(list[b + 1]) \(list[b + 2])")
+            words[pos].state = .skipped
+            words[pos + 1].state = .shown
+            words[pos + 2].state = .shown
+            pos += 3
+            return true
+        }
         for skip in 1...40 where pos + skip < words.count {
             // One missed word needs two long heard words after it ("اشهم" then
             // "وأتباعهم أولياءهم"); more missed words need more.
