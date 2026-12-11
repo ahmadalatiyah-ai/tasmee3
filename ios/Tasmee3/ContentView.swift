@@ -266,8 +266,10 @@ struct ContentView: View {
         if let url = Bundle.main.url(forResource: "texts", withExtension: "json"),
            let data = try? Data(contentsOf: url),
            let arr = try? JSONDecoder().decode([TextItem].self, from: data) {
-            texts = arr
-            if let first = arr.first(where: { $0.title.contains("عاشوراء") }) ?? arr.first { select(first) }
+            // Hidden for now at the owner's request; the texts stay in texts.json.
+            let hidden: Set<String> = ["دعاء الجوشن الكبير", "دعاء ابي حمزة الثمالي"]
+            texts = arr.filter { !hidden.contains($0.title) }
+            if let first = texts.first(where: { $0.title.contains("عاشوراء") }) ?? texts.first { select(first) }
         } else {
             speech.status = "ملف texts.json غير موجود في المشروع"
         }
