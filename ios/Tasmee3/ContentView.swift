@@ -1,231 +1,187 @@
 import SwiftUI
 import UIKit
 
-/// Lays subviews out in wrapping lines from the leading edge.
-/// SwiftUI mirrors custom layouts under `.rightToLeft`, so with the app's RTL environment
-/// the words start at the right edge. Placing them from the right by hand here would be
-/// mirrored a second time and come out left-to-right.
-struct FlowLayout: Layout {
-    var spacing: CGFloat = 8
-    var lineSpacing: CGFloat = 12
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? 320
-        var x: CGFloat = 0, y: CGFloat = 0, lineH: CGFloat = 0
-        for v in subviews {
-            let s = v.sizeThatFits(.unspecified)
-            if x > 0 && x + s.width > width { x = 0; y += lineH + lineSpacing; lineH = 0 }
-            x += s.width + spacing
-            lineH = max(lineH, s.height)
-        }
-        return CGSize(width: width, height: y + lineH)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x = bounds.minX, y = bounds.minY, lineH: CGFloat = 0
-        for v in subviews {
-            let s = v.sizeThatFits(.unspecified)
-            if x > bounds.minX && x + s.width > bounds.maxX { x = bounds.minX; y += lineH + lineSpacing; lineH = 0 }
-            v.place(at: CGPoint(x: x, y: y), anchor: .topLeading, proposal: ProposedViewSize(s))
-            x += s.width + spacing
-            lineH = max(lineH, s.height)
-        }
-    }
-}
-
-/// Frame of the cursor word, in the scroll view's visible coordinate space.
-struct CursorFrameKey: PreferenceKey {
-    static var defaultValue: CGRect? = nil
-    static func reduce(value: inout CGRect?, nextValue: () -> CGRect?) {
-        if let n = nextValue() { value = n }
-    }
-}
-
-/// Plain holder so frame updates while scrolling don't re-render the whole text.
-final class ScrollTracker {
-    var cursorFrame: CGRect?
-    var viewportHeight: CGFloat = 0
-}
-
-struct WordView: View {
-    let word: Word
-    let isCursor: Bool
-
-    var body: some View {
-        HStack(spacing: 4) {
-            if word.open { bracket("[") }
-            wordBody
-            if word.close { bracket("]") }
-        }
-    }
-
-    /// Brackets are laid out in the app's RTL direction; force LTR inside the Text so the
-    /// glyph isn't mirrored a second time, and pick the one that opens toward the words.
-    private func bracket(_ b: String) -> some View {
-        Text(b == "[" ? "]" : "[")
-            .font(.system(size: 26, weight: .semibold))
-            .foregroundColor(.gray)
-            .environment(\.layoutDirection, .leftToRight)
-    }
-
-    private var wordBody: some View {
-        ZStack {
-            switch word.state {
-            case .shown:
-                Text(word.txt).font(.system(size: 26)).foregroundColor(.white)
-            case .skipped:
-                Text(word.txt).font(.system(size: 26)).italic().foregroundColor(.gray)
-            case .missed:
-                Text(word.txt).font(.system(size: 26)).foregroundColor(.orange)
-            case .hidden, .bad:
-                RoundedRectangle(cornerRadius: 5)
-                    .fill(word.state == .bad ? Color.red.opacity(0.45) : Color.white.opacity(0.10))
-                    .frame(width: CGFloat(max(word.n.count, 2)) * 10 + 14, height: 30)
-            }
-        }
-        .padding(.horizontal, 2)
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(isCursor ? Color.orange : Color.clear)
-                .frame(height: 3)
-        }
-        .background {
-            if isCursor {
-                GeometryReader { g in
-                    Color.clear.preference(key: CursorFrameKey.self, value: g.frame(in: .named("scroll")))
-                }
-            }
-        }
-    }
-}
-
+/// Root: the list of texts, and the reading screen on top of it.
 struct ContentView: View {
     @StateObject private var session = Session()
     @StateObject private var speech = SpeechEngine()
     @State private var texts: [TextItem] = []
+    @State private var wordCounts: [String: Int] = [:]
     @State private var current: TextItem?
+    @State private var reading = false
     @State private var showSettings = false
     @State private var useHints = true
     @State private var onDevice = false
     @State private var autoSkip = false
-    @State private var tracker = ScrollTracker()
-
-    private var cats: [String] {
-        var seen: [String] = []
-        for t in texts where !seen.contains(t.cat) { seen.append(t.cat) }
-        return seen
-    }
+    @State private var query = ""
+    @State private var cat = "الكل"
+    /// Bumped when coming back from reading, so saved progress shows on the list.
+    @State private var refresh = 0
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            Divider()
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .trailing, spacing: 18) {
-                        ForEach(segments, id: \.0) { item in
-                            FlowLayout {
-                                ForEach(item.1, id: \.self) { i in
-                                    WordView(word: session.words[i], isCursor: i == session.cursor)
-                                        .id(i)
-                                }
-                            }
-                        }
-                    }
-                    .padding()
+        ZStack {
+            Theme.bg.ignoresSafeArea()
+            if reading, let t = current {
+                ReadingView(session: session, speech: speech, item: t) {
+                    withAnimation(.easeInOut(duration: 0.25)) { reading = false; refresh += 1 }
                 }
-                .coordinateSpace(name: "scroll")
-                .background {
-                    GeometryReader { g in
-                        Color.clear
-                            .onAppear { tracker.viewportHeight = g.size.height }
-                            .onChange(of: g.size.height) { h in tracker.viewportHeight = h }
-                    }
-                }
-                .onPreferenceChange(CursorFrameKey.self) { f in tracker.cursorFrame = f }
-                .onChange(of: session.cursor) { c in
-                    // Wait for the new layout, then scroll only if the cursor left the
-                    // comfortable reading zone, so the text stays still while reading a page.
-                    DispatchQueue.main.async { followCursor(c, proxy: proxy) }
-                }
+                .transition(.move(edge: .leading))
+            } else {
+                home.transition(.move(edge: .trailing))
             }
-            Divider()
-            footer
         }
+        .foregroundColor(Theme.ink)
         .onAppear(perform: setup)
         .sheet(isPresented: $showSettings) { settings }
     }
 
-    // MARK: pieces
+    // MARK: home
 
-    private var segments: [(Int, [Int])] {
-        var out: [(Int, [Int])] = []
-        for w in session.words {
-            if let last = out.last, last.0 == w.seg {
-                out[out.count - 1].1.append(w.id)
-            } else {
-                out.append((w.seg, [w.id]))
-            }
-        }
-        return out
+    private var cats: [String] {
+        var seen = ["الكل"]
+        for t in texts where !seen.contains(t.cat) { seen.append(t.cat) }
+        return seen
     }
 
-    private var header: some View {
-        HStack {
-            Menu {
-                ForEach(cats, id: \.self) { cat in
-                    Menu(cat) {
-                        ForEach(texts.filter { $0.cat == cat }) { t in
-                            Button(t.title) { select(t) }
-                        }
+    private var shown: [TextItem] {
+        let q = AR.stripDiacritics(query).trimmingCharacters(in: .whitespaces)
+        return texts.filter { t in
+            (cat == "الكل" || t.cat == cat) &&
+            (q.isEmpty || AR.stripDiacritics(t.title).contains(q))
+        }
+    }
+
+    private var home: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("تسميع").font(Theme.text(32, bold: true))
+                Spacer()
+                Button { showSettings = true } label: {
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 19))
+                        .foregroundColor(Theme.soft)
+                        .frame(width: 44, height: 44)
+                        .background(Circle().fill(Theme.raised))
+                }
+                .accessibilityLabel("الإعدادات")
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 6)
+
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundColor(Theme.sub)
+                TextField("", text: $query, prompt: Text("ابحث عن دعاء أو زيارة").foregroundColor(Color(hex: 0x5C6866)))
+                    .foregroundColor(Theme.ink)
+                if !query.isEmpty {
+                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundColor(Theme.sub) }
+                        .accessibilityLabel("مسح البحث")
+                }
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 48)
+            .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
+            .padding(.horizontal, 20)
+            .padding(.top, 12)
+
+            ScrollView {
+                VStack(spacing: 0) {
+                    if query.isEmpty { continueCard }
+                    catTabs
+                    LazyVStack(spacing: 0) {
+                        ForEach(shown) { t in row(t) }
+                    }
+                    .padding(.horizontal, 20)
+                    if shown.isEmpty {
+                        Text("ما فيه نص بهالاسم").foregroundColor(Theme.sub).padding(.top, 40)
                     }
                 }
-            } label: {
-                Label(current?.title ?? "اختر نصاً", systemImage: "chevron.down")
-                    .lineLimit(1)
+                .padding(.bottom, 30)
+                .id(refresh)
             }
-            Spacer()
-            Text("أخطاء \(session.errs)")
-                .foregroundColor(.red)
-                .font(.footnote)
-            if session.missedCount > 0 {
-                Text("لم تُسمع \(session.missedCount)")
-                    .foregroundColor(.orange)
-                    .font(.footnote)
-            }
-            Text("\(session.pos)/\(session.words.count)")
-                .font(.footnote)
-            Button { showSettings = true } label: { Image(systemName: "gearshape") }
         }
-        .padding()
     }
 
-    private var footer: some View {
-        VStack(spacing: 8) {
-            Text(speech.listening ? session.message : (speech.status.isEmpty ? session.message : speech.status))
-                .font(.footnote)
-                .foregroundColor(.secondary)
-                .lineLimit(1)
-            // Always reserve this line so the text area above doesn't resize while speaking.
-            Text(session.heardNow.isEmpty ? " " : "سُمع: " + session.heardNow)
-                .font(.caption)
-                .foregroundColor(.cyan)
-                .lineLimit(1)
-                .truncationMode(.head)
-            HStack(spacing: 12) {
-                Button("إعادة") { speech.stop(); session.resetProgress() }
-                Button { speech.toggle() } label: {
-                    Image(systemName: speech.listening ? "stop.circle.fill" : "mic.circle.fill")
-                        .font(.system(size: 52))
-                        .foregroundColor(speech.listening ? .red : .white)
+    @ViewBuilder private var continueCard: some View {
+        if let title = Progress.last, let t = texts.first(where: { $0.title == title }),
+           Progress.pos(title) > 0, !Progress.done(title) {
+            let p = Progress.pos(title), total = max(1, wordCounts[title] ?? 1)
+            Button { open(t) } label: {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("أكمل من حيث وقفت")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(Theme.tealSoft)
+                    Text(t.title).font(Theme.text(24, bold: true)).foregroundColor(Color(hex: 0xF3F0E8))
+                    HStack(spacing: 10) {
+                        GeometryReader { g in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(Color.white.opacity(0.12))
+                                Capsule().fill(Theme.teal).frame(width: g.size.width * min(1, Double(p) / Double(total)))
+                            }
+                        }
+                        .frame(height: 5)
+                        Text("\(arNum(p)) من \(arNum(total))")
+                            .font(.system(size: 12.5))
+                            .foregroundColor(Color(hex: 0xB8D9CF))
+                    }
                 }
-                Button("اكشف الكلمة") { session.revealWord() }
-                Button("اكشف الجملة") { session.revealSentence() }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(18)
+                .background(RoundedRectangle(cornerRadius: 20).fill(Color(hex: 0x16352F)))
             }
-            .buttonStyle(.bordered)
+            .padding(.horizontal, 20)
+            .padding(.top, 16)
         }
-        .padding()
     }
+
+    private var catTabs: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(cats, id: \.self) { c in
+                    Button { cat = c } label: {
+                        Text(c)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(cat == c ? Theme.bg : Theme.soft)
+                            .padding(.horizontal, 15)
+                            .frame(height: 38)
+                            .background(
+                                RoundedRectangle(cornerRadius: 19)
+                                    .fill(cat == c ? Theme.ink : Theme.card)
+                                    .overlay(RoundedRectangle(cornerRadius: 19).stroke(cat == c ? Color.clear : Theme.line))
+                            )
+                    }
+                    .accessibilityAddTraits(cat == c ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal, 20)
+        }
+        .padding(.vertical, 14)
+    }
+
+    private func row(_ t: TextItem) -> some View {
+        let total = wordCounts[t.title] ?? 0
+        let p = Progress.pos(t.title), done = Progress.done(t.title)
+        return Button { open(t) } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(t.title).font(Theme.text(21)).foregroundColor(Theme.ink).lineLimit(1)
+                    Text(cat == "الكل" ? "\(t.cat) · \(arNum(total)) كلمة" : "\(arNum(total)) كلمة")
+                        .font(.system(size: 12.5)).foregroundColor(Theme.sub)
+                }
+                Spacer(minLength: 8)
+                if done {
+                    Text("تم ✓").font(.system(size: 12.5, weight: .semibold)).foregroundColor(Theme.teal)
+                } else if p > 0, total > 0 {
+                    Text("\(arNum(p * 100 / total))٪").font(.system(size: 12.5, weight: .semibold)).foregroundColor(Theme.tealSoft)
+                }
+                Image(systemName: "chevron.backward").font(.system(size: 13, weight: .semibold)).foregroundColor(Color(hex: 0x5C6866))
+            }
+            .frame(minHeight: 64)
+            .overlay(alignment: .bottom) { Rectangle().fill(Color(hex: 0x1C2629)).frame(height: 1) }
+            .contentShape(Rectangle())
+        }
+    }
+
+    // MARK: settings
 
     private var settings: some View {
         NavigationStack {
@@ -248,18 +204,10 @@ struct ContentView: View {
             .toolbar { Button("تم") { applySettings(); showSettings = false } }
         }
         .environment(\.layoutDirection, .rightToLeft)
+        .preferredColorScheme(.dark)
     }
 
     // MARK: logic
-
-    private func followCursor(_ c: Int, proxy: ScrollViewProxy) {
-        let h = tracker.viewportHeight
-        guard h > 0 else { return }
-        if let f = tracker.cursorFrame, f.minY >= 0, f.maxY <= h * 0.8 { return }
-        withAnimation(.easeInOut(duration: 0.35)) {
-            proxy.scrollTo(c, anchor: UnitPoint(x: 0.5, y: 0.25))
-        }
-    }
 
     private func setup() {
         guard texts.isEmpty else { return }
@@ -269,7 +217,8 @@ struct ContentView: View {
             // Hidden for now at the owner's request; the texts stay in texts.json.
             let hidden: Set<String> = ["دعاء الجوشن الكبير", "دعاء ابي حمزة الثمالي"]
             texts = arr.filter { !hidden.contains($0.title) }
-            if let first = texts.first(where: { $0.title.contains("عاشوراء") }) ?? texts.first { select(first) }
+            let counter = Session()
+            for t in texts { counter.load(t, quiet: true); wordCounts[t.title] = counter.words.count }
         } else {
             speech.status = "ملف texts.json غير موجود في المشروع"
         }
@@ -285,10 +234,14 @@ struct ContentView: View {
         speech.hints = { hintStrings() }
     }
 
-    private func select(_ t: TextItem) {
+    private func open(_ t: TextItem) {
         speech.stop()
-        current = t
-        session.load(t)
+        if current?.title != t.title || session.words.isEmpty {
+            current = t
+            session.load(t)
+            session.restore(Progress.done(t.title) ? 0 : Progress.pos(t.title))
+        }
+        withAnimation(.easeInOut(duration: 0.25)) { reading = true }
     }
 
     private func applySettings() {
