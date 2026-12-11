@@ -75,6 +75,8 @@ struct WordView: View {
                 Text(word.txt).font(.system(size: 26)).foregroundColor(.white)
             case .skipped:
                 Text(word.txt).font(.system(size: 26)).italic().foregroundColor(.gray)
+            case .missed:
+                Text(word.txt).font(.system(size: 26)).foregroundColor(.orange)
             case .hidden, .bad:
                 RoundedRectangle(cornerRadius: 5)
                     .fill(word.state == .bad ? Color.red.opacity(0.45) : Color.white.opacity(0.10))
@@ -186,6 +188,11 @@ struct ContentView: View {
             Text("أخطاء \(session.errs)")
                 .foregroundColor(.red)
                 .font(.footnote)
+            if session.missedCount > 0 {
+                Text("لم تُسمع \(session.missedCount)")
+                    .foregroundColor(.orange)
+                    .font(.footnote)
+            }
             Text("\(session.pos)/\(session.words.count)")
                 .font(.footnote)
             Button { showSettings = true } label: { Image(systemName: "gearshape") }
@@ -264,11 +271,14 @@ struct ContentView: View {
         } else {
             speech.status = "ملف texts.json غير موجود في المشروع"
         }
-        speech.onTaskStart = { session.consumed = 0 }
+        speech.onTaskStart = { session.taskStarted() }
         speech.onWords = { words, final in
             session.heardNow = words.suffix(8).joined(separator: " ")
             session.feed(words, final: final)
-            if final { session.consumed = 0 }
+            if final {
+                LogFile.write("سُمع (نهائي): \(words.joined(separator: " ")) — الموضع \(session.pos)")
+                session.taskStarted()
+            }
         }
         speech.hints = { hintStrings() }
     }

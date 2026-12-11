@@ -1,7 +1,10 @@
 import Foundation
 import SwiftUI
 
-enum WState { case hidden, shown, bad, skipped }
+/// skipped: optional [ ] text the reader left out (grey).
+/// missed: a word the app moved past without hearing it right (orange) — the recogniser
+/// may have misheard it, or the reader may have said it wrong.
+enum WState { case hidden, shown, bad, skipped, missed }
 
 struct Word: Identifiable {
     let id: Int
@@ -22,6 +25,47 @@ struct TextItem: Codable, Identifiable {
     var id: String { title }
 }
 
+/// Session log kept in the app's Documents folder (Documents/tasmee3-log.txt), so it can be
+/// read from a Mac over the cable with `xcrun devicectl device copy from` when a reading
+/// gets stuck, without screenshots.
+enum LogFile {
+    private static let queue = DispatchQueue(label: "tasmee3.log")
+    private static let formatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        return f
+    }()
+
+    static var url: URL? {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("tasmee3-log.txt")
+    }
+
+    /// Off in the Mac replay tool (tools/replay), which reports on its own.
+    static var enabled = true
+
+    static func write(_ line: String) {
+        guard enabled else { return }
+        let stamp = formatter.string(from: Date())
+        queue.async {
+            guard let url = url, let data = "\(stamp) \(line)\n".data(using: .utf8) else { return }
+            let fm = FileManager.default
+            // Keep it small: start over once it passes 2 MB (the previous one is kept as .old).
+            if let size = (try? fm.attributesOfItem(atPath: url.path))?[.size] as? Int, size > 2_000_000 {
+                let old = url.appendingPathExtension("old")
+                try? fm.removeItem(at: old)
+                try? fm.moveItem(at: url, to: old)
+            }
+            if let h = try? FileHandle(forWritingTo: url) {
+                h.seekToEndOfFile(); h.write(data); try? h.close()
+            } else {
+                try? data.write(to: url)
+            }
+        }
+    }
+}
+
 /// One memorisation session: hidden words, matching against what the recogniser heard.
 final class Session: ObservableObject {
     @Published var words: [Word] = []
@@ -34,6 +78,16 @@ final class Session: ObservableObject {
     var log: [String] = []
     var autoSkip = false
     var consumed = 0
+    /// Index (in the current recognition task's word list) where the word at `pos` was
+    /// marked wrong, and the error count before that, so a later revision can undo it.
+    private var badAt: Int? = nil
+    private var errsBeforeBad = 0
+
+    /// A new recognition task starts its word list from zero.
+    func taskStarted() {
+        consumed = 0
+        badAt = nil
+    }
 
     var cursor: Int {
         if let r = rp, r + 1 < pos { return r + 1 }
@@ -69,11 +123,12 @@ final class Session: ObservableObject {
         words = out
         resetProgress()
         log.removeAll()
+        LogFile.write("=== بدء: \(item.title) (\(out.count) كلمة)")
     }
 
     func resetProgress() {
         for i in words.indices { words[i].state = .hidden }
-        pos = 0; errs = 0; rp = nil; consumed = 0; finished = false
+        pos = 0; errs = 0; rp = nil; consumed = 0; finished = false; badAt = nil
         message = "اضغط الميكروفون وابدأ القراءة"
         heardNow = ""
     }
@@ -103,8 +158,19 @@ final class Session: ObservableObject {
     // MARK: matching
 
     private func same(_ heard: String, _ i: Int) -> Bool {
-        return i < words.count && AR.same(heard, words[i].n)
+        guard i < words.count else { return false }
+        let e = words[i].n
+        if AR.same(heard, e) { return true }
+        // Apple often hears «ابن» as «أبناء» ("يا أبناء أمير", "وأبناء آكلة").
+        if Session.ibn.contains(dropWaw(e)) && Session.ibnHeard.contains(dropWaw(heard)) { return true }
+        // A long word cut short by the recogniser ("بالت" for "بالتمكين").
+        if heard.count >= 4 && e.count >= 7 && e.hasPrefix(heard) { return true }
+        return false
     }
+
+    private static let ibn: Set<String> = ["ابن", "بن"]
+    private static let ibnHeard: Set<String> = ["ابناء", "ابنا", "ابن", "بن"]
+    private func dropWaw(_ w: String) -> String { w.hasPrefix("و") && w.count > 2 ? String(w.dropFirst()) : w }
 
     private func recent(_ h: String) -> Int? {
         if let r = rp, r + 1 < pos, same(h, r + 1) { return r + 1 }
@@ -116,6 +182,23 @@ final class Session: ObservableObject {
         return nil
     }
 
+    /// Moved past without hearing it: orange, unless it was optional [ ] text (grey).
+    /// A short word repeated close by ("وإلى رسوله وإلى أمير المؤمنين") is often heard only
+    /// once by Apple: if it wasn't marked wrong, count it as read.
+    private func markMissed(_ q: Int) {
+        if words[q].opt { words[q].state = .skipped; return }
+        let n = words[q].n
+        let near = max(0, q - 3)..<min(words.count, q + 4)
+        if words[q].state != .bad && n.count <= 4 && near.contains(where: { $0 != q && words[$0].n == n }) {
+            words[q].state = .shown
+            return
+        }
+        words[q].state = .missed
+    }
+
+    /// Words the app moved past without hearing them right, for the count under the text.
+    var missedCount: Int { words.reduce(0) { $0 + ($1.state == .missed ? 1 : 0) } }
+
     private func skipTrailingOptional() {
         if pos < words.count && words[pos...].allSatisfy({ $0.opt }) {
             for q in pos..<words.count { words[q].state = .skipped }
@@ -126,14 +209,233 @@ final class Session: ObservableObject {
     private func checkFinish() {
         if pos >= words.count && !finished && !words.isEmpty {
             finished = true
-            message = "أحسنت، أكملت النص"
+            let m = missedCount
+            message = m == 0 ? "أحسنت، أكملت النص"
+                : "أكملت النص — \(m) كلمة لم تُسمع (بالبرتقالي): راجعها"
         }
     }
 
-    func logEvent(_ s: String) { log.append(s) }
+    func logEvent(_ s: String) {
+        log.append(s)
+        LogFile.write(s)
+    }
+
+    // MARK: optional spans
+
+    private func spanStart(_ i: Int) -> Int {
+        var s = i
+        while s > 0 && words[s - 1].opt { s -= 1 }
+        return s
+    }
+
+    /// First non-optional word at or after `i`.
+    private func spanEnd(_ i: Int) -> Int {
+        var e = i
+        while e < words.count && words[e].opt { e += 1 }
+        return e
+    }
+
+    /// Matches heard words, in order, against the text from `from`. Short words (≤ 2 letters,
+    /// like «يا») and optional words may be passed over, at most two in a row, since the
+    /// recogniser often drops them. Returns the next text position and the words passed over.
+    /// Also accepted: one heard word for two expected ones ("عبدالله"), and one misheard word
+    /// in the middle of the run when the heard word after it fits ("يا أبناء أمير" for
+    /// "يا بن أمير").
+    /// A revision can merge, split or drop earlier heard words ("دفعت كم" → "دفعتكم"), which
+    /// shifts the list under `consumed`: the next word to check is no longer at that index.
+    /// Find it again from the last two matched words. If the word at `pos` was marked wrong
+    /// from a shifted index, and the shift put the right word back in view, take the mark off.
+    private func reanchor(_ list: [String]) {
+        guard pos >= 2, pos < words.count,
+              words[pos - 1].state == .shown, words[pos - 2].state == .shown else { return }
+        let bad = words[pos].state == .bad
+        let base = bad ? (badAt ?? consumed) : consumed
+        guard base > 0 else { return }
+        func fits(_ j: Int) -> Bool {
+            guard j >= 2, j <= list.count else { return false }
+            return AR.same(AR.norm(list[j - 1]), words[pos - 1].n) && AR.same(AR.norm(list[j - 2]), words[pos - 2].n)
+        }
+        if base <= list.count && AR.same(AR.norm(list[base - 1]), words[pos - 1].n) { return }
+        for d in [-1, 1, -2, 2, -3, 3, -4, -5, -6, -7, -8] where fits(base + d) {
+            if bad {
+                guard d < 0 else { return }
+                words[pos].state = .hidden
+                errs = errsBeforeBad
+                badAt = nil; rp = nil
+                logEvent("تصحيح: «\(words[pos].txt)» — تغيّر ترتيب ما سُمع")
+            }
+            consumed = base + d
+            return
+        }
+    }
+
+    /// The last word of a partial result is often cut short ("الوصي" for "الوصيين").
+    private func startsWord(_ h: String, _ i: Int) -> Bool {
+        guard i < words.count, h.count >= 3 else { return false }
+        return words[i].n.hasPrefix(String(h.dropLast()))
+    }
+
+    private func isSplitTail(_ list: [String], _ k: Int) -> Bool {
+        guard k > 0, pos > 0, words[pos - 1].state == .shown else { return false }
+        let h = AR.norm(list[k]), prev = AR.norm(list[k - 1]), w = words[pos - 1].n
+        guard h.count >= 1, h.count <= 3, w.count > h.count + 1, AR.same(prev, w) else { return false }
+        return w.hasSuffix(h) || (h.count >= 2 && w.hasSuffix(String(h.dropFirst())))
+            || AR.same(prev + h, w)
+    }
+
+    private func align(_ hs: [String], from: Int) -> (next: Int, passed: [Int])? {
+        var e = from, i = 0, subs = 1
+        var passed: [Int] = []
+        while i < hs.count {
+            let h = hs[i]
+            guard e < words.count else { return nil }
+            if same(h, e) { e += 1; i += 1; continue }
+            if e + 1 < words.count && AR.same(h, words[e].n + words[e + 1].n) { e += 2; i += 1; continue }
+            // two heard words for one expected word ("رتب" "كم" for "رتبكم")
+            if i + 1 < hs.count && AR.same(h + hs[i + 1], words[e].n) { e += 1; i += 2; continue }
+            if e > from, i > 0, hs[i].count <= 3, words[e - 1].n.count > hs[i].count + 1,
+               words[e - 1].n.hasSuffix(hs[i]) || (hs[i].count >= 2 && words[e - 1].n.hasSuffix(String(hs[i].dropFirst()))) {
+                i += 1; continue   // split-off tail of the word just matched ("مراتب" "بكم")
+            }
+            // passed-over short or optional words
+            var f = e
+            while f < words.count && f - e < 2 && (words[f].n.count <= 2 || words[f].opt) && !same(h, f) { f += 1 }
+            if f > e && f < words.count && same(h, f) {
+                passed += Array(e..<f); e = f + 1; i += 1; continue
+            }
+            // one misheard word, not at either end of the run
+            if subs > 0 && i > 0 && i + 1 < hs.count && e + 1 < words.count && same(hs[i + 1], e + 1) {
+                subs -= 1; e += 1; i += 1; continue
+            }
+            // or one word Apple dropped inside the run ("تضاد في ولا تنازع" for
+            // "تضاد في حكمك ولا تنازع"); it is passed over (orange)
+            if subs > 0 && i > 0 && e + 1 < words.count && same(h, e + 1) {
+                subs -= 1; passed.append(e); e += 2; i += 1; continue
+            }
+            return nil
+        }
+        return (e, passed)
+    }
+
+    /// The recogniser often misses a word completely (e.g. «العالمين») while the reader goes
+    /// on. If the latest heard words (ending at `k`) fit the text a little after `pos`, the
+    /// words in between were not caught: show them in grey and continue from there.
+    /// If the word at `pos` had already been marked wrong, that one error stays.
+    /// The more words passed over ("من قتالكم برئت" heard as "من قال لكم بارتي"), the more
+    /// heard words must fit after them; up to forty words can be passed over (the recogniser
+    /// sometimes drops a whole phrase when it restarts after a pause).
+    private func resyncPastMissedWord(_ list: [String], _ k: Int, final: Bool) -> Bool {
+        guard k < list.count else { return false }
+        // One word misheard in its place ("ومن" for "وابن") and the next two heard right
+        // ("سيد الوصي…"): move on now. The reader sees the red word and may stop, so waiting
+        // for more words would leave both waiting.
+        if words[pos].state == .bad, let b = badAt, b + 2 == k,
+           pos + 2 < words.count,
+           same(AR.norm(list[b + 1]), pos + 1), same(AR.norm(list[b + 2]), pos + 2)
+            || (k == list.count - 1 && !final && startsWord(AR.norm(list[b + 2]), pos + 2)) {
+            logEvent("لم يُلتقط: \(words[pos].txt) — سُمع مكانها: \(list[b]) ثم \(list[b + 1]) \(list[b + 2])")
+            markMissed(pos)
+            words[pos + 1].state = .shown
+            words[pos + 2].state = .shown
+            pos += 3
+            return true
+        }
+        for skip in 1...40 where pos + skip < words.count {
+            // One missed word needs two long heard words after it ("اشهم" then
+            // "وأتباعهم أولياءهم"); more missed words need more.
+            // Past three words the reader (or the recogniser) dropped a whole phrase: six heard
+            // words must fit after it before the app jumps there.
+            let need = skip <= 3 ? (final ? 1 : 2) + skip : 6
+            for st in max(0, k - 12)...max(0, k - need + 1) where k - st + 1 >= need {
+                let hs = list[st...k].map { AR.norm($0) }.filter { !$0.isEmpty }
+                guard hs.count >= need, hs.count >= 3 || (hs.allSatisfy({ $0.count >= 4 }) && (final || k < list.count - 1)),
+                      let (next, passed) = align(hs, from: pos + skip) else { continue }
+                let missed = words[pos..<(pos + skip)].map { $0.txt }.joined(separator: " ")
+                logEvent("لم يُلتقط: \(missed) — سُمع بعده: \(list[st...k].joined(separator: " "))")
+                for q in pos..<(pos + skip) { markMissed(q) }
+                for q in (pos + skip)..<next { if passed.contains(q) { markMissed(q) } else { words[q].state = .shown } }
+                pos = next
+                return true
+            }
+        }
+        return false
+    }
+
+    /// The heard word at `list[k]` doesn't fit at `pos`, which is inside an optional [ ] span
+    /// or right after one. Optional text often starts like the text after it (زيارة عاشوراء:
+    /// "[ السلام عليك يا خيرة الله … ] السلام عليك يا بن أمير…"), so a reader who skipped it
+    /// got matched into it. If the latest heard words (ending at `k`, at least two) fit the
+    /// text right after the span, mark the span skipped and continue from there.
+    private func realignAfterOptional(_ list: [String], _ k: Int) -> Bool {
+        let start: Int, end: Int
+        if pos < words.count && words[pos].opt {
+            start = spanStart(pos); end = spanEnd(pos)
+        } else if pos > 0 && words[pos - 1].opt {
+            start = spanStart(pos - 1); end = pos
+        } else {
+            return false
+        }
+        guard end < words.count, k < list.count else { return false }
+        // Longest window first: the earliest heard word that still lets everything fit.
+        for st in max(0, k - 12)..<k {
+            let hs = list[st...k].map { AR.norm($0) }.filter { !$0.isEmpty }
+            guard hs.count >= 2, let (next, passed) = align(hs, from: end) else { continue }
+            for q in start..<end { words[q].state = .skipped }
+            for q in end..<next { if passed.contains(q) { markMissed(q) } else { words[q].state = .shown } }
+            pos = next
+            logEvent("تجاوز ما بين الأقواس عند «\(words[start].txt)» — سُمع: \(list[st...k].joined(separator: " "))")
+            return true
+        }
+        return false
+    }
 
     /// `list` = words returned so far by the current recognition task. `final` = task finished.
     func feed(_ list: [String], final: Bool) {
+        // The recogniser revises earlier words of a task as it goes. If the word that was
+        // marked wrong now appears correctly among the words heard since, it was a
+        // recognition slip, not the reader's: accept it, undo the errors it caused, and
+        // carry on from the word after it.
+        if pos < words.count, words[pos].state == .bad, let b = badAt, b < list.count,
+           b < list.count - 1 || final,
+           realignAfterOptional(list, b) {
+            // The revised word shows the reader had skipped the [ ] text before it.
+            errs = errsBeforeBad
+            rp = nil; badAt = nil
+            consumed = b + 1
+            message = "اضغط الميكروفون وابدأ القراءة"
+            skipTrailingOptional(); checkFinish()
+        } else if pos > 0, pos < words.count, words[pos].state == .bad, let b = badAt,
+                  b > 0, b - 1 < list.count, words[pos - 1].state == .shown,
+                  AR.same(AR.norm(list[b - 1]), words[pos - 1].n + words[pos].n) {
+            // A revision merged the previous word with this one ("عبد" "الله" → "عبدالله").
+            words[pos].state = .shown
+            logEvent("تصحيح: «\(words[pos].txt)» كانت ملتصقة بالكلمة قبلها")
+            errs = errsBeforeBad
+            pos += 1
+            rp = nil; badAt = nil
+            consumed = b
+            message = "اضغط الميكروفون وابدأ القراءة"
+            skipTrailingOptional(); checkFinish()
+        } else if pos < words.count, words[pos].state == .bad, let b = badAt, b <= list.count {
+            let stop = final ? list.count : list.count - 1
+            var i = b
+            while i < stop {
+                if same(AR.norm(list[i]), pos) {
+                    words[pos].state = .shown
+                    logEvent("تصحيح: «\(words[pos].txt)» سُمعت صحيحة بعد المراجعة")
+                    errs = errsBeforeBad
+                    pos += 1
+                    rp = nil; badAt = nil
+                    consumed = i + 1
+                    message = "اضغط الميكروفون وابدأ القراءة"
+                    skipTrailingOptional(); checkFinish()
+                    break
+                }
+                i += 1
+            }
+        }
+
+        reanchor(list)
         var k = consumed
         while k < list.count {
             if pos >= words.count { return }
@@ -156,10 +458,38 @@ final class Session: ObservableObject {
                 }
             }
 
+            // The recogniser merged two words in a revision ("عبد" "الله" → "عبدالله"), which
+            // shifts the list: the word at `pos` was already said, inside the previous heard word.
+            if !same(heard, pos), k > 0, pos > 0, words[pos - 1].state == .shown,
+               AR.same(AR.norm(list[k - 1]), words[pos - 1].n + words[pos].n) {
+                badAt = nil; rp = nil
+                words[pos].state = .shown
+                pos += 1
+                skipTrailingOptional(); checkFinish()
+                if pos >= words.count { return }
+                continue   // re-check the same heard word against the next expected word
+            }
+
+            // The recogniser split a pronoun ending off the previous word ("دفعت" "كم" for
+            // "دفعتكم"); the previous word already matched, so this piece is just its tail.
+            if !same(heard, pos), isSplitTail(list, k) {
+                consumed = k + 1; k += 1
+                continue
+            }
+
+            if !same(heard, pos) && realignAfterOptional(list, k) {
+                rp = nil; badAt = nil
+                consumed = k + 1; k += 1
+                skipTrailingOptional(); checkFinish()
+                if pos >= words.count { return }
+                continue
+            }
+
             if !same(heard, pos) {
                 // heard word glued from two expected words, or two heard words for one expected word
                 let nx = k + 1 < list.count ? AR.norm(list[k + 1]) : ""
                 if !nx.isEmpty && AR.same(heard + nx, words[pos].n) {
+                    badAt = nil
                     words[pos].state = .shown
                     pos += 1
                     consumed = k + 2; k += 2
@@ -175,6 +505,7 @@ final class Session: ObservableObject {
                     m = pos + 2
                 }
                 if m >= 0 {
+                    badAt = nil
                     for q in pos...m {
                         if words[q].opt && q < m { words[q].state = .skipped } else { words[q].state = .shown }
                     }
@@ -184,6 +515,14 @@ final class Session: ObservableObject {
                     if pos >= words.count { return }
                     continue
                 }
+            }
+
+            if !same(heard, pos) && resyncPastMissedWord(list, k, final: final) {
+                rp = nil; badAt = nil
+                consumed = k + 1; k += 1
+                skipTrailingOptional(); checkFinish()
+                if pos >= words.count { return }
+                continue
             }
 
             // recogniser missed one word but heard the next two correctly
@@ -198,7 +537,8 @@ final class Session: ObservableObject {
                 }
                 if (autoSkip || words[pos].n.count <= 2) && rs != 0 && !words[pos].opt {
                     logEvent("لم يُلتقط: \(words[pos].txt)")
-                    words[pos].state = .skipped
+                    badAt = nil
+                    markMissed(pos)
                     pos += 1
                     if rs == 1 { consumed = k + 1; k += 1 }
                     continue
@@ -206,7 +546,7 @@ final class Session: ObservableObject {
             }
 
             if same(heard, pos) {
-                rp = nil
+                rp = nil; badAt = nil
                 words[pos].state = .shown
                 pos += 1
                 consumed = k + 1; k += 1
@@ -219,8 +559,13 @@ final class Session: ObservableObject {
                 consumed = k + 1; k += 1
                 message = "أنتظر الكلمة المطلوبة…"
             } else {
-                errs += 1
-                logEvent("خطأ عند «\(words[pos].txt)» سُمع: \(list[k])")
+                // One error per stuck word, not one for every word read after it.
+                if words[pos].state != .bad {
+                    errsBeforeBad = errs
+                    errs += 1
+                    badAt = k
+                }
+                logEvent("خطأ عند «\(words[pos].txt)» (\(pos)) سُمع: \(list[k]) — آخر ما سُمع: \(list.suffix(8).joined(separator: " "))")
                 words[pos].state = .bad
                 consumed = k + 1; k += 1
                 message = "غلط، أعد الكلمة أو اضغط اكشف الكلمة"
