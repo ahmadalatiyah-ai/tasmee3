@@ -158,8 +158,19 @@ final class Session: ObservableObject {
     // MARK: matching
 
     private func same(_ heard: String, _ i: Int) -> Bool {
-        return i < words.count && AR.same(heard, words[i].n)
+        guard i < words.count else { return false }
+        let e = words[i].n
+        if AR.same(heard, e) { return true }
+        // Apple often hears «ابن» as «أبناء» ("يا أبناء أمير", "وأبناء آكلة").
+        if Session.ibn.contains(dropWaw(e)) && Session.ibnHeard.contains(dropWaw(heard)) { return true }
+        // A long word cut short by the recogniser ("بالت" for "بالتمكين").
+        if heard.count >= 4 && e.count >= 7 && e.hasPrefix(heard) { return true }
+        return false
     }
+
+    private static let ibn: Set<String> = ["ابن", "بن"]
+    private static let ibnHeard: Set<String> = ["ابناء", "ابنا", "ابن", "بن"]
+    private func dropWaw(_ w: String) -> String { w.hasPrefix("و") && w.count > 2 ? String(w.dropFirst()) : w }
 
     private func recent(_ h: String) -> Int? {
         if let r = rp, r + 1 < pos, same(h, r + 1) { return r + 1 }
@@ -172,8 +183,17 @@ final class Session: ObservableObject {
     }
 
     /// Moved past without hearing it: orange, unless it was optional [ ] text (grey).
+    /// A short word repeated close by ("وإلى رسوله وإلى أمير المؤمنين") is often heard only
+    /// once by Apple: if it wasn't marked wrong, count it as read.
     private func markMissed(_ q: Int) {
-        words[q].state = words[q].opt ? .skipped : .missed
+        if words[q].opt { words[q].state = .skipped; return }
+        let n = words[q].n
+        let near = max(0, q - 3)..<min(words.count, q + 4)
+        if words[q].state != .bad && n.count <= 4 && near.contains(where: { $0 != q && words[$0].n == n }) {
+            words[q].state = .shown
+            return
+        }
+        words[q].state = .missed
     }
 
     /// Words the app moved past without hearing them right, for the count under the text.
