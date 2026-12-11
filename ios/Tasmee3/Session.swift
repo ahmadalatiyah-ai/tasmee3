@@ -307,6 +307,11 @@ final class Session: ObservableObject {
             if subs > 0 && i > 0 && i + 1 < hs.count && e + 1 < words.count && same(hs[i + 1], e + 1) {
                 subs -= 1; e += 1; i += 1; continue
             }
+            // or one word Apple dropped inside the run ("تضاد في ولا تنازع" for
+            // "تضاد في حكمك ولا تنازع"); it is passed over (orange)
+            if subs > 0 && i > 0 && e + 1 < words.count && same(h, e + 1) {
+                subs -= 1; passed.append(e); e += 2; i += 1; continue
+            }
             return nil
         }
         return (e, passed)
