@@ -1,7 +1,10 @@
 import Foundation
 import SwiftUI
 
-enum WState { case hidden, shown, bad, skipped }
+/// skipped: optional [ ] text the reader left out (grey).
+/// missed: a word the app moved past without hearing it right (orange) — the recogniser
+/// may have misheard it, or the reader may have said it wrong.
+enum WState { case hidden, shown, bad, skipped, missed }
 
 struct Word: Identifiable {
     let id: Int
@@ -168,6 +171,14 @@ final class Session: ObservableObject {
         return nil
     }
 
+    /// Moved past without hearing it: orange, unless it was optional [ ] text (grey).
+    private func markMissed(_ q: Int) {
+        words[q].state = words[q].opt ? .skipped : .missed
+    }
+
+    /// Words the app moved past without hearing them right, for the count under the text.
+    var missedCount: Int { words.reduce(0) { $0 + ($1.state == .missed ? 1 : 0) } }
+
     private func skipTrailingOptional() {
         if pos < words.count && words[pos...].allSatisfy({ $0.opt }) {
             for q in pos..<words.count { words[q].state = .skipped }
@@ -178,7 +189,9 @@ final class Session: ObservableObject {
     private func checkFinish() {
         if pos >= words.count && !finished && !words.isEmpty {
             finished = true
-            message = "أحسنت، أكملت النص"
+            let m = missedCount
+            message = m == 0 ? "أحسنت، أكملت النص"
+                : "أكملت النص — \(m) كلمة لم تُسمع (بالبرتقالي): راجعها"
         }
     }
 
@@ -296,7 +309,7 @@ final class Session: ObservableObject {
            same(AR.norm(list[b + 1]), pos + 1), same(AR.norm(list[b + 2]), pos + 2)
             || (k == list.count - 1 && !final && startsWord(AR.norm(list[b + 2]), pos + 2)) {
             logEvent("لم يُلتقط: \(words[pos].txt) — سُمع مكانها: \(list[b]) ثم \(list[b + 1]) \(list[b + 2])")
-            words[pos].state = .skipped
+            markMissed(pos)
             words[pos + 1].state = .shown
             words[pos + 2].state = .shown
             pos += 3
@@ -314,8 +327,8 @@ final class Session: ObservableObject {
                       let (next, passed) = align(hs, from: pos + skip) else { continue }
                 let missed = words[pos..<(pos + skip)].map { $0.txt }.joined(separator: " ")
                 logEvent("لم يُلتقط: \(missed) — سُمع بعده: \(list[st...k].joined(separator: " "))")
-                for q in pos..<(pos + skip) { words[q].state = .skipped }
-                for q in (pos + skip)..<next { words[q].state = passed.contains(q) ? .skipped : .shown }
+                for q in pos..<(pos + skip) { markMissed(q) }
+                for q in (pos + skip)..<next { if passed.contains(q) { markMissed(q) } else { words[q].state = .shown } }
                 pos = next
                 return true
             }
@@ -343,7 +356,7 @@ final class Session: ObservableObject {
             let hs = list[st...k].map { AR.norm($0) }.filter { !$0.isEmpty }
             guard hs.count >= 2, let (next, passed) = align(hs, from: end) else { continue }
             for q in start..<end { words[q].state = .skipped }
-            for q in end..<next { words[q].state = passed.contains(q) ? .skipped : .shown }
+            for q in end..<next { if passed.contains(q) { markMissed(q) } else { words[q].state = .shown } }
             pos = next
             logEvent("تجاوز ما بين الأقواس عند «\(words[start].txt)» — سُمع: \(list[st...k].joined(separator: " "))")
             return true
@@ -500,7 +513,7 @@ final class Session: ObservableObject {
                 if (autoSkip || words[pos].n.count <= 2) && rs != 0 && !words[pos].opt {
                     logEvent("لم يُلتقط: \(words[pos].txt)")
                     badAt = nil
-                    words[pos].state = .skipped
+                    markMissed(pos)
                     pos += 1
                     if rs == 1 { consumed = k + 1; k += 1 }
                     continue

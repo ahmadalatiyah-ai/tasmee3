@@ -75,6 +75,8 @@ struct WordView: View {
                 Text(word.txt).font(.system(size: 26)).foregroundColor(.white)
             case .skipped:
                 Text(word.txt).font(.system(size: 26)).italic().foregroundColor(.gray)
+            case .missed:
+                Text(word.txt).font(.system(size: 26)).foregroundColor(.orange)
             case .hidden, .bad:
                 RoundedRectangle(cornerRadius: 5)
                     .fill(word.state == .bad ? Color.red.opacity(0.45) : Color.white.opacity(0.10))
@@ -186,6 +188,11 @@ struct ContentView: View {
             Text("أخطاء \(session.errs)")
                 .foregroundColor(.red)
                 .font(.footnote)
+            if session.missedCount > 0 {
+                Text("لم تُسمع \(session.missedCount)")
+                    .foregroundColor(.orange)
+                    .font(.footnote)
+            }
             Text("\(session.pos)/\(session.words.count)")
                 .font(.footnote)
             Button { showSettings = true } label: { Image(systemName: "gearshape") }
