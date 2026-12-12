@@ -1,0 +1,127 @@
+package com.ahmad.tasmee3
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.ahmad.tasmee3.core.AR
+import com.ahmad.tasmee3.core.WState
+import com.ahmad.tasmee3.core.Word
+
+/**
+ * Words in wrapping lines from the right. Like a printed page, every line but the last
+ * reaches both edges (up to [maxStretch] extra per gap).
+ */
+@Composable
+fun WordFlow(modifier: Modifier = Modifier, spacing: Dp = 7.dp, lineSpacing: Dp = 2.dp, maxStretch: Dp = 26.dp, content: @Composable () -> Unit) {
+    Layout(content, modifier) { measurables, constraints ->
+        val gap = spacing.roundToPx()
+        val words = measurables.map { it.measure(Constraints()) }
+        val width = constraints.maxWidth
+        val rows = mutableListOf<IntRange>()
+        var start = 0
+        var x = 0
+        words.forEachIndexed { i, w ->
+            if (i > start && x + w.width > width) { rows.add(start until i); start = i; x = 0 }
+            x += w.width + gap
+        }
+        if (start < words.size) rows.add(start until words.size)
+        val heights = rows.map { r -> r.maxOf { words[it].height } }
+        val between = lineSpacing.roundToPx()
+        layout(width, heights.sum() + between * maxOf(rows.size - 1, 0)) {
+            var y = 0
+            rows.forEachIndexed { n, r ->
+                val gaps = r.count() - 1
+                var extra = 0f
+                if (n < rows.size - 1 && gaps > 0) {
+                    val left = width - r.sumOf { words[it].width } - gap * gaps
+                    extra = (maxOf(left, 0).toFloat() / gaps).coerceAtMost(maxStretch.toPx())
+                }
+                var at = 0f
+                for (i in r) {
+                    words[i].placeRelative(at.toInt(), y)
+                    at += words[i].width + gap + extra
+                }
+                y += heights[n] + between
+            }
+        }
+    }
+}
+
+/**
+ * One word. The real text is always laid out, only invisible while covered, and the cover is
+ * drawn over it: uncovering a word cannot move anything around it.
+ */
+@Composable
+fun WordView(
+    word: Word, isCursor: Boolean, hint: Boolean, peek: Boolean, weak: Boolean,
+    size: Float, tashkeel: Boolean, modifier: Modifier = Modifier, tint: Color? = null,
+) {
+    val fontSize = with(LocalDensity.current) { size.dp.toSp() }
+    val covered = !peek && (word.state == WState.HIDDEN || word.state == WState.BAD)
+    val cover by animateFloatAsState(if (covered) 1f else 0f, tween(180), label = "cover")
+    val color = when (word.state) {
+        WState.SHOWN -> tint ?: if (word.revealed) Theme.ink.copy(alpha = 0.55f) else Theme.ink
+        WState.SKIPPED -> tint ?: Theme.optional
+        WState.MISSED -> Theme.orange
+        WState.BAD -> Theme.red
+        WState.HIDDEN -> if (weak) Theme.weakInk.copy(alpha = 0.5f) else Theme.ink.copy(alpha = 0.28f)
+    }
+    val coverColor = when {
+        word.state == WState.BAD -> Theme.red.copy(alpha = 0.5f)
+        isCursor -> Theme.teal.copy(alpha = 0.6f)
+        weak -> Theme.weakBg
+        else -> Theme.box
+    }
+    Row(modifier.height((size * 1.7f).dp), verticalAlignment = Alignment.CenterVertically) {
+        if (word.open) Bracket("[")
+        Box(
+            Modifier.padding(horizontal = 2.dp)
+                .then(if (covered) Modifier.clearAndSetSemantics {} else Modifier)
+                .then(if (weak && word.state == WState.SHOWN) Modifier.background(Theme.weakBg.copy(alpha = 0.6f), RoundedCornerShape(6.dp)) else Modifier),
+            Alignment.Center,
+        ) {
+            Text(if (tashkeel) word.txt else AR.stripDiacritics(word.txt), color = color, fontFamily = Theme.amiri, fontSize = fontSize,
+                maxLines = 1, softWrap = false, modifier = Modifier.wrapContentHeight(unbounded = true).alpha(1f - cover))
+            if (cover > 0f) Box(
+                Modifier.matchParentSize().alpha(cover), Alignment.Center,
+            ) {
+                Box(
+                    Modifier.fillMaxWidth().height((size * if (hint) 1.1f else 0.4f).dp)
+                        .background(coverColor, RoundedCornerShape(if (hint) 7.dp else (size * 0.2f).dp)),
+                    Alignment.Center,
+                ) {
+                    if (hint) Text(AR.stripDiacritics(word.txt).take(1), color = Theme.soft, fontFamily = Theme.amiri, fontSize = fontSize * 0.75f,
+                        modifier = Modifier.wrapContentHeight(unbounded = true))
+                }
+            }
+            if (isCursor && !covered) Box(Modifier.matchParentSize(), Alignment.BottomCenter) {
+                Box(Modifier.offset(y = (-2).dp).fillMaxWidth().height(3.dp).background(Theme.teal, RoundedCornerShape(2.dp)))
+            }
+        }
+        if (word.close) Bracket("]")
+    }
+}
+
+@Composable
+private fun Bracket(b: String) = Text(b, color = Theme.optional, fontSize = with(LocalDensity.current) { 24.dp.toSp() }, modifier = Modifier.padding(horizontal = 2.dp))

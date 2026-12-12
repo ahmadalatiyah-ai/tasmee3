@@ -46,16 +46,26 @@ enum Quiz {
         for i in 0..<prompt {
             let n = min(prompt - i, h.count)
             if (0..<n).allSatisfy({ AR.same(h[$0], words[i + $0].n) }) {
-                // The hidden words can start like the opening does: wait for a third word
-                // to tell which of the two is being said.
-                let m = min(3, h.count)
-                if prompt + m <= words.count, (0..<m).allSatisfy({ AR.same(h[$0], words[prompt + $0].n) }) {
-                    return m == 3 || final ? heard : []
-                }
+                // The hidden words can start like the opening does («اللهم اغفر لي الذنوب
+                // التي…» twice): go by the place that fits more of what was heard, and wait
+                // for more words while both fit the same.
+                let opening = fit(h, words, at: i), hidden = fit(h, words, at: prompt)
+                if hidden == opening { return final || hidden.0 < h.count ? heard : [] }
+                if hidden > opening { return heard }
                 return Array(heard.dropFirst(n))
             }
         }
         return heard
+    }
+
+    /// How many heard words fit the text in a row from `at`, and how many of them exactly.
+    private static func fit(_ h: [String], _ words: [Word], at: Int) -> (Int, Int) {
+        var n = 0, exact = 0
+        while n < h.count, at + n < words.count, AR.same(h[n], words[at + n].n) {
+            if h[n] == words[at + n].n { exact += 1 }
+            n += 1
+        }
+        return (n, exact)
     }
 
     /// Segments holding any of the words `gids` (indices in the whole text).

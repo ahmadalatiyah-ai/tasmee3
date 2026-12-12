@@ -1,0 +1,171 @@
+package com.ahmad.tasmee3
+
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+/**
+ * Android's speech recogniser (Arabic), kept listening: it ends after each pause, so a new
+ * task is started every time until the reader stops.
+ */
+class SpeechEngine(private val context: Context) {
+    var listening by mutableStateOf(false)
+        private set
+    var status by mutableStateOf("")
+        private set
+
+    /** Words heard so far in the current task, and whether the task is final. */
+    var onWords: ((List<String>, Boolean) -> Unit)? = null
+    /** Start of every task: the word list begins again from zero. */
+    var onTaskStart: (() -> Unit)? = null
+    /** Expected words, offered to the recogniser at the start of every task. */
+    var hints: (() -> List<String>)? = null
+
+    private val main = Handler(Looper.getMainLooper())
+    private var recognizer: SpeechRecognizer? = null
+    private var generation = 0
+    private var lastWords = emptyList<String>()
+    /** Tasks in a row that failed before hearing anything. */
+    private var failStreak = 0
+
+    init { current = this }
+
+    fun toggle() = if (listening) stop() else start()
+
+    fun permissionDenied() {
+        status = "لم يُسمح بالميكروفون. فعّله من إعدادات التطبيق."
+    }
+
+    fun start() {
+        if (listening) return
+        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+            status = "التعرف على الكلام غير موجود على هذا الجهاز (ثبّت تطبيق Google)."
+            return
+        }
+        listening = true
+        status = LISTENING
+        failStreak = 0
+        beginTask()
+    }
+
+    fun stop() {
+        generation += 1
+        listening = false
+        if (status == LISTENING) status = ""
+        recognizer?.destroy()
+        recognizer = null
+        lastWords = emptyList()
+    }
+
+    private fun fail(why: String) {
+        stop()
+        status = why
+    }
+
+    private fun beginTask() {
+        if (!listening) return
+        generation += 1
+        lastWords = emptyList()
+        onTaskStart?.invoke()
+        // The same recogniser is kept from task to task: making a new one right after
+        // another is closed gets "server disconnected".
+        val r = recognizer ?: SpeechRecognizer.createSpeechRecognizer(context).also { recognizer = it }
+        r.setRecognitionListener(Listener(generation))
+        r.startListening(intent())
+    }
+
+    private fun intent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-SA")
+        putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+        putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
+        // A reciter pauses for breath: ask for a longer silence before the task ends.
+        putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 4000)
+        putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 4000)
+        if (Build.VERSION.SDK_INT >= 33) {
+            // Recognisers that support it give one result after another without stopping.
+            putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION,
+                RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS)
+            putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, ArrayList(hints?.invoke().orEmpty()))
+        }
+    }
+
+    private fun restart(after: Long) {
+        val gen = generation
+        main.postDelayed({ if (listening && gen == generation) beginTask() }, after)
+    }
+
+    private inner class Listener(private val gen: Int) : RecognitionListener {
+        private val mine get() = listening && gen == generation
+
+        private fun words(b: Bundle?): List<String> =
+            b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                .split(' ', '\n', '،', '.').filter { it.isNotEmpty() }
+
+        override fun onPartialResults(b: Bundle?) {
+            if (!mine) return
+            val w = words(b)
+            if (w.isEmpty()) return
+            failStreak = 0
+            lastWords = w
+            onWords?.invoke(w, false)
+        }
+
+        private fun finished(b: Bundle?) {
+            val w = words(b).ifEmpty { lastWords }
+            lastWords = emptyList()
+            if (w.isNotEmpty()) { failStreak = 0; onWords?.invoke(w, true) }
+        }
+
+        override fun onSegmentResults(b: Bundle) { if (mine) finished(b) }
+        override fun onEndOfSegmentedSession() { if (mine) restart(50) }
+        override fun onResults(b: Bundle?) { if (mine) { finished(b); if (mine) restart(50) } }
+
+        override fun onError(error: Int) {
+            if (!mine) return
+            Log.w("Tasmee3", "speech error $error")
+            // What was heard before the task broke off still counts.
+            finished(null)
+            if (!mine) return
+            when (error) {
+                // Nobody spoke for a while: just go on listening.
+                SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> { failStreak = 0; restart(50) }
+                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> { stop(); permissionDenied() }
+                12, 13 -> fail("العربية غير مفعّلة للتعرف على الكلام في هذا الجهاز.") // LANGUAGE_NOT_SUPPORTED / UNAVAILABLE
+                else -> {
+                    failStreak += 1
+                    recognizer?.destroy()
+                    recognizer = null
+                    if (failStreak < 4) restart(300L * failStreak)
+                    else if (error == SpeechRecognizer.ERROR_NETWORK || error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT)
+                        fail("ما فيه اتصال بالإنترنت، والتعرف على الكلام يحتاجه.")
+                    else fail("التعرف على الكلام لا يعمل على هذا الجهاز الآن ($error).")
+                }
+            }
+        }
+
+        override fun onReadyForSpeech(p: Bundle?) {}
+        override fun onBeginningOfSpeech() {}
+        override fun onRmsChanged(v: Float) {}
+        override fun onBufferReceived(b: ByteArray?) {}
+        override fun onEndOfSpeech() {}
+        override fun onEvent(t: Int, p: Bundle?) {}
+    }
+
+    companion object {
+        private const val LISTENING = "اقرأ الآن…"
+        /** The engine in use, for the debug build's stand-in recogniser. */
+        var current: SpeechEngine? = null
+            private set
+    }
+}
