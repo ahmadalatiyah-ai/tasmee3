@@ -1,0 +1,41 @@
+import Foundation
+
+/// Texts the reader added in the app, kept in Documents/user-texts.json.
+enum UserTexts {
+    static var url: URL? {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("user-texts.json")
+    }
+
+    static func load() -> [TextItem] {
+        guard let url, let data = try? Data(contentsOf: url) else { return [] }
+        return (try? JSONDecoder().decode([TextItem].self, from: data)) ?? []
+    }
+
+    static func save(_ items: [TextItem]) {
+        guard let url, let data = try? JSONEncoder().encode(items) else { return }
+        try? data.write(to: url, options: .atomic)
+    }
+
+    /// Splits pasted text into segments: one per line; a single long block is cut after
+    /// punctuation, or every 18 words where there is none.
+    static func segments(_ raw: String) -> [String] {
+        let lines = raw.components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        if lines.count > 1 { return lines }
+        guard let one = lines.first else { return [] }
+        let words = one.split(separator: " ").map(String.init)
+        guard words.count > 25 else { return [one] }
+        var out: [String] = [], cur: [String] = []
+        for w in words {
+            cur.append(w)
+            let ends = w.last.map { "،.؛:!؟?".contains($0) } ?? false
+            if (ends && cur.count >= 5) || cur.count >= 18 {
+                out.append(cur.joined(separator: " ")); cur = []
+            }
+        }
+        if !cur.isEmpty { out.append(cur.joined(separator: " ")) }
+        return out
+    }
+}

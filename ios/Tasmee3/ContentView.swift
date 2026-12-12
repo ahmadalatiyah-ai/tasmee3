@@ -6,13 +6,17 @@ struct ContentView: View {
     @StateObject private var session = Session()
     @StateObject private var speech = SpeechEngine()
     @State private var texts: [TextItem] = []
+    @State private var bundled: [TextItem] = []
+    @State private var userTexts: [TextItem] = []
+    @State private var showAdd = false
+    @State private var deleting: TextItem?
     @State private var wordCounts: [String: Int] = [:]
     @State private var current: TextItem?
     @State private var reading = false
     @State private var showSettings = false
-    @State private var useHints = true
-    @State private var onDevice = false
-    @State private var autoSkip = false
+    @AppStorage("useHints") private var useHints = true
+    @AppStorage("onDevice") private var onDevice = false
+    @AppStorage("autoSkip") private var autoSkip = false
     @State private var query = ""
     @State private var cat = "الكل"
     /// Bumped when coming back from reading, so saved progress shows on the list.
@@ -32,21 +36,56 @@ struct ContentView: View {
         }
         .foregroundColor(Theme.ink)
         .onAppear(perform: setup)
-        .sheet(isPresented: $showSettings) { settings }
+        .sheet(isPresented: $showSettings, onDismiss: applySettings) {
+            SettingsView(useHints: $useHints, onDevice: $onDevice, autoSkip: $autoSkip, session: session)
+        }
+        .sheet(isPresented: $showAdd) {
+            AddTextView(cats: addCats, taken: Set(texts.map(\.title))) { t in
+                userTexts.append(t)
+                UserTexts.save(userTexts)
+                rebuild()
+                cat = "نصوصي"
+                open(t)
+            }
+        }
+        .confirmationDialog("تحذف «\(deleting?.title ?? "")»؟", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
+            Button("حذف", role: .destructive) {
+                if let d = deleting {
+                    userTexts.removeAll { $0.title == d.title }
+                    UserTexts.save(userTexts)
+                    Progress.clear(d.title)
+                    if current?.title == d.title { current = nil; session.words = [] }
+                    rebuild()
+                    if userTexts.isEmpty && cat == "نصوصي" { cat = "الكل" }
+                }
+                deleting = nil
+            }
+            Button("إلغاء", role: .cancel) { deleting = nil }
+        } message: { Text("ما تقدر ترجعه بعد الحذف.") }
     }
 
     // MARK: home
 
     private var cats: [String] {
         var seen = ["الكل"]
+        if !userTexts.isEmpty { seen.append("نصوصي") }
         for t in texts where !seen.contains(t.cat) { seen.append(t.cat) }
         return seen
     }
 
+    /// Categories offered when adding or moving a text of your own.
+    private var addCats: [String] {
+        var seen = ["نصوصي"]
+        for t in bundled where !seen.contains(t.cat) { seen.append(t.cat) }
+        return seen
+    }
+
+    private func isUser(_ t: TextItem) -> Bool { userTexts.contains { $0.title == t.title } }
+
     private var shown: [TextItem] {
         let q = AR.stripDiacritics(query).trimmingCharacters(in: .whitespaces)
         return texts.filter { t in
-            (cat == "الكل" || t.cat == cat) &&
+            (cat == "الكل" || t.cat == cat || (cat == "نصوصي" && isUser(t))) &&
             (q.isEmpty || AR.stripDiacritics(t.title).contains(q))
         }
     }
@@ -56,6 +95,14 @@ struct ContentView: View {
             HStack {
                 Text("تسميع").font(Theme.text(32, bold: true))
                 Spacer()
+                Button { showAdd = true } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 19, weight: .medium))
+                        .foregroundColor(Theme.soft)
+                        .frame(width: 44, height: 44)
+                        .background(Circle().fill(Theme.raised))
+                }
+                .accessibilityLabel("أضف نصاً")
                 Button { showSettings = true } label: {
                     Image(systemName: "gearshape")
                         .font(.system(size: 19))
@@ -87,6 +134,12 @@ struct ContentView: View {
                 VStack(spacing: 0) {
                     if query.isEmpty { continueCard }
                     catTabs
+                    if cat == "نصوصي" {
+                        Text("اضغط مطوّلاً على نص عشان تنقله لتصنيف ثاني أو تحذفه")
+                            .font(.system(size: 12.5)).foregroundColor(Theme.sub)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 20).padding(.bottom, 4)
+                    }
                     LazyVStack(spacing: 0) {
                         ForEach(shown) { t in row(t) }
                     }
@@ -179,32 +232,23 @@ struct ContentView: View {
             .overlay(alignment: .bottom) { Rectangle().fill(Color(hex: 0x1C2629)).frame(height: 1) }
             .contentShape(Rectangle())
         }
+        .contextMenu {
+            if isUser(t) {
+                Menu("انقل إلى…") {
+                    ForEach(addCats.filter { $0 != t.cat }, id: \.self) { c in
+                        Button(c) { move(t, to: c) }
+                    }
+                }
+                Button(role: .destructive) { deleting = t } label: { Label("حذف", systemImage: "trash") }
+            }
+        }
     }
 
-    // MARK: settings
-
-    private var settings: some View {
-        NavigationStack {
-            Form {
-                Section("تجربة التعرف") {
-                    Toggle("تلميح النص المتوقع لآبل", isOn: $useHints)
-                    Toggle("المعالجة على الجهاز فقط", isOn: $onDevice)
-                    Toggle("تخطي تلقائي للكلمات الضائعة", isOn: $autoSkip)
-                }
-                Section("سجل الجلسة") {
-                    Button("نسخ السجل") {
-                        UIPasteboard.general.string = session.log.joined(separator: "\n")
-                    }
-                    ShareLink(item: session.log.isEmpty ? "لا يوجد سجل" : session.log.joined(separator: "\n"))
-                    Text("عدد الأخطاء: \(session.errs) — أحداث السجل: \(session.log.count)")
-                        .font(.footnote)
-                }
-            }
-            .navigationTitle("الإعدادات")
-            .toolbar { Button("تم") { applySettings(); showSettings = false } }
-        }
-        .environment(\.layoutDirection, .rightToLeft)
-        .preferredColorScheme(.dark)
+    private func move(_ t: TextItem, to c: String) {
+        guard let i = userTexts.firstIndex(where: { $0.title == t.title }) else { return }
+        userTexts[i] = TextItem(cat: c, title: t.title, lines: t.lines)
+        UserTexts.save(userTexts)
+        rebuild()
     }
 
     // MARK: logic
@@ -216,15 +260,9 @@ struct ContentView: View {
            let arr = try? JSONDecoder().decode([TextItem].self, from: data) {
             // Hidden for now at the owner's request; the texts stay in texts.json.
             let hidden: Set<String> = ["دعاء الجوشن الكبير", "دعاء ابي حمزة الثمالي"]
-            texts = arr.filter { !hidden.contains($0.title) }
-            // Counting every text's words takes a moment: do it off the main thread so the
-            // list answers taps straight away.
-            let all = texts
-            DispatchQueue.global(qos: .userInitiated).async {
-                var counts: [String: Int] = [:]
-                for t in all { counts[t.title] = t.lines.reduce(0) { $0 + AR.wordCount($1) } }
-                DispatchQueue.main.async { wordCounts = counts }
-            }
+            bundled = arr.filter { !hidden.contains($0.title) }
+            userTexts = UserTexts.load()
+            rebuild()
         } else {
             speech.status = "ملف texts.json غير موجود في المشروع"
         }
@@ -238,6 +276,20 @@ struct ContentView: View {
             }
         }
         speech.hints = { hintStrings() }
+        applySettings()
+    }
+
+    /// The list: your own texts first, then the app's.
+    private func rebuild() {
+        texts = userTexts + bundled
+        // Counting every text's words takes a moment: do it off the main thread so the
+        // list answers taps straight away.
+        let all = texts
+        DispatchQueue.global(qos: .userInitiated).async {
+            var counts: [String: Int] = [:]
+            for t in all { counts[t.title] = t.lines.reduce(0) { $0 + AR.wordCount($1) } }
+            DispatchQueue.main.async { wordCounts = counts }
+        }
     }
 
     private func open(_ t: TextItem) {
