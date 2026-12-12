@@ -12,6 +12,8 @@ struct WordView: View, Equatable {
     var tashkeel = true
     /// Read, but kept covered until its segment is finished («الجملة كاملة» setting).
     var hold = false
+    /// Colour of the uncovered word, when it isn't the usual one for its state.
+    var tint: Color? = nil
 
     /// Height every word takes on screen, hidden or shown, so lines don't jump when a
     /// box turns into text.
@@ -48,6 +50,7 @@ struct WordView: View, Equatable {
     }
 
     private var textColor: Color {
+        if let tint, word.state == .shown || word.state == .skipped { return tint }
         switch word.state {
         case .shown: return word.revealed ? Theme.ink.opacity(0.55) : Theme.ink
         case .skipped: return Theme.optional
@@ -119,6 +122,10 @@ struct ReadingView: View {
     @ObservedObject var session: Session
     @ObservedObject var speech: SpeechEngine
     let item: TextItem
+    /// Bumped when a test is closed: it may have changed the weak words.
+    let refresh: Int
+    /// «اختبرني» on this text, or on some of its segments.
+    let onTest: (ClosedRange<Int>?) -> Void
     let onBack: () -> Void
 
     @State private var hint = false
@@ -129,6 +136,8 @@ struct ReadingView: View {
     @State private var scopeLabel: String? = nil
     @State private var range: (Int, Int)? = nil
     @State private var showRange = false
+    /// Test asked for from the range sheet, opened once the sheet has closed.
+    @State private var testRange: ClosedRange<Int>?
     @State private var showResult = false
     @State private var highlightWeak = Progress.highlightWeak
     @State private var weakSet: Set<Int> = []
@@ -164,13 +173,17 @@ struct ReadingView: View {
             weakSet = Progress.weak(item.title)
             fullCount = item.lines.reduce(0) { $0 + AR.wordCount($1) }
         }
-        .sheet(isPresented: $showRange) {
+        .onChange(of: refresh) { _ in weakSet = Progress.weak(item.title) }
+        .sheet(isPresented: $showRange, onDismiss: {
+            if let r = testRange { testRange = nil; test(r) }
+        }) {
             RangeSheet(item: item, savedPos: Progress.done(item.title) ? 0 : Progress.pos(item.title),
                        total: fullCount, current: range, highlightWeak: $highlightWeak,
                        onRange: { a, b in
                            range = (a, b)
                            start(Set(a...b), label: a == b ? "مقطع \(arNum(a + 1))" : "مقاطع \(arNum(a + 1))–\(arNum(b + 1))")
                        },
+                       onTest: { testRange = $0 },
                        onResume: { start(nil, label: nil); session.restore(Progress.pos(item.title)) },
                        onFull: { start(nil, label: nil); Progress.save(item.title, pos: 0, total: fullCount) },
                        onClear: {
@@ -207,17 +220,15 @@ struct ReadingView: View {
         if s == nil { range = nil }
     }
 
-    /// Words that were hard this time join the yellow set; words read cleanly leave it.
     private func saveWeak() {
-        let weak = Set(session.weakIDs)
-        var hard: [Int] = [], clean: [Int] = []
-        for w in session.words.prefix(session.pos) where !w.opt {
-            if w.prior { continue }
-            if weak.contains(w.id) { hard.append(w.gid) } else if w.state == .shown { clean.append(w.gid) }
-        }
-        guard !hard.isEmpty || !clean.isEmpty else { return }
-        Progress.updateWeak(item.title, hard: hard, clean: clean)
+        Progress.recordWeak(session)
         weakSet = Progress.weak(item.title)
+    }
+
+    private func test(_ r: ClosedRange<Int>?) {
+        speech.stop()
+        saveWeak()
+        onTest(r)
     }
 
     private func leave() {
@@ -395,14 +406,15 @@ struct ReadingView: View {
                     .truncationMode(.head)
             }
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
+                HStack(spacing: 5) {
                     chip("تلميح", icon: "lightbulb", on: hint) { hint.toggle() }
-                    chip("إظهار الكل", icon: "eye", on: peek) { peek.toggle() }
+                    chip("إظهار", icon: "eye", on: peek) { peek.toggle() }
                     chip("اكشف الجملة", icon: "text.append", on: false) { session.revealSentence() }
                     chip("النطاق", icon: "slider.horizontal.3", on: segs != nil && scopeLabel != "مراجعة الأخطاء") { showRange = true }
                     chip("مراجعة", icon: "checklist", on: false) { showResult = true }
+                    chip("اختبرني", icon: "checklist", on: false) { test(range.map { $0.0...$0.1 }) }
                 }
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 10)
             }
             .padding(.horizontal, -16)
             HStack {
@@ -412,7 +424,7 @@ struct ReadingView: View {
                     if segs == nil { Progress.clear(item.title) }
                 }
                 Spacer()
-                micButton
+                MicButton(speech: speech)
                 Spacer()
                 sideButton("اكشف الكلمة", icon: "eye.circle") { session.revealWord() }
             }
@@ -426,9 +438,9 @@ struct ReadingView: View {
 
     private func chip(_ t: String, icon: String, on: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(t).font(.system(size: 13.5, weight: .semibold))
+            Text(t).font(.system(size: 13, weight: .semibold))
             .foregroundColor(on ? Theme.bg : Theme.soft)
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 9)
             .frame(height: 38)
             .background(
                 RoundedRectangle(cornerRadius: 19)
@@ -449,8 +461,12 @@ struct ReadingView: View {
             .frame(width: 96, height: 56)
         }
     }
+}
 
-    private var micButton: some View {
+/// Starts and stops listening; pulses while it listens.
+struct MicButton: View {
+    @ObservedObject var speech: SpeechEngine
+    var body: some View {
         Button { speech.toggle() } label: {
             ZStack {
                 if speech.listening { PulseRing() }

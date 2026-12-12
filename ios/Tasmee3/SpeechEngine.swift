@@ -39,8 +39,10 @@ final class SpeechEngine: NSObject, ObservableObject {
     }
 
     func start() {
+        let asked = generation
         authorize { [weak self] ok in
-            guard let self = self else { return }
+            // Stopped (screen closed, next question) before the permission answer came.
+            guard let self = self, !self.listening, asked == self.generation else { return }
             guard ok else {
                 self.status = "لم يُسمح بالميكروفون أو التعرف على الكلام. فعّلهما من الإعدادات."
                 return

@@ -1,0 +1,139 @@
+import Foundation
+
+/// One question of «اختبرني»: some segments in a row, of which the reader sees only the
+/// first `prompt` words and recites the rest.
+struct QuizCard: Identifiable {
+    let item: TextItem
+    let segs: ClosedRange<Int>
+    let prompt: Int
+    var id: String { "\(item.title)#\(segs.lowerBound)" }
+}
+
+/// Segments a test may ask about, for one text.
+struct QuizPool {
+    let item: TextItem
+    /// Segments a question may start at.
+    let starts: [Int]
+    /// Last segment a question may reach.
+    let last: Int
+
+    init(item: TextItem, range: ClosedRange<Int>? = nil) {
+        self.item = item
+        starts = Array(range ?? 0...max(0, item.lines.count - 1)).filter { $0 < item.lines.count }
+        last = min(range?.upperBound ?? .max, item.lines.count - 1)
+    }
+
+    init(item: TextItem, starts: [Int]) {
+        self.item = item
+        self.starts = starts
+        last = item.lines.count - 1
+    }
+}
+
+enum Quiz {
+    static func words(of item: TextItem) -> [Word] {
+        let s = Session()
+        s.load(item, quiet: true)
+        return s.words
+    }
+
+    /// Readers often say the opening aloud before going on. Those words are taken off the
+    /// start of what was heard: in a text that repeats itself they would otherwise fit a
+    /// later line, and the matcher would jump there.
+    static func afterPrompt(_ heard: [String], _ words: [Word], prompt: Int, final: Bool) -> [String] {
+        let h = heard.map { AR.norm($0) }
+        guard !h.isEmpty, prompt <= words.count else { return heard }
+        for i in 0..<prompt {
+            let n = min(prompt - i, h.count)
+            if (0..<n).allSatisfy({ AR.same(h[$0], words[i + $0].n) }) {
+                // The hidden words can start like the opening does: wait for a third word
+                // to tell which of the two is being said.
+                let m = min(3, h.count)
+                if prompt + m <= words.count, (0..<m).allSatisfy({ AR.same(h[$0], words[prompt + $0].n) }) {
+                    return m == 3 || final ? heard : []
+                }
+                return Array(heard.dropFirst(n))
+            }
+        }
+        return heard
+    }
+
+    /// Segments holding any of the words `gids` (indices in the whole text).
+    static func segments(of item: TextItem, holding gids: Set<Int>) -> [Int] {
+        var out: [Int] = [], from = 0
+        for (i, line) in item.lines.enumerated() {
+            let to = from + AR.wordCount(line)
+            if gids.contains(where: { $0 >= from && $0 < to }) { out.append(i) }
+            from = to
+        }
+        return out
+    }
+
+    /// Up to `count` questions from random places, `length` segments each, not overlapping.
+    static func make(_ pools: [QuizPool], count: Int, length: Int) -> [QuizCard] {
+        var places: [(Int, Int)] = []
+        for (p, pool) in pools.enumerated() { for s in pool.starts { places.append((p, s)) } }
+        places.shuffle()
+        var texts: [Int: [Word]] = [:]
+        var used: [Int: Set<Int>] = [:]
+        var cards: [QuizCard] = [], unclear: [(Int, QuizCard)] = []
+
+        func take(_ p: Int, _ c: QuizCard) {
+            guard cards.count < count, used[p, default: []].isDisjoint(with: c.segs) else { return }
+            used[p, default: []].formUnion(c.segs)
+            cards.append(c)
+        }
+        for (p, s) in places {
+            if cards.count == count { break }
+            if texts[p] == nil { texts[p] = words(of: pools[p].item) }
+            guard let (c, clear) = card(pools[p], texts[p]!, at: s, length: length) else { continue }
+            if clear { take(p, c) } else { unclear.append((p, c)) }
+        }
+        // Only when there isn't enough else to ask: openings that come more than once.
+        for (p, c) in unclear { take(p, c) }
+        return cards
+    }
+
+    /// `clear`: the opening words are found only once in the text, so there is one right way
+    /// to go on. Many segments start alike («السلام عليك يا…»): the opening is made longer,
+    /// up to eight words, until it tells them apart.
+    private static func card(_ pool: QuizPool, _ words: [Word], at s: Int, length: Int) -> (QuizCard, clear: Bool)? {
+        var end = min(s + length - 1, pool.last)
+        guard s <= end else { return nil }
+        guard let a = words.firstIndex(where: { $0.seg == s }) else { return nil }
+        func count() -> Int { words[a...].prefix(while: { $0.seg <= end }).count }
+        while count() < 6 && end < pool.last { end += 1 }
+        let n = count()
+        guard n >= 6, !words[a..<(a + 3)].contains(where: \.opt) else { return nil }
+        let norms = words.map(\.n)
+        var prompt = 3
+        while true {
+            let opening = norms[a..<(a + prompt)]
+            let times = norms.indices.filter { $0 + prompt <= norms.count && norms[$0..<($0 + prompt)].elementsEqual(opening) }.count
+            if times == 1 { return (QuizCard(item: pool.item, segs: s...end, prompt: prompt), true) }
+            guard prompt < 8, prompt + 1 <= n - 3, !words[a + prompt].opt else { break }
+            prompt += 1
+        }
+        return (QuizCard(item: pool.item, segs: s...end, prompt: prompt), false)
+    }
+}
+
+/// How one question went.
+struct QuizResult: Identifiable {
+    let card: QuizCard
+    /// Words read wrong or revealed.
+    let mistakes: Int
+    /// Words passed without being heard. The recogniser misses one now and then, so only
+    /// several of them spoil an answer.
+    let missed: Int
+    let skipped: Bool
+    var id: String { card.id }
+    var ok: Bool { !skipped && mistakes == 0 && missed < 3 }
+
+    init(card: QuizCard, session: Session, skipped: Bool) {
+        self.card = card
+        self.skipped = skipped
+        mistakes = session.words.filter { !$0.opt && !$0.prior && ($0.revealed || session.errAt.contains($0.id)) }.count
+        missed = session.missedCount
+    }
+}
