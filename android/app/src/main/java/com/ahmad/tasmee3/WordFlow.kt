@@ -76,9 +76,13 @@ fun WordFlow(modifier: Modifier = Modifier, spacing: Dp = 7.dp, lineSpacing: Dp 
 fun WordView(
     word: Word, isCursor: Boolean, hint: Boolean, peek: Boolean, weak: Boolean,
     size: Float, tashkeel: Boolean, modifier: Modifier = Modifier, tint: Color? = null,
+    /** Read, but kept covered until its segment is finished («الجملة كاملة»). */
+    hold: Boolean = false,
 ) {
     val fontSize = with(LocalDensity.current) { size.dp.toSp() }
-    val covered = !peek && (word.state == WState.HIDDEN || word.state == WState.BAD)
+    val held = hold && !peek && word.state == WState.SHOWN
+    val covered = held || (!peek && (word.state == WState.HIDDEN || word.state == WState.BAD))
+    val letter = hint && !held
     val cover by animateFloatAsState(if (covered) 1f else 0f, tween(180), label = "cover")
     val color = when (word.state) {
         WState.SHOWN -> tint ?: if (word.revealed) Theme.ink.copy(alpha = 0.55f) else Theme.ink
@@ -88,6 +92,7 @@ fun WordView(
         WState.HIDDEN -> if (weak) Theme.weakInk.copy(alpha = 0.5f) else Theme.ink.copy(alpha = 0.28f)
     }
     val coverColor = when {
+        held -> Theme.teal.copy(alpha = 0.25f)
         word.state == WState.BAD -> Theme.red.copy(alpha = 0.5f)
         isCursor -> Theme.teal.copy(alpha = 0.6f)
         weak -> Theme.weakBg
@@ -98,7 +103,7 @@ fun WordView(
         Box(
             Modifier.padding(horizontal = 2.dp)
                 .then(if (covered) Modifier.clearAndSetSemantics {} else Modifier)
-                .then(if (weak && word.state == WState.SHOWN) Modifier.background(Theme.weakBg.copy(alpha = 0.6f), RoundedCornerShape(6.dp)) else Modifier),
+                .then(if (weak && !covered && word.state == WState.SHOWN) Modifier.background(Theme.weakBg.copy(alpha = 0.6f), RoundedCornerShape(6.dp)) else Modifier),
             Alignment.Center,
         ) {
             Text(if (tashkeel) word.txt else AR.stripDiacritics(word.txt), color = color, fontFamily = Theme.amiri, fontSize = fontSize,
@@ -107,11 +112,11 @@ fun WordView(
                 Modifier.matchParentSize().alpha(cover), Alignment.Center,
             ) {
                 Box(
-                    Modifier.fillMaxWidth().height((size * if (hint) 1.1f else 0.4f).dp)
-                        .background(coverColor, RoundedCornerShape(if (hint) 7.dp else (size * 0.2f).dp)),
+                    Modifier.fillMaxWidth().height((size * if (letter) 1.1f else 0.4f).dp)
+                        .background(coverColor, RoundedCornerShape(if (letter) 7.dp else (size * 0.2f).dp)),
                     Alignment.Center,
                 ) {
-                    if (hint) Text(AR.stripDiacritics(word.txt).take(1), color = Theme.soft, fontFamily = Theme.amiri, fontSize = fontSize * 0.75f,
+                    if (letter) Text(AR.stripDiacritics(word.txt).take(1), color = Theme.soft, fontFamily = Theme.amiri, fontSize = fontSize * 0.75f,
                         modifier = Modifier.wrapContentHeight(unbounded = true))
                 }
             }

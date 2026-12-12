@@ -1,6 +1,8 @@
 package com.ahmad.tasmee3
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -9,7 +11,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,28 +24,27 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -53,48 +53,60 @@ import com.ahmad.tasmee3.core.AR
 import com.ahmad.tasmee3.core.TextItem
 import com.ahmad.tasmee3.core.arNum
 
-private const val ALL = "الكل"
-
 /** The list of texts, with search, categories and the last reading to go on with. */
 @Composable
 fun HomeScreen(model: AppModel) {
-    var query by rememberSaveable { mutableStateOf("") }
-    var cat by rememberSaveable { mutableStateOf(ALL) }
-    val cats = remember(model.texts) { listOf(ALL) + model.texts.map { it.cat }.distinct() }
-    val shown = remember(model.texts, query, cat) {
-        val q = AR.stripDiacritics(query).trim()
-        model.texts.filter { (cat == ALL || it.cat == cat) && (q.isEmpty() || q in AR.stripDiacritics(it.title)) }
+    val query = model.query
+    val cat = model.cat
+    val texts = model.texts
+    val cats = remember(texts) {
+        (listOf(ALL) + (if (model.userTexts.isEmpty()) emptyList() else listOf(MINE)) + texts.map { it.cat }).distinct()
     }
+    val shown = remember(texts, query, cat) {
+        val q = AR.stripDiacritics(query).trim()
+        texts.filter { (cat == ALL || it.cat == cat || (cat == MINE && model.isMine(it))) && (q.isEmpty() || q in AR.stripDiacritics(it.title)) }
+    }
+    var deleting by remember { mutableStateOf<TextItem?>(null) }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Text("تسميع", fontFamily = Theme.amiri, fontWeight = FontWeight.Bold, fontSize = 32.sp,
-            modifier = Modifier.padding(horizontal = 20.dp))
-        SearchField(query) { query = it }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 60.dp)) {
-            if (query.isEmpty()) item("continue") { ContinueCard(model) }
-            item("cats") { Categories(cats, cat) { cat = it } }
-            items(shown, key = { it.title }) { TextRow(model, it, showCat = cat == ALL) }
-            if (shown.isEmpty() && model.texts.isNotEmpty()) item("none") {
+        Row(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Text("تسميع", Modifier.weight(1f), fontFamily = Theme.amiri, fontWeight = FontWeight.Bold, fontSize = 32.sp)
+            RoundButton(Icons.Filled.Add, "أضف نصاً") { model.show(Screen.ADD) }
+            RoundButton(Icons.Filled.Settings, "الإعدادات") { model.show(Screen.SETTINGS) }
+        }
+        SearchField(query, "ابحث عن دعاء أو زيارة", Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp)) { model.query = it }
+        LazyColumn(Modifier.fillMaxSize(), model.homeList, contentPadding = PaddingValues(bottom = 60.dp)) {
+            if (query.isEmpty()) item("continue") {
+                Column { ContinueCard(model); if (texts.isNotEmpty()) TestRow { model.openQuiz() } }
+            }
+            item("cats") { Categories(cats, cat) { model.cat = it } }
+            if (cat == MINE) item("mine") {
+                Text("اضغط مطوّلاً على نص عشان تنقله لتصنيف ثاني أو تحذفه", color = Theme.sub, fontSize = 12.5.sp, modifier = Modifier.padding(horizontal = 20.dp))
+            }
+            items(shown, key = { it.title }) { TextRow(model, it, showCat = cat == ALL) { deleting = it } }
+            if (shown.isEmpty() && texts.isNotEmpty()) item("none") {
                 Box(Modifier.fillMaxWidth().padding(top = 40.dp), Alignment.Center) { Text("ما فيه نص بهالاسم", color = Theme.sub) }
             }
         }
     }
+    deleting?.let { t ->
+        Confirm("تحذف «${t.title}»؟", "حذف", "ما تقدر ترجعه بعد الحذف.", onYes = { model.delete(t) }, onDismiss = { deleting = null })
+    }
 }
 
 @Composable
-private fun SearchField(query: String, onChange: (String) -> Unit) {
+private fun TestRow(onClick: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
     Row(
-        Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp).fillMaxWidth().height(48.dp)
-            .background(Theme.card, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp),
-        Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+        Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp).fillMaxWidth().clip(shape).border(1.dp, Theme.line, shape)
+            .clickable(onClick = onClick).padding(horizontal = 16.dp).heightIn(min = 58.dp),
+        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
-        Icon(Icons.Filled.Search, null, tint = Theme.sub, modifier = Modifier.size(20.dp))
-        Box(Modifier.weight(1f)) {
-            if (query.isEmpty()) Text("ابحث عن دعاء أو زيارة", color = Theme.faint, fontSize = 16.sp)
-            BasicTextField(query, onChange, Modifier.fillMaxWidth(), singleLine = true,
-                textStyle = TextStyle(color = Theme.ink, fontSize = 16.sp), cursorBrush = SolidColor(Theme.teal))
+        Icon(painterResource(R.drawable.ic_test), null, tint = Color(0xFFE9C46A), modifier = Modifier.size(24.dp))
+        Column(Modifier.weight(1f)) {
+            Text("اختبرني", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text("أسئلة عشوائية من اللي حفظته", color = Theme.sub, fontSize = 12.sp, lineHeight = 16.sp)
         }
-        if (query.isNotEmpty()) Icon(Icons.Filled.Close, "مسح البحث", tint = Theme.sub,
-            modifier = Modifier.clip(CircleShape).clickable { onChange("") }.padding(8.dp).size(18.dp))
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Theme.faint, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -145,11 +157,15 @@ fun Chip(text: String, on: Boolean, horizontal: Int = 15, onClick: () -> Unit) {
     ) { Text(text, color = if (on) Theme.bg else Theme.soft, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TextRow(model: AppModel, t: TextItem, showCat: Boolean) {
+private fun TextRow(model: AppModel, t: TextItem, showCat: Boolean, onDelete: () -> Unit) {
+    val mine = model.isMine(t)
+    var menu by remember { mutableStateOf(false) }
+    var moving by remember { mutableStateOf(false) }
     val total = model.wordCounts[t.title] ?: 0
     val p = model.progress.pos(t.title)
-    Column(Modifier.clickable { model.open(t) }.padding(horizontal = 20.dp)) {
+    Column(Modifier.combinedClickable(onLongClick = if (mine) ({ menu = true }) else null) { model.open(t) }.padding(horizontal = 20.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 66.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(t.title, fontFamily = Theme.amiri, fontSize = 21.sp, lineHeight = 30.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -164,6 +180,14 @@ private fun TextRow(model: AppModel, t: TextItem, showCat: Boolean) {
             }
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Theme.faint, modifier = Modifier.size(20.dp))
         }
-        Spacer(Modifier.fillMaxWidth().height(1.dp).background(Theme.hairline))
+        HairLine()
+        DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(14.dp), containerColor = Color(0xFF1A2427)) {
+            DropdownMenuItem({ Text("انقل لتصنيف ثاني", color = Theme.ink) }, { menu = false; moving = true })
+            DropdownMenuItem({ Text("حذف", color = Theme.red) }, { menu = false; onDelete() })
+        }
+    }
+    if (moving) {
+        val cats = model.addCats
+        PickList("انقل إلى", cats, cats.indexOf(t.cat), onPick = { model.move(t, cats[it]) }, onDismiss = { moving = false })
     }
 }

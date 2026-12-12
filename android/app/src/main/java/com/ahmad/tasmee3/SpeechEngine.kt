@@ -32,6 +32,8 @@ class SpeechEngine(private val context: Context) {
     var hints: (() -> List<String>)? = null
 
     private val main = Handler(Looper.getMainLooper())
+    var useHints = true
+    var offline = false
     private var recognizer: SpeechRecognizer? = null
     private var generation = 0
     private var lastWords = emptyList<String>()
@@ -62,9 +64,15 @@ class SpeechEngine(private val context: Context) {
         generation += 1
         listening = false
         if (status == LISTENING) status = ""
+        recognizer?.cancel()
+        lastWords = emptyList()
+    }
+
+    /** Lets the recogniser go, when the app is done with it. */
+    fun release() {
+        stop()
         recognizer?.destroy()
         recognizer = null
-        lastWords = emptyList()
     }
 
     private fun fail(why: String) {
@@ -92,11 +100,12 @@ class SpeechEngine(private val context: Context) {
         // A reciter pauses for breath: ask for a longer silence before the task ends.
         putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 4000)
         putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 4000)
+        if (offline) putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
         if (Build.VERSION.SDK_INT >= 33) {
             // Recognisers that support it give one result after another without stopping.
             putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION,
                 RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS)
-            putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, ArrayList(hints?.invoke().orEmpty()))
+            if (useHints) putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, ArrayList(hints?.invoke().orEmpty()))
         }
     }
 

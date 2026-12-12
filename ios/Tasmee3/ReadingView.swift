@@ -43,7 +43,7 @@ struct WordView: View, Equatable {
 
     private var covered: Bool {
         switch word.state {
-        case .shown: return hold
+        case .shown: return hold && !peek
         case .hidden, .bad: return !peek
         case .skipped, .missed: return false
         }

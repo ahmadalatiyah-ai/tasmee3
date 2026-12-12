@@ -1,6 +1,7 @@
 package com.ahmad.tasmee3
 
 import android.app.Application
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -11,11 +12,15 @@ import androidx.lifecycle.viewModelScope
 import com.ahmad.tasmee3.core.AR
 import com.ahmad.tasmee3.core.Session
 import com.ahmad.tasmee3.core.TextItem
+import com.ahmad.tasmee3.core.arNum
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** A session the screens can watch: reading [tick] in a composable redraws it after every change. */
+const val ALL = "الكل"
+const val MINE = "نصوصي"
+
+/** A session the screens can watch: reading [now] in a composable redraws it after every change. */
 class LiveSession {
     private val s = Session()
     private var tick by mutableIntStateOf(0)
@@ -29,30 +34,113 @@ class LiveSession {
     }
 }
 
+enum class Screen { HOME, READING, RESULT, SETTINGS, ADD, QUIZ }
+
 class AppModel(app: Application) : AndroidViewModel(app) {
     val progress = Progress(app)
+    val settings = Settings(app)
     val speech = SpeechEngine(app)
     val live = LiveSession()
-    var texts by mutableStateOf(emptyList<TextItem>())
+    private val store = UserTexts(app)
+
+    private var bundled by mutableStateOf(emptyList<TextItem>())
+    var userTexts by mutableStateOf(emptyList<TextItem>())
         private set
+    /** The list: the reader's own texts first, then the app's. */
+    val texts get() = userTexts + bundled
     val wordCounts = mutableStateMapOf<String, Int>()
+
+    // Kept here so the list is as it was left after a reading.
+    var query by mutableStateOf("")
+    var cat by mutableStateOf(ALL)
+    val homeList = LazyListState()
+
     var current by mutableStateOf<TextItem?>(null)
         private set
-    var reading by mutableStateOf(false)
+    private var reading by mutableStateOf(false)
+    private var over by mutableStateOf<Screen?>(null)
+    val screen get() = over ?: if (reading) Screen.READING else Screen.HOME
+
+    var hint by mutableStateOf(false)
+    var peek by mutableStateOf(false)
+    /** Segments being read for a range or a review; null = the whole text. */
+    var segs by mutableStateOf<Set<Int>?>(null)
+        private set
+    var scopeLabel by mutableStateOf<String?>(null)
+        private set
+    var range by mutableStateOf<IntRange?>(null)
+        private set
+
+    var quiz by mutableStateOf<QuizModel?>(null)
         private set
 
     init {
         Theme.loadFonts(app.assets)
         viewModelScope.launch {
-            val t = withContext(Dispatchers.IO) { Texts.bundled(app) }
-            texts = t
-            val counts = withContext(Dispatchers.Default) { t.associate { x -> x.title to x.lines.sumOf { AR.wordCount(it) } } }
-            wordCounts.putAll(counts)
+            val (mine, all) = withContext(Dispatchers.IO) { store.load() to Texts.bundled(app) }
+            userTexts = mine
+            bundled = all
+            count(mine + all)
         }
-        speech.onTaskStart = { live.act { taskStarted() } }
-        speech.onWords = { words, final -> heard(words, final) }
-        speech.hints = { hintStrings() }
+        speech.onTaskStart = { quiz?.taskStarted() ?: live.act { taskStarted() } }
+        speech.onWords = { words, final -> quiz?.heard(words, final) ?: heard(words, final) }
+        speech.hints = { hintStrings((quiz?.live ?: live).now) }
+        applySettings()
     }
+
+    private suspend fun count(items: List<TextItem>) {
+        wordCounts.putAll(withContext(Dispatchers.Default) { items.associate { x -> x.title to x.lines.sumOf { AR.wordCount(it) } } })
+    }
+
+    fun applySettings() {
+        speech.useHints = settings.useHints
+        speech.offline = settings.offline
+        live.act { autoSkip = settings.autoSkip }
+    }
+
+    fun show(s: Screen) {
+        speech.stop()
+        over = s
+    }
+
+    fun close() {
+        if (over == Screen.SETTINGS) applySettings()
+        if (over == Screen.QUIZ) { speech.stop(); quiz = null }
+        over = null
+    }
+
+    // region the reader's own texts
+
+    fun isMine(t: TextItem) = userTexts.any { it.title == t.title }
+
+    /** Categories offered when adding or moving a text. */
+    val addCats get() = listOf(MINE) + bundled.map { it.cat }.distinct().filter { it != MINE }
+
+    fun add(t: TextItem) {
+        userTexts = userTexts + t
+        store.save(userTexts)
+        viewModelScope.launch { count(listOf(t)) }
+        cat = MINE
+        over = null
+        open(t)
+    }
+
+    fun move(t: TextItem, to: String) {
+        userTexts = userTexts.map { if (it.title == t.title) it.copy(cat = to) else it }
+        store.save(userTexts)
+    }
+
+    fun delete(t: TextItem) {
+        userTexts = userTexts.filter { it.title != t.title }
+        store.save(userTexts)
+        progress.clear(t.title)
+        wordCounts.remove(t.title)
+        if (userTexts.isEmpty() && cat == MINE) cat = ALL
+    }
+
+    // endregion
+
+    // region reading
 
     private fun heard(words: List<String>, final: Boolean) {
         live.act {
@@ -60,47 +148,94 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             feed(words, final)
             if (final) taskStarted()
         }
-        saveProgress()
+        afterChange()
     }
 
     fun open(t: TextItem) {
         speech.stop()
         current = t
-        live.act {
-            load(t)
-            restore(if (progress.done(t.title)) 0 else progress.pos(t.title))
-        }
+        hint = false; peek = false
+        load(t, null, null, null)
+        resumeAt(if (progress.done(t.title)) 0 else progress.pos(t.title))
         reading = true
+    }
+
+    private fun load(t: TextItem, s: Set<Int>?, label: String?, r: IntRange?) {
+        segs = s; scopeLabel = label; range = r
+        live.act { load(t, s) }
+    }
+
+    private fun resumeAt(p: Int) = live.act { restore(p) }
+
+    /** Goes on to another part of the same text. */
+    private fun start(s: Set<Int>?, label: String? = null, r: IntRange? = null) {
+        val t = current ?: return
+        speech.stop()
+        progress.recordWeak(live.now)
+        load(t, s, label, r)
+    }
+
+    fun readRange(r: IntRange) = start(r.toSet(),
+        if (r.first == r.last) "مقطع ${arNum(r.first + 1)}" else "مقاطع ${arNum(r.first + 1)}–${arNum(r.last + 1)}", r)
+
+    fun readWhole(resume: Boolean) {
+        val t = current ?: return
+        start(null)
+        if (resume) resumeAt(progress.pos(t.title)) else progress.save(t.title, 0, live.now.words.size)
+    }
+
+    fun review(list: List<Int>) {
+        over = null
+        start(list.toSet(), "مراجعة الأخطاء")
+    }
+
+    fun clearProgress() {
+        val t = current ?: return
+        progress.clear(t.title)
+        if (segs == null) { speech.stop(); live.act { resetProgress() } }
     }
 
     fun leave() {
         speech.stop()
         progress.recordWeak(live.now)
+        over = null
         reading = false
     }
 
-    fun revealWord() { live.act { revealWord() }; saveProgress() }
-    fun revealSentence() { live.act { revealSentence() }; saveProgress() }
+    fun revealWord() { live.act { revealWord() }; afterChange() }
+    fun revealSentence() { live.act { revealSentence() }; afterChange() }
 
     fun startOver() {
         speech.stop()
         progress.recordWeak(live.now)
         live.act { resetProgress() }
-        current?.let { progress.clear(it.title) }
+        if (segs == null) current?.let { progress.clear(it.title) }
     }
 
-    private fun saveProgress() {
+    private fun afterChange() {
         val s = live.now
-        if (reading) progress.save(s.title, s.pos, s.words.size)
-        if (s.finished) speech.stop()
+        if (reading && segs == null) progress.save(s.title, s.pos, s.words.size)
+        if (s.finished && over == null) {
+            progress.recordWeak(s)
+            show(Screen.RESULT)
+        }
+    }
+
+    // endregion
+
+    /** [r]: only these segments of the text being read; from the list, any text can be picked. */
+    fun openQuiz(r: IntRange? = null) {
+        speech.stop()
+        if (reading) progress.recordWeak(live.now)
+        quiz = QuizModel(this, if (reading) current else null, r)
+        over = Screen.QUIZ
     }
 
     /** Next words of the expected text, as hints for the recogniser. */
-    private fun hintStrings(): List<String> {
-        val s = live.now
+    private fun hintStrings(s: Session): List<String> {
         val plain = s.words.drop(s.pos).take(60).map { AR.stripDiacritics(it.txt) }
         return (plain.distinct() + plain.windowed(3, 2).map { it.joinToString(" ") }).take(100)
     }
 
-    override fun onCleared() = speech.stop()
+    override fun onCleared() = speech.release()
 }
