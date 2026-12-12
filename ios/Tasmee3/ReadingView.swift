@@ -1,9 +1,6 @@
 import SwiftUI
+import UIKit
 
-/// Height every word takes on screen, hidden or shown, so lines don't jump when a
-/// box turns into text.
-private let wordHeight: CGFloat = 46
-private let textSize: CGFloat = 27
 
 struct WordView: View, Equatable {
     let word: Word
@@ -11,6 +8,16 @@ struct WordView: View, Equatable {
     let hint: Bool
     let peek: Bool
     var weak = false
+    var size: CGFloat = 27
+    var tashkeel = true
+    /// Read, but kept covered until its segment is finished («الجملة كاملة» setting).
+    var hold = false
+
+    /// Height every word takes on screen, hidden or shown, so lines don't jump when a
+    /// box turns into text.
+    private var wordHeight: CGFloat { (size * 1.7).rounded() }
+    private var textSize: CGFloat { size }
+    private var shownText: String { tashkeel ? word.txt : AR.stripDiacritics(word.txt) }
 
     var body: some View {
         HStack(spacing: 4) {
@@ -32,31 +39,37 @@ struct WordView: View, Equatable {
             .environment(\.layoutDirection, .leftToRight)
     }
 
-    private var boxWidth: CGFloat { CGFloat(max(word.n.count, 2)) * 10 + 14 }
+    private var boxWidth: CGFloat { CGFloat(max(word.n.count, 2)) * size * 0.37 + 14 }
+    private var boxHeight: CGFloat { (size * 1.2).rounded() }
 
     private var wordBody: some View {
         ZStack {
             switch word.state {
+            case .shown where hold:
+                RoundedRectangle(cornerRadius: 7)
+                    .fill(Theme.tealBg)
+                    .frame(width: boxWidth, height: boxHeight)
+                    .overlay(Image(systemName: "checkmark").font(.system(size: size * 0.45, weight: .bold)).foregroundColor(Theme.teal.opacity(0.7)))
             case .shown:
-                Text(word.txt).font(Theme.text(textSize))
+                Text(shownText).font(Theme.text(textSize))
                     .foregroundColor(word.revealed ? Theme.ink.opacity(0.55) : Theme.ink)
                     .background(weak ? RoundedRectangle(cornerRadius: 6).fill(Self.weakBg.opacity(0.6)) : nil)
             case .skipped:
-                Text(word.txt).font(Theme.text(textSize)).italic().foregroundColor(Theme.optional)
+                Text(shownText).font(Theme.text(textSize)).italic().foregroundColor(Theme.optional)
             case .missed:
-                Text(word.txt).font(Theme.text(textSize)).foregroundColor(Theme.orange)
+                Text(shownText).font(Theme.text(textSize)).foregroundColor(Theme.orange)
             case .hidden, .bad:
                 if peek {
-                    Text(word.txt).font(Theme.text(textSize))
+                    Text(shownText).font(Theme.text(textSize))
                         .foregroundColor(word.state == .bad ? Theme.red : weak ? Color(hex: 0xF4D98B).opacity(0.5) : Theme.ink.opacity(0.28))
                 } else {
                     RoundedRectangle(cornerRadius: 7)
                         .fill(word.state == .bad ? Theme.red.opacity(0.35) : weak ? Self.weakBg : Theme.box)
-                        .frame(width: boxWidth, height: 32)
+                        .frame(width: boxWidth, height: boxHeight)
                         .overlay {
                             if hint {
                                 Text(String(AR.stripDiacritics(word.txt).prefix(1)))
-                                    .font(Theme.text(20))
+                                    .font(Theme.text(size * 0.75))
                                     .foregroundColor(Theme.sub)
                             }
                         }
@@ -98,6 +111,10 @@ struct ReadingView: View {
     @State private var highlightWeak = Progress.highlightWeak
     @State private var weakSet: Set<Int> = []
     @State private var fullCount = 0
+    @AppStorage(Pref.fontSize) private var fontSize = 27.0
+    @AppStorage(Pref.tashkeel) private var tashkeel = true
+    @AppStorage(Pref.haptics) private var haptics = true
+    @AppStorage(Pref.reveal) private var reveal = "word"
 
     var body: some View {
         VStack(spacing: 0) {
@@ -118,6 +135,9 @@ struct ReadingView: View {
             if f, session.title == item.title { saveWeak(); showResult = true }
         }
         .onChange(of: highlightWeak) { Progress.highlightWeak = $0 }
+        .onChange(of: session.errs) { [old = session.errs] new in
+            if haptics && new > old { UINotificationFeedbackGenerator().notificationOccurred(.error) }
+        }
         .onAppear {
             weakSet = Progress.weak(item.title)
             fullCount = item.lines.reduce(0) { $0 + AR.wordCount($1) }
@@ -270,6 +290,12 @@ struct ReadingView: View {
         return out
     }
 
+    /// With «الجملة كاملة», the segment being read stays covered until it is finished.
+    private var holdSeg: Int? {
+        guard reveal == "sentence", session.pos < session.words.count else { return nil }
+        return session.words[session.pos].seg
+    }
+
     private var textArea: some View {
         ScrollViewReader { proxy in
             ScrollView {
@@ -283,7 +309,10 @@ struct ReadingView: View {
                             ForEach(item.1, id: \.self) { i in
                                 WordView(word: session.words[i], isCursor: i == session.cursor,
                                          hint: hint, peek: peek,
-                                         weak: highlightWeak && weakSet.contains(session.words[i].gid))
+                                         weak: highlightWeak && weakSet.contains(session.words[i].gid),
+                                         size: fontSize, tashkeel: tashkeel,
+                                         hold: holdSeg == session.words[i].seg && !session.words[i].prior
+                                            && !session.words[i].revealed)
                                     .equatable()
                                     .id(i)
                             }
