@@ -77,7 +77,6 @@ struct QuizView: View {
         .foregroundColor(Theme.ink)
         .background(Theme.bg.ignoresSafeArea())
         .environment(\.layoutDirection, .rightToLeft)
-        .preferredColorScheme(.dark)
         .onAppear(perform: prepare)
         .onDisappear { speech.stop() }
         .onChange(of: session.finished) { f in if f && phase == .asking { answer(skipped: false) } }
@@ -171,13 +170,14 @@ struct QuizView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("كيف يشتغل؟").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.tealSoft)
+                        Text("كيف يشتغل؟").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.onTealSoft)
                         Text("يطلع لك بداية مقطع من مكان عشوائي، وانت تكمّل الباقي من حفظك. كل كلمة تكشفها تنحسب غلط.")
-                            .font(.system(size: 14.5)).lineSpacing(5).foregroundColor(Color(hex: 0xD6E8E2))
+                            .font(.system(size: 14.5)).lineSpacing(5).foregroundColor(Theme.onTeal)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(18)
-                    .background(RoundedRectangle(cornerRadius: 20).fill(Color(hex: 0x16352F)))
+                    .background(Theme.tealCard.overlay(Ornament()))
+                    .clipShape(RoundedRectangle(cornerRadius: 20))
 
                     section("من وين أختبرك؟") {
                         VStack(spacing: 8) {
@@ -216,7 +216,7 @@ struct QuizView: View {
                     .opacity(making || pools().isEmpty ? 0.5 : 1)
             }
             .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 12)
-            .overlay(alignment: .top) { Rectangle().fill(Color(hex: 0x1C2629)).frame(height: 1) }
+            .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
         }
     }
 
@@ -226,7 +226,7 @@ struct QuizView: View {
         return HStack(spacing: 4) {
             Button { source = s; nothing = false } label: {
                 HStack(spacing: 12) {
-                    Circle().strokeBorder(on ? Theme.teal : Color(hex: 0x3A4648), lineWidth: on ? 6 : 2)
+                    Circle().strokeBorder(on ? Theme.teal : Theme.faint, lineWidth: on ? 6 : 2)
                         .frame(width: 20, height: 20)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(title).font(.system(size: 15, weight: .semibold))
@@ -241,8 +241,8 @@ struct QuizView: View {
         }
         .padding(.leading, 14).padding(.trailing, 4)
         .frame(minHeight: 64)
-        .background(RoundedRectangle(cornerRadius: 16).fill(on ? Color(hex: 0x132A25) : Theme.card))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(on ? Theme.teal : Color(hex: 0x222D30), lineWidth: on ? 1.5 : 1))
+        .background(RoundedRectangle(cornerRadius: 16).fill(on ? Theme.tealBg : Theme.card))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(on ? Theme.teal : Theme.line, lineWidth: on ? 1.5 : 1))
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.5)
     }
@@ -321,7 +321,7 @@ struct QuizView: View {
                 HStack(spacing: 4) {
                     ForEach(cards.indices, id: \.self) { i in
                         Capsule()
-                            .fill(i < results.count ? (results[i].ok ? Theme.teal : Theme.orange) : i == at ? Theme.ink : Color(hex: 0x222D30))
+                            .fill(i < results.count ? (results[i].ok ? Theme.teal : Theme.orange) : i == at ? Theme.ink : Theme.line)
                             .frame(height: 6)
                     }
                 }
@@ -337,7 +337,7 @@ struct QuizView: View {
                 .padding(.horizontal, 16).padding(.top, 10)
 
             HStack {
-                sideButton("اكشف كلمة", color: Theme.orange, border: Color(hex: 0x5A4220)) { session.revealWord() }
+                sideButton("اكشف كلمة", color: Theme.orange, border: Theme.orange.opacity(0.4)) { session.revealWord() }
                     .disabled(answered).opacity(answered ? 0.35 : 1)
                 Spacer()
                 MicButton(speech: speech).disabled(answered).opacity(answered ? 0.35 : 1)
@@ -385,13 +385,13 @@ struct QuizView: View {
         .padding(18)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: 24).fill(Theme.card))
-        .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color(hex: 0x222D30)))
+        .overlay(RoundedRectangle(cornerRadius: 24).stroke(Theme.line))
     }
 
     private func tint(_ w: Word) -> Color? {
         if w.prior { return Theme.tealSoft }
         if session.errAt.contains(w.id) && answered { return Theme.red }
-        if w.revealed { return Color(hex: 0xF4D98B) }
+        if w.revealed { return Theme.weakInk }
         return nil
     }
 
@@ -458,7 +458,7 @@ struct QuizView: View {
                 .font(.system(size: 12, weight: .bold))
                 .foregroundColor(r.ok ? Theme.teal : Theme.red)
                 .frame(width: 28, height: 28)
-                .background(Circle().fill(r.ok ? Theme.tealBg : Color(hex: 0x3A1D1C)))
+                .background(Circle().fill(r.ok ? Theme.tealBg : Theme.redBg))
             VStack(alignment: .leading, spacing: 0) {
                 Text(opening + " …").font(Theme.text(18)).lineLimit(1)
                 Text("\(r.card.item.title) · مقطع \(arNum(r.card.segs.lowerBound + 1))")
@@ -470,7 +470,7 @@ struct QuizView: View {
                 .foregroundColor(r.ok ? Theme.teal : r.mistakes > 0 || r.skipped ? Theme.red : Theme.orange)
         }
         .frame(minHeight: 60)
-        .overlay(alignment: .bottom) { Rectangle().fill(Color(hex: 0x1C2629)).frame(height: 1) }
+        .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
         .accessibilityElement(children: .combine)
     }
 
@@ -517,7 +517,7 @@ private struct TextPicker: View {
         VStack(spacing: 12) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundColor(Theme.sub)
-                TextField("", text: $query, prompt: Text("ابحث عن نص").foregroundColor(Color(hex: 0x5C6866)))
+                TextField("", text: $query, prompt: Text("ابحث عن نص").foregroundColor(Theme.faint))
             }
             .padding(.horizontal, 14).frame(height: 48)
             .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
@@ -527,12 +527,12 @@ private struct TextPicker: View {
                     ForEach(shown) { t in
                         Button { onPick(t); dismiss() } label: {
                             HStack {
-                                Text(t.title).font(Theme.text(20)).lineLimit(1)
+                                TitleText(t.title, 20)
                                 Spacer()
                                 if t.title == selected { Image(systemName: "checkmark").foregroundColor(Theme.teal) }
                             }
                             .frame(minHeight: 54)
-                            .overlay(alignment: .bottom) { Rectangle().fill(Color(hex: 0x1C2629)).frame(height: 1) }
+                            .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
                             .contentShape(Rectangle())
                         }
                     }
@@ -543,6 +543,5 @@ private struct TextPicker: View {
         .foregroundColor(Theme.ink)
         .background(Theme.bg.ignoresSafeArea())
         .environment(\.layoutDirection, .rightToLeft)
-        .preferredColorScheme(.dark)
     }
 }

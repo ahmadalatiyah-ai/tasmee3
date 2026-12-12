@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -45,9 +46,17 @@ fun SettingsScreen(model: AppModel) {
     val set = model.settings
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
+    var suggesting by remember { mutableStateOf(false) }
+    var clearing by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    if (suggesting) SuggestSheet(model.outbox) { suggesting = false }
+    if (clearing) Confirm("تمسح الملاحظات المحفوظة؟", "امسح", onYes = { model.outbox.clear() }, onDismiss = { clearing = false })
     Column(Modifier.fillMaxSize().background(Theme.bg).statusBarsPadding().navigationBarsPadding()) {
         ScreenTitle("الإعدادات") { model.close() }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(22.dp)) {
+            Section("المظهر") {
+                Segments(listOf(0 to "مثل التلفون", 1 to "فاتح", 2 to "داكن"), set.look) { set.look = it }
+            }
             Section("حجم الخط") {
                 Card(Modifier.padding(16.dp)) {
                     val sample = "اَلسَّلامُ عَلَيْكَ يَا أَبَا عَبْدِ اللهِ"
@@ -70,14 +79,30 @@ fun SettingsScreen(model: AppModel) {
                 Card {
                     ToggleRow("إظهار التشكيل", "الحركات على الكلمات", set.tashkeel) { set.tashkeel = it }
                     HairLine()
+                    ToggleRow("نغمة البداية", "نغمة خفيفة لما يبدأ الميكروفون يسمع. ما تطلع إذا التلفون صامت", set.tone) { set.tone = it }
+                    HairLine()
                     ToggleRow("اهتزاز عند الخطأ", "التلفون يهتز لما تغلط بكلمة", set.haptics) { set.haptics = it }
                 }
+            }
+            Section("تواصل معنا") {
+                Card {
+                    LinkRow("اقتراح أو مشكلة أو شكوى", Theme.ink) { suggesting = true }
+                    if (model.outbox.items.isNotEmpty()) {
+                        HairLine()
+                        LinkRow("أرسل ملاحظاتك المحفوظة (${arNum(model.outbox.items.size)})", Theme.teal) { model.outbox.share(context) }
+                        HairLine()
+                        LinkRow("امسح الملاحظات المحفوظة", Theme.red) { clearing = true }
+                    }
+                }
+                Text("إذا كلمة فيها مشكلة، اضغط عليها مطوّلاً وانت تقرا واختر «إبلاغ عن الكلمة».", color = Theme.sub, fontSize = 12.5.sp, lineHeight = 18.sp)
             }
             Section("مساعدة") {
                 Card {
                     Help("كيف أسمّع؟", "اختر نص، اضغط الميكروفون واقرا من حفظك. كل كلمة تقولها صح تظهر. إذا علقت اضغط «تلميح» عشان يطلع أول حرف، أو «اكشف الكلمة».")
                     HairLine()
-                    Help("وش معنى الألوان؟", "الأبيض: قريتها صح. الأحمر: غلط. البرتقالي: التطبيق ما سمعها وكمّل. الرمادي: نص اختياري بين [ ]. الأصفر: كلمات غلطت فيها قبل.")
+                    Help("وش معنى الألوان؟", "لون الكتابة العادي: قريتها صح. الأحمر: غلط. البرتقالي: التطبيق ما سمعها وكمّل. الرمادي: نص اختياري بين [ ]. الأصفر: كلمات غلطت فيها قبل.")
+                    HairLine()
+                    Help("أبي أقرا والنص ظاهر", "اضغط «إظهار الكل» وبعدها الميكروفون. النص يطلع كله، والكلمة اللي وصلتها تتظلل وتمشي معك.")
                     HairLine()
                     Help("ليش بعض الكلمات برتقالية؟", "يمكن قلتها صح والتلفون ما فهمها، خصوصاً الكلمات النادرة. راجعها في «مراجعة» وتأكد منها.")
                     HairLine()
@@ -109,6 +134,13 @@ fun SettingsScreen(model: AppModel) {
 @Composable
 private fun Card(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().background(Theme.card, RoundedCornerShape(16.dp)).then(modifier)) { content() }
+}
+
+@Composable
+private fun LinkRow(text: String, color: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, color = color, fontSize = 15.sp)
+    }
 }
 
 @Composable

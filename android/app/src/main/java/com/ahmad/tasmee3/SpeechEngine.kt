@@ -34,6 +34,7 @@ class SpeechEngine(private val context: Context) {
     private val main = Handler(Looper.getMainLooper())
     var useHints = true
     var offline = false
+    var tone = true
     private var recognizer: SpeechRecognizer? = null
     private var generation = 0
     private var lastWords = emptyList<String>()
@@ -57,7 +58,10 @@ class SpeechEngine(private val context: Context) {
         listening = true
         status = LISTENING
         failStreak = 0
-        beginTask()
+        // The notes end before the recogniser opens, so it never hears them.
+        val asked = ++generation
+        if (tone && Tone.play(context)) main.postDelayed({ if (listening && asked == generation) beginTask() }, Tone.LENGTH_MS)
+        else beginTask()
     }
 
     fun stop() {

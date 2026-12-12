@@ -9,6 +9,11 @@ targets:
     platform: iOS
     sources:
       - path: Tasmee3
+    info:
+      path: Info.plist
+      properties:
+        UILaunchScreen:
+          UIColorName: LaunchGround
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ahmad.tasmee3
@@ -18,5 +23,6 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "للتعرف على قراءتك"
         INFOPLIST_KEY_NSMicrophoneUsageDescription: "لسماع قراءتك"
-        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_KEY_CFBundleDisplayName: "تسميع"
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait

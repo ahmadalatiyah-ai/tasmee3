@@ -43,7 +43,7 @@ struct RangeSheet: View {
                     Image(systemName: "xmark").font(.system(size: 15, weight: .semibold))
                         .foregroundColor(Theme.soft)
                         .frame(width: 40, height: 40)
-                        .background(Circle().fill(Color(hex: 0x1C2629)))
+                        .background(Circle().fill(Theme.hairline))
                 }
                 .accessibilityLabel("إغلاق")
             }
@@ -61,12 +61,12 @@ struct RangeSheet: View {
                 HStack(spacing: 6) {
                     Text("تظليل الكلمات الضعيفة")
                     Text("بالأصفر").padding(.horizontal, 6)
-                        .background(RoundedRectangle(cornerRadius: 5).fill(Color(hex: 0x4A3F1C)))
-                        .foregroundColor(Color(hex: 0xF4D98B))
+                        .background(RoundedRectangle(cornerRadius: 5).fill(Theme.weakBg))
+                        .foregroundColor(Theme.weakInk)
                 }
                 .font(.system(size: 14.5))
             }
-            .tint(Color(hex: 0xE9C46A))
+            .tint(Theme.gold)
             .padding(.horizontal, 14).frame(minHeight: 50)
             .background(RoundedRectangle(cornerRadius: 14).fill(Theme.bg))
 
@@ -83,9 +83,9 @@ struct RangeSheet: View {
                     onTest(min(from, to)...max(from, to)); dismiss()
                 } label: {
                     Text("اختبرني فيه").font(.system(size: 16, weight: .bold))
-                        .foregroundColor(Color(hex: 0xF3F0E8))
+                        .foregroundColor(Theme.onTeal)
                         .frame(maxWidth: .infinity, minHeight: 52)
-                        .background(RoundedRectangle(cornerRadius: 16).fill(Color(hex: 0x1D463E)))
+                        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.tealButton))
                 }
             }
 
@@ -98,7 +98,7 @@ struct RangeSheet: View {
         }
         .padding(20)
         .foregroundColor(Theme.ink)
-        .background(Color(hex: 0x131B1E).ignoresSafeArea())
+        .background(Theme.sheet.ignoresSafeArea())
         .environment(\.layoutDirection, .rightToLeft)
         .confirmationDialog("تمسح المكان اللي وقفت عنده في «\(item.title)»؟", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("مسح التقدم", role: .destructive) { onClear(); dismiss() }
@@ -125,7 +125,7 @@ struct RangeSheet: View {
             Text(t).font(.system(size: 14, weight: .semibold))
                 .foregroundColor(danger ? Theme.red : Theme.ink)
                 .frame(maxWidth: .infinity, minHeight: 46)
-                .background(RoundedRectangle(cornerRadius: 14).stroke(danger ? Color(hex: 0x5A2422) : Theme.line))
+                .background(RoundedRectangle(cornerRadius: 14).stroke(danger ? Theme.redLine : Theme.line))
         }
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.4)

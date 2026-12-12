@@ -1,32 +1,53 @@
 package com.ahmad.tasmee3
 
 import android.content.res.AssetManager
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 
-/** Colours and fonts from the design (dark ground, warm text, teal accent). */
+/** Colours and fonts from the design: a dark green-black ground, or warm paper in light. Same as iOS. */
 object Theme {
-    val bg = Color(0xFF0E1416)
-    val card = Color(0xFF151D20)
-    val raised = Color(0xFF182124)
-    val line = Color(0xFF2A3638)
-    val hairline = Color(0xFF1C2629)
-    val ink = Color(0xFFEDE9E0)
-    val sub = Color(0xFF8F9A98)
-    val faint = Color(0xFF5C6866)
-    val soft = Color(0xFFB9C2C0)
-    val teal = Color(0xFF5FC2A6)
-    val tealSoft = Color(0xFF9FD4C3)
-    val tealBg = Color(0xFF14302A)
-    val tealCard = Color(0xFF16352F)
-    val orange = Color(0xFFF2A65A)
-    val red = Color(0xFFFF8A80)
-    val optional = Color(0xFF6F7B79)
-    val box = Color(0xFF1F2A2D)
-    val weakBg = Color(0xFF4A3F1C)
-    val weakInk = Color(0xFFF4D98B)
+    /** Which look is on; every colour below follows it. */
+    var light by mutableStateOf(false)
+
+    private fun pick(dark: Long, light: Long) = Color(if (this.light) light else dark)
+
+    val bg get() = pick(0xFF0E1416, 0xFFF6F1E6)
+    val card get() = pick(0xFF151D20, 0xFFFFFCF5)
+    val raised get() = pick(0xFF182124, 0xFFEBE4D4)
+    val sheet get() = pick(0xFF131B1E, 0xFFFBF7EE)
+    val line get() = pick(0xFF2A3638, 0xFFDAD0BC)
+    val hairline get() = pick(0xFF1C2629, 0xFFE6DECD)
+    val ink get() = pick(0xFFEDE9E0, 0xFF1F2A28)
+    val sub get() = pick(0xFF8F9A98, 0xFF66706B)
+    val soft get() = pick(0xFFB9C2C0, 0xFF43504C)
+    val faint get() = pick(0xFF5C6866, 0xFF9C978A)
+    val teal get() = pick(0xFF5FC2A6, 0xFF1F8A70)
+    val tealSoft get() = pick(0xFF9FD4C3, 0xFF1B6B57)
+    val tealBg get() = pick(0xFF14302A, 0xFFD8ECE4)
+    val orange get() = pick(0xFFF2A65A, 0xFFB85F0B)
+    val orangeBg get() = pick(0xFF3A2A17, 0xFFFBE8D0)
+    val red get() = pick(0xFFFF8A80, 0xFFBF3A2E)
+    val redBg get() = pick(0xFF3A1D1C, 0xFFFAE0DC)
+    val redLine get() = pick(0xFF5A2422, 0xFFE5B3AC)
+    val gold get() = pick(0xFFE9C46A, 0xFFB07F14)
+    val optional get() = pick(0xFF6F7B79, 0xFF8E9089)
+    val box get() = pick(0xFF1F2A2D, 0xFFE0D8C7)
+    val weakBg get() = pick(0xFF4A3F1C, 0xFFF2E0A4)
+    val weakInk get() = pick(0xFFF4D98B, 0xFF82620A)
+    val noteBg get() = pick(0xFF231E14, 0xFFFAF0D7)
+    val noteInk get() = pick(0xFFB8A47A, 0xFF75602B)
+    val band get() = pick(0xFF1B2528, 0xFFEAE3D2)
+    val bandWord get() = pick(0xFF2F6A5B, 0xFFA9DCCB)
+    val tealCard get() = pick(0xFF16352F, 0xFF1F5A4B)
+    val tealButton get() = pick(0xFF1D463E, 0xFF1F5A4B)
+    val onTeal = Color(0xFFF3F0E8)
+    val onTealSoft = Color(0xFFB8D9CF)
+    val splash = Color(0xFF12302A)
 
     /** Amiri for the du'a text (SIL Open Font License); the file is shared with the iOS app. */
     lateinit var amiri: FontFamily

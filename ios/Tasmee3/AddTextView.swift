@@ -36,7 +36,7 @@ struct AddTextView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     field("العنوان") {
-                        TextField("", text: $title, prompt: Text("مثل: الخطبة الفدكية").foregroundColor(Color(hex: 0x5C6866)))
+                        TextField("", text: $title, prompt: Text("مثل: الخطبة الفدكية").foregroundColor(Theme.faint))
                             .font(.system(size: 16))
                             .padding(.horizontal, 14).frame(height: 50)
                             .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
@@ -51,7 +51,7 @@ struct AddTextView: View {
                             HStack(spacing: 8) {
                                 ForEach(cats, id: \.self) { c in
                                     Button { cat = c } label: {
-                                        Text(c).font(.system(size: 14, weight: .semibold))
+                                        TitleText(c, 14, ui: .semibold)
                                             .foregroundColor(cat == c ? Theme.bg : Theme.soft)
                                             .padding(.horizontal, 15).frame(height: 38)
                                             .background(
@@ -69,7 +69,7 @@ struct AddTextView: View {
                         ZStack(alignment: .topLeading) {
                             if body_.isEmpty {
                                 Text("الصق النص هنا. كل سطر مقطع، وإذا لصقته كتلة وحدة يتقسّم تلقائياً عند الفواصل.")
-                                    .font(.system(size: 15)).foregroundColor(Color(hex: 0x5C6866))
+                                    .font(.system(size: 15)).foregroundColor(Theme.faint)
                                     .padding(.horizontal, 18).padding(.vertical, 16)
                                     .allowsHitTesting(false)
                             }
@@ -91,13 +91,13 @@ struct AddTextView: View {
                     }
 
                     HStack(alignment: .top, spacing: 8) {
-                        Image(systemName: "info.circle").foregroundColor(Color(hex: 0xE9C46A))
+                        Image(systemName: "info.circle").foregroundColor(Theme.gold)
                         Text("راجع النص من مصدر موثوق قبل التسميع. تقدر تحط الكلمات الاختيارية بين [ ].")
-                            .font(.system(size: 13)).foregroundColor(Color(hex: 0xB8A47A))
+                            .font(.system(size: 13)).foregroundColor(Theme.noteInk)
                     }
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(Color(hex: 0x231E14)))
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Theme.noteBg))
                 }
                 .padding(20)
             }
@@ -124,12 +124,11 @@ struct AddTextView: View {
                 }
             }
             .padding(.horizontal, 20).padding(.vertical, 12)
-            .overlay(alignment: .top) { Rectangle().fill(Color(hex: 0x1C2629)).frame(height: 1) }
+            .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
         }
         .foregroundColor(Theme.ink)
         .background(Theme.bg.ignoresSafeArea())
         .environment(\.layoutDirection, .rightToLeft)
-        .preferredColorScheme(.dark)
     }
 
     private func field<C: View>(_ label: String, @ViewBuilder _ content: () -> C) -> some View {

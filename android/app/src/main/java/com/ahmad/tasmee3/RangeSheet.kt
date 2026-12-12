@@ -59,7 +59,7 @@ fun RangeSheet(model: AppModel, item: TextItem, onDismiss: () -> Unit) {
     fun go(act: () -> Unit) { onDismiss(); act() }
 
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Color(0xFF131B1E), contentColor = Theme.ink) {
+        containerColor = Theme.sheet, contentColor = Theme.ink) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp).navigationBarsPadding(), Arrangement.spacedBy(14.dp)) {
             Text("النطاق والتقدم", fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -73,7 +73,7 @@ fun RangeSheet(model: AppModel, item: TextItem, onDismiss: () -> Unit) {
                 Text("تظليل الكلمات الضعيفة", fontSize = 14.5.sp)
                 Text("بالأصفر", color = Theme.weakInk, fontSize = 14.5.sp, modifier = Modifier.background(Theme.weakBg, RoundedCornerShape(5.dp)).padding(horizontal = 6.dp))
                 Spacer(Modifier.weight(1f))
-                Toggle(model.settings.highlightWeak, Color(0xFFE9C46A)) { model.settings.highlightWeak = it }
+                Toggle(model.settings.highlightWeak, Theme.gold) { model.settings.highlightWeak = it }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BigButton("ابدأ النطاق", Look.FILLED, Modifier.weight(1f)) { go { model.readRange(chosen) } }

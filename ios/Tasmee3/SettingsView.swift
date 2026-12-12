@@ -20,6 +20,11 @@ struct SettingsView: View {
     @AppStorage(Pref.tashkeel) private var tashkeel = true
     @AppStorage(Pref.haptics) private var haptics = true
     @AppStorage(Pref.reveal) private var reveal = "word"
+    @AppStorage(Look.key) private var look = Look.auto.rawValue
+    @AppStorage(Tone.key) private var tone = true
+    @ObservedObject private var outbox = Outbox.shared
+    @State private var suggesting = false
+    @State private var clearing = false
     @State private var copied = false
 
     var body: some View {
@@ -38,6 +43,16 @@ struct SettingsView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
+                    section("المظهر") {
+                        HStack(spacing: 6) {
+                            ForEach(Look.allCases, id: \.self) { l in
+                                segButton(l.label, on: look == l.rawValue) { look = l.rawValue; l.apply() }
+                            }
+                        }
+                        .padding(6)
+                        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
+                    }
+
                     section("حجم الخط") {
                         VStack(spacing: 12) {
                             Text("اَلسَّلامُ عَلَيْكَ يَا أَبَا عَبْدِ اللهِ")
@@ -69,16 +84,35 @@ struct SettingsView: View {
                         VStack(spacing: 0) {
                             toggle("إظهار التشكيل", "الحركات على الكلمات", $tashkeel)
                             divider
+                            toggle("نغمة البداية", "نغمة خفيفة لما يبدأ الميكروفون يسمع. ما تطلع إذا التلفون صامت", $tone)
+                            divider
                             toggle("اهتزاز عند الخطأ", "التلفون يهتز لما تغلط بكلمة", $haptics)
                         }
                         .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
+                    }
+
+                    section("تواصل معنا") {
+                        VStack(spacing: 0) {
+                            Button { suggesting = true } label: { linkRow("اقتراح أو مشكلة أو شكوى", "bubble.left") }
+                            if !outbox.items.isEmpty {
+                                divider
+                                ShareLink(item: outbox.message) { linkRow("أرسل ملاحظاتك المحفوظة (\(arNum(outbox.items.count)))", "paperplane") }
+                                divider
+                                Button { clearing = true } label: { linkRow("امسح الملاحظات المحفوظة", "trash") }
+                            }
+                        }
+                        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
+                        Text("إذا كلمة فيها مشكلة، اضغط عليها مطوّلاً وانت تقرا واختر «إبلاغ عن الكلمة».")
+                            .font(.system(size: 12.5)).foregroundColor(Theme.sub)
                     }
 
                     section("مساعدة") {
                         VStack(spacing: 0) {
                             help("كيف أسمّع؟", "اختر نص، اضغط الميكروفون واقرا من حفظك. كل كلمة تقولها صح تظهر. إذا علقت اضغط «تلميح» عشان يطلع أول حرف، أو «اكشف الكلمة».")
                             divider
-                            help("وش معنى الألوان؟", "الأبيض: قريتها صح. الأحمر: غلط. البرتقالي: التطبيق ما سمعها وكمّل. الرمادي: نص اختياري بين [ ]. الأصفر: كلمات غلطت فيها قبل.")
+                            help("وش معنى الألوان؟", "لون الكتابة العادي: قريتها صح. الأحمر: غلط. البرتقالي: التطبيق ما سمعها وكمّل. الرمادي: نص اختياري بين [ ]. الأصفر: كلمات غلطت فيها قبل.")
+                            divider
+                            help("أبي أقرا والنص ظاهر", "اضغط «إظهار الكل» وبعدها الميكروفون. النص يطلع كله، والكلمة اللي وصلتها تتظلل وتمشي معك.")
                             divider
                             help("ليش بعض الكلمات برتقالية؟", "يمكن قلتها صح وآبل ما فهمها، خصوصاً الكلمات النادرة. راجعها في «مراجعة» وتأكد منها.")
                             divider
@@ -119,11 +153,24 @@ struct SettingsView: View {
         .foregroundColor(Theme.ink)
         .background(Theme.bg.ignoresSafeArea())
         .environment(\.layoutDirection, .rightToLeft)
-        .preferredColorScheme(.dark)
+        .sheet(isPresented: $suggesting) { SuggestView() }
+        .confirmationDialog("تمسح الملاحظات المحفوظة؟", isPresented: $clearing, titleVisibility: .visible) {
+            Button("امسح", role: .destructive) { outbox.clear() }
+            Button("إلغاء", role: .cancel) {}
+        }
     }
 
     private var divider: some View {
-        Rectangle().fill(Color(hex: 0x1F2A2D)).frame(height: 1).padding(.leading, 16)
+        Rectangle().fill(Theme.hairline).frame(height: 1).padding(.leading, 16)
+    }
+
+    private func linkRow(_ t: String, _ icon: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon).font(.system(size: 16)).foregroundColor(Theme.teal).frame(width: 24)
+            Text(t).font(.system(size: 15)).foregroundColor(Theme.ink)
+            Spacer()
+        }
+        .padding(.horizontal, 16).frame(minHeight: 52).contentShape(Rectangle())
     }
 
     private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {

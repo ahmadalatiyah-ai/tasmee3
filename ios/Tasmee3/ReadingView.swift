@@ -30,8 +30,6 @@ struct WordView: View, Equatable {
         .frame(height: wordHeight)
     }
 
-    private static let weakBg = Color(hex: 0x4A3F1C)
-
     /// Brackets are laid out in the app's RTL direction; force LTR inside the Text so the
     /// glyph isn't mirrored a second time, and pick the one that opens toward the words.
     private func bracket(_ b: String) -> some View {
@@ -51,12 +49,14 @@ struct WordView: View, Equatable {
 
     private var textColor: Color {
         if let tint, word.state == .shown || word.state == .skipped { return tint }
+        // Reading from the open text: every word in full colour, read or not.
+        if peek { return word.state == .bad ? Theme.red : word.state == .missed ? Theme.orange : Theme.ink }
         switch word.state {
         case .shown: return word.revealed ? Theme.ink.opacity(0.55) : Theme.ink
         case .skipped: return Theme.optional
         case .missed: return Theme.orange
         case .bad: return Theme.red
-        case .hidden: return weak ? Color(hex: 0xF4D98B).opacity(0.5) : Theme.ink.opacity(0.28)
+        case .hidden: return weak ? Theme.weakInk.opacity(0.5) : Theme.ink.opacity(0.28)
         }
     }
 
@@ -64,7 +64,7 @@ struct WordView: View, Equatable {
         switch word.state {
         case .shown: return Theme.teal.opacity(0.25)
         case .bad: return Theme.red.opacity(0.5)
-        default: return isCursor ? Theme.teal.opacity(0.6) : weak ? Self.weakBg : Theme.box
+        default: return isCursor ? Theme.teal.opacity(0.6) : weak ? Theme.weakBg : Theme.box
         }
     }
 
@@ -77,8 +77,10 @@ struct WordView: View, Equatable {
             .fixedSize()
             .foregroundColor(textColor)
             .background {
-                if weak && word.state == .shown {
-                    RoundedRectangle(cornerRadius: 6).fill(Self.weakBg.opacity(0.6))
+                if peek {
+                    if isCursor { RoundedRectangle(cornerRadius: 8).fill(Theme.bandWord).padding(.horizontal, -5).frame(height: size * 1.5) }
+                } else if weak && word.state == .shown {
+                    RoundedRectangle(cornerRadius: 6).fill(Theme.weakBg.opacity(0.6))
                 }
             }
             .opacity(covered ? 0 : 1)
@@ -104,7 +106,7 @@ struct WordView: View, Equatable {
         .padding(.horizontal, 2)
         .overlay(alignment: .bottom) {
             RoundedRectangle(cornerRadius: 1.5)
-                .fill(isCursor && !covered ? Theme.teal : Color.clear)
+                .fill(isCursor && !covered && !peek ? Theme.teal : Color.clear)
                 .frame(height: 3)
                 .offset(y: -2)
         }
@@ -139,6 +141,9 @@ struct ReadingView: View {
     /// Test asked for from the range sheet, opened once the sheet has closed.
     @State private var testRange: ClosedRange<Int>?
     @State private var showResult = false
+    @State private var reporting: ReportTarget?
+    @State private var suggesting = false
+    @AppStorage("autoSkip") private var autoSkip = false
     @State private var highlightWeak = Progress.highlightWeak
     @State private var weakSet: Set<Int> = []
     @State private var fullCount = 0
@@ -193,6 +198,10 @@ struct ReadingView: View {
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
         }
+        .sheet(item: $reporting) { ReportView(target: $0) }
+        .sheet(isPresented: $suggesting) { SuggestView() }
+        // Following along with the open text, a word the recogniser missed mustn't hold it up.
+        .onChange(of: peek) { session.autoSkip = autoSkip || $0 }
         .sheet(isPresented: $showResult) {
             ResultView(session: session, title: item.title,
                        onReview: { list in
@@ -259,10 +268,17 @@ struct ReadingView: View {
                         .background(Circle().fill(Theme.raised))
                 }
                 .accessibilityLabel("رجوع")
-                Text(item.title)
-                    .font(.system(size: 18, weight: .bold))
-                    .lineLimit(1)
+                TitleText(item.title, 18, ui: .bold)
                 Spacer(minLength: 0)
+                Menu {
+                    Button { showResult = true } label: { Label("مراجعة القراءة", systemImage: "checklist") }
+                    Button { test(range.map { $0.0...$0.1 }) } label: { Label("اختبرني في هذا النص", systemImage: "questionmark.circle") }
+                    Button { suggesting = true } label: { Label("اقتراح أو مشكلة", systemImage: "bubble.left") }
+                } label: {
+                    Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.soft)
+                        .frame(width: 44, height: 44).background(Circle().fill(Theme.raised))
+                }
+                .accessibilityLabel("خيارات")
             }
             GeometryReader { g in
                 ZStack(alignment: .leading) {
@@ -279,16 +295,16 @@ struct ReadingView: View {
 
     private var badges: some View {
         HStack(spacing: 6) {
-            badge("أخطاء \(arNum(session.errs))", fg: Theme.red, bg: Color(hex: 0x3A1D1C))
+            badge("أخطاء \(arNum(session.errs))", fg: Theme.red, bg: Theme.redBg)
             if session.missedCount > 0 {
-                badge("لم تُسمع \(arNum(session.missedCount))", fg: Theme.orange, bg: Color(hex: 0x3A2A17))
+                badge("لم تُسمع \(arNum(session.missedCount))", fg: Theme.orange, bg: Theme.orangeBg)
             }
             if let a = session.accuracy {
                 badge("دقة \(arNum(a))٪", fg: Theme.tealSoft, bg: Theme.tealBg)
             }
             Spacer(minLength: 0)
             if let l = scopeLabel {
-                Text(l).font(.system(size: 12.5, weight: .semibold)).foregroundColor(Color(hex: 0xF4D98B))
+                Text(l).font(.system(size: 12.5, weight: .semibold)).foregroundColor(Theme.weakInk)
                     .lineLimit(1)
             }
             Text("\(arNum(session.pos))/\(arNum(session.words.count))")
@@ -337,19 +353,8 @@ struct ReadingView: View {
                 LazyVStack(alignment: .trailing, spacing: 14) {
                     // Segment ids are strings: an Int id would clash with the word ids that
                     // scrollTo looks for, and the view would jump to segment N, not word N.
-                    ForEach(segments, id: \.0) { item in
-                        FlowLayout(spacing: 7, lineSpacing: 2) {
-                            ForEach(item.1, id: \.self) { i in
-                                WordView(word: session.words[i], isCursor: i == session.cursor,
-                                         hint: hint, peek: peek,
-                                         weak: highlightWeak && weakSet.contains(session.words[i].gid),
-                                         size: fontSize, tashkeel: tashkeel,
-                                         hold: holdSeg == session.words[i].seg && !session.words[i].prior
-                                            && !session.words[i].revealed)
-                                    .equatable()
-                                    .id(i)
-                            }
-                        }
+                    ForEach(segments, id: \.0) { seg in
+                        segment(seg.1)
                     }
                 }
                 .padding(.horizontal, 18)
@@ -374,6 +379,32 @@ struct ReadingView: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { proxy.scrollTo(c, anchor: UnitPoint(x: 0.5, y: 0.3)) }
             }
         }
+    }
+
+    private func segment(_ ids: [Int]) -> some View {
+        FlowLayout(spacing: 7, lineSpacing: 2) {
+            ForEach(ids, id: \.self) { i in wordView(i).id(i) }
+        }
+        .background {
+            if peek, ids.contains(session.cursor) {
+                RoundedRectangle(cornerRadius: 12).fill(Theme.band).padding(.horizontal, -10).padding(.vertical, -3)
+            }
+        }
+    }
+
+    private func wordView(_ i: Int) -> some View {
+        let w = session.words[i]
+        let hold = holdSeg == w.seg && !w.prior && !w.revealed
+        return WordView(word: w, isCursor: i == session.cursor, hint: hint, peek: peek,
+                        weak: highlightWeak && weakSet.contains(w.gid),
+                        size: fontSize, tashkeel: tashkeel, hold: hold)
+            .equatable()
+            .contentShape(Rectangle())
+            .contextMenu {
+                Button { reporting = ReportTarget(word: w, text: item.title) } label: {
+                    Label("إبلاغ عن الكلمة", systemImage: "exclamationmark.bubble")
+                }
+            }
     }
 
     private func followCursor(_ c: Int, proxy: ScrollViewProxy) {
@@ -405,16 +436,9 @@ struct ReadingView: View {
                     .lineLimit(1)
                     .truncationMode(.head)
             }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 5) {
-                    chip("تلميح", icon: "lightbulb", on: hint) { hint.toggle() }
-                    chip("إظهار", icon: "eye", on: peek) { peek.toggle() }
-                    chip("اكشف الجملة", icon: "text.append", on: false) { session.revealSentence() }
-                    chip("النطاق", icon: "slider.horizontal.3", on: segs != nil && scopeLabel != "مراجعة الأخطاء") { showRange = true }
-                    chip("مراجعة", icon: "checklist", on: false) { showResult = true }
-                    chip("اختبرني", icon: "checklist", on: false) { test(range.map { $0.0...$0.1 }) }
-                }
-                .padding(.horizontal, 10)
+            ViewThatFits(in: .horizontal) {
+                chips
+                ScrollView(.horizontal, showsIndicators: false) { chips }
             }
             .padding(.horizontal, -16)
             HStack {
@@ -433,12 +457,25 @@ struct ReadingView: View {
         .padding(.horizontal, 16)
         .padding(.top, 10)
         .padding(.bottom, 8)
-        .background(Theme.bg.overlay(alignment: .top) { Rectangle().fill(Color(hex: 0x1C2629)).frame(height: 1) })
+        .background(Theme.bg.overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) })
+    }
+
+    private var chips: some View {
+        HStack(spacing: 5) {
+            chip(peek ? "إخفاء الكل" : "إظهار الكل", icon: peek ? "eye.slash" : "eye", on: peek) { withAnimation(.easeInOut(duration: 0.2)) { peek.toggle() } }
+            chip("تلميح", icon: "lightbulb", on: hint) { hint.toggle() }
+            chip("اكشف الجملة", icon: "text.append", on: false) { session.revealSentence() }
+            chip("النطاق", icon: "slider.horizontal.3", on: segs != nil && scopeLabel != "مراجعة الأخطاء") { showRange = true }
+        }
+        .padding(.horizontal, 10)
     }
 
     private func chip(_ t: String, icon: String, on: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(t).font(.system(size: 13, weight: .semibold))
+            HStack(spacing: 5) {
+                Image(systemName: icon).font(.system(size: 12, weight: .semibold))
+                Text(t).font(.system(size: 13, weight: .semibold))
+            }
             .foregroundColor(on ? Theme.bg : Theme.soft)
             .padding(.horizontal, 9)
             .frame(height: 38)

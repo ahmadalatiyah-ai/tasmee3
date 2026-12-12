@@ -51,6 +51,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
@@ -81,6 +90,9 @@ fun ReadingScreen(model: AppModel, item: TextItem) {
         if (set.highlightWeak) model.progress.weak(item.title) else emptySet()
     }
     var ranging by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    var suggesting by remember { mutableStateOf(false) }
+    var reporting by remember { mutableStateOf<Word?>(null) }
     val view = LocalView.current
 
     ErrorBuzz(s.errs, set.haptics)
@@ -92,18 +104,26 @@ fun ReadingScreen(model: AppModel, item: TextItem) {
     Column(Modifier.fillMaxSize().background(Theme.bg).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             RoundButton(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") { model.leave() }
-            Text(item.title, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            TitleText(item.title, 18f, Modifier.weight(1f), FontWeight.Bold, ui = true)
+            Box {
+                RoundButton(Icons.Filled.MoreVert, "خيارات") { menu = true }
+                DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(14.dp), containerColor = Theme.box) {
+                    DropdownMenuItem({ Text("مراجعة القراءة", color = Theme.ink) }, { menu = false; model.show(Screen.RESULT) })
+                    DropdownMenuItem({ Text("اختبرني في هذا النص", color = Theme.ink) }, { menu = false; model.openQuiz(model.range) })
+                    DropdownMenuItem({ Text("اقتراح أو مشكلة", color = Theme.ink) }, { menu = false; suggesting = true })
+                }
+            }
         }
         Bar(if (s.words.isEmpty()) 0f else s.pos.toFloat() / s.words.size, Theme.box, Modifier.padding(horizontal = 16.dp).fillMaxWidth())
         Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-            Badge("أخطاء ${arNum(s.errs)}", Theme.red, Color(0xFF3A1D1C))
-            if (s.missedCount > 0) Badge("لم تُسمع ${arNum(s.missedCount)}", Theme.orange, Color(0xFF3A2A17))
+            Badge("أخطاء ${arNum(s.errs)}", Theme.red, Theme.redBg)
+            if (s.missedCount > 0) Badge("لم تُسمع ${arNum(s.missedCount)}", Theme.orange, Theme.orangeBg)
             s.accuracy?.let { Badge("دقة ${arNum(it)}٪", Theme.tealSoft, Theme.tealBg) }
             Spacer(Modifier.weight(1f))
             model.scopeLabel?.let { Text(it, color = Theme.weakInk, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
             Text("${arNum(s.pos)}/${arNum(s.words.size)}", color = Theme.sub, fontSize = 13.sp)
         }
-        TextArea(model, weak, Modifier.weight(1f))
+        TextArea(model, weak, Modifier.weight(1f)) { reporting = it }
         Spacer(Modifier.fillMaxWidth().height(1.dp).background(Theme.hairline))
         Column(Modifier.padding(top = 10.dp, bottom = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
             Column(Modifier.padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -114,12 +134,10 @@ fun ReadingScreen(model: AppModel, item: TextItem) {
                     fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.height(20.dp))
             }
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp), Arrangement.spacedBy(5.dp)) {
-                Chip("تلميح", model.hint, 9) { model.hint = !model.hint }
-                Chip("إظهار", model.peek, 9) { model.peek = !model.peek }
-                Chip("اكشف الجملة", false, 9) { model.revealSentence() }
-                Chip("النطاق", model.range != null, 9) { ranging = true }
-                Chip("مراجعة", false, 9) { model.show(Screen.RESULT) }
-                Chip("اختبرني", false, 9) { model.openQuiz(model.range) }
+                Chip(if (model.peek) "إخفاء الكل" else "إظهار الكل", model.peek, 12, painterResource(R.drawable.ic_eye)) { model.peek = !model.peek }
+                Chip("تلميح", model.hint, 12) { model.hint = !model.hint }
+                Chip("اكشف الجملة", false, 12) { model.revealSentence() }
+                Chip("النطاق", model.range != null, 12) { ranging = true }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 SideButton("إعادة", rememberVectorPainter(Icons.Filled.Refresh)) { model.startOver() }
@@ -129,6 +147,8 @@ fun ReadingScreen(model: AppModel, item: TextItem) {
         }
     }
     if (ranging) RangeSheet(model, item) { ranging = false }
+    if (suggesting) SuggestSheet(model.outbox) { suggesting = false }
+    reporting?.let { ReportSheet(model.outbox, item.title, it) { reporting = null } }
 }
 
 /** A buzz when the number of errors grows. */
@@ -157,7 +177,8 @@ private fun Badge(text: String, color: Color, ground: Color) = Text(text, color 
 private class CursorSpot { var id = -1; var top = 0f; var bottom = 0f }
 
 @Composable
-private fun TextArea(model: AppModel, weak: Set<Int>, modifier: Modifier) {
+private fun TextArea(model: AppModel, weak: Set<Int>, modifier: Modifier, onReport: (Word) -> Unit) {
+    var held by remember { mutableIntStateOf(-1) }
     val s = model.live.now
     val set = model.settings
     // With «الجملة كاملة», the segment being read stays covered until it is finished.
@@ -193,14 +214,23 @@ private fun TextArea(model: AppModel, weak: Set<Int>, modifier: Modifier) {
     ) {
         itemsIndexed(segments, key = { _, r -> r.first }) { _, range ->
             val now = model.live.now
-            WordFlow(Modifier.fillMaxWidth()) {
+            WordFlow(Modifier.fillMaxWidth().then(if (model.peek && cursor in range) Modifier.drawBehind {
+                val x = 10.dp.toPx()
+                val y = 3.dp.toPx()
+                drawRoundRect(Theme.band, Offset(-x, -y), Size(size.width + 2 * x, size.height + 2 * y), CornerRadius(12.dp.toPx()))
+            } else Modifier)) {
                 for (i in range) if (i < now.words.size) {
                     val w: Word = now.words[i]
+                    Box(Modifier.pointerInput(i) { detectTapGestures(onLongPress = { held = i }) }) {
+                    if (held == i) DropdownMenu(true, { held = -1 }, shape = RoundedCornerShape(14.dp), containerColor = Theme.box) {
+                        DropdownMenuItem({ Text("إبلاغ عن الكلمة", color = Theme.ink) }, { held = -1; onReport(w) })
+                    }
                     WordView(w, i == cursor, model.hint, model.peek, w.gid in weak, set.fontSize.toFloat(), set.tashkeel,
                         if (i == cursor) Modifier.onGloballyPositioned {
                             spot.id = i; spot.top = it.positionInRoot().y; spot.bottom = spot.top + it.size.height
                         } else Modifier,
                         hold = w.seg == holdSeg && !w.prior && !w.revealed)
+                    }
                 }
             }
         }

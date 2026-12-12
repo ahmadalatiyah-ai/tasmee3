@@ -9,7 +9,8 @@ enum UserTexts {
 
     static func load() -> [TextItem] {
         guard let url, let data = try? Data(contentsOf: url) else { return [] }
-        return (try? JSONDecoder().decode([TextItem].self, from: data)) ?? []
+        return ((try? JSONDecoder().decode([TextItem].self, from: data)) ?? [])
+            .map { TextItem(cat: Renames.cat($0.cat), title: $0.title, lines: $0.lines) }
     }
 
     static func save(_ items: [TextItem]) {

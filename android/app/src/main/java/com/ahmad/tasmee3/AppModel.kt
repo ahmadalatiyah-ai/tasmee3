@@ -37,11 +37,15 @@ class LiveSession {
 enum class Screen { HOME, READING, RESULT, SETTINGS, ADD, QUIZ }
 
 class AppModel(app: Application) : AndroidViewModel(app) {
+    private val renames = Renames(app).also { it.migrate(app.getSharedPreferences("progress", Application.MODE_PRIVATE)) }
     val progress = Progress(app)
+    val outbox = Outbox(app)
+    /** The opening plays once, when the app starts. */
+    var opening by mutableStateOf(true)
     val settings = Settings(app)
     val speech = SpeechEngine(app)
     val live = LiveSession()
-    private val store = UserTexts(app)
+    private val store = UserTexts(app, renames)
 
     private var bundled by mutableStateOf(emptyList<TextItem>())
     var userTexts by mutableStateOf(emptyList<TextItem>())
@@ -62,7 +66,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val screen get() = over ?: if (reading) Screen.READING else Screen.HOME
 
     var hint by mutableStateOf(false)
-    var peek by mutableStateOf(false)
+    private var peekNow by mutableStateOf(false)
+    /** The whole text shows, to read along with. A word the recogniser missed mustn't hold that up. */
+    var peek
+        get() = peekNow
+        set(on) { peekNow = on; live.act { autoSkip = settings.autoSkip || on } }
     /** Segments being read for a range or a review; null = the whole text. */
     var segs by mutableStateOf<Set<Int>?>(null)
         private set
@@ -95,7 +103,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun applySettings() {
         speech.useHints = settings.useHints
         speech.offline = settings.offline
-        live.act { autoSkip = settings.autoSkip }
+        speech.tone = settings.tone
+        live.act { autoSkip = settings.autoSkip || peek }
     }
 
     fun show(s: Screen) {

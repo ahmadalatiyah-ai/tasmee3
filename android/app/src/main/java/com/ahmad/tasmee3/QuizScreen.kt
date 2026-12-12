@@ -78,10 +78,10 @@ private fun Setup(model: AppModel, q: QuizModel) {
     Column(Modifier.fillMaxSize()) {
         ScreenTitle("اختبرني") { model.close() }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(20.dp)) {
-            Column(Modifier.fillMaxWidth().background(Theme.tealCard, RoundedCornerShape(20.dp)).padding(18.dp), Arrangement.spacedBy(6.dp)) {
-                Text("كيف يشتغل؟", color = Theme.tealSoft, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Theme.tealCard).ornament().padding(18.dp), Arrangement.spacedBy(6.dp)) {
+                Text("كيف يشتغل؟", color = Theme.onTealSoft, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 Text("يطلع لك بداية مقطع من مكان عشوائي، وانت تكمّل الباقي من حفظك. كل كلمة تكشفها تنحسب غلط.",
-                    color = Color(0xFFD6E8E2), fontSize = 14.5.sp, lineHeight = 25.sp)
+                    color = Theme.onTeal, fontSize = 14.5.sp, lineHeight = 25.sp)
             }
             Section("من وين أختبرك؟") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -119,13 +119,13 @@ private fun SourceRow(q: QuizModel, s: QuizModel.Source, title: String, sub: Str
     val on = q.source == s
     val shape = RoundedCornerShape(16.dp)
     Row(
-        Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.5f).clip(shape).background(if (on) Color(0xFF132A25) else Theme.card)
-            .border(if (on) 1.5.dp else 1.dp, if (on) Theme.teal else Color(0xFF222D30), shape)
+        Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.5f).clip(shape).background(if (on) Theme.tealBg else Theme.card)
+            .border(if (on) 1.5.dp else 1.dp, if (on) Theme.teal else Theme.line, shape)
             .clickable(enabled, role = Role.RadioButton) { q.pick(s) }.semantics { selected = on }
             .heightIn(min = 64.dp).padding(start = 14.dp, end = 4.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(20.dp).border(if (on) 6.dp else 2.dp, if (on) Theme.teal else Color(0xFF3A4648), CircleShape))
+        Box(Modifier.size(20.dp).border(if (on) 6.dp else 2.dp, if (on) Theme.teal else Theme.faint, CircleShape))
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Text(sub, color = Theme.sub, fontSize = 12.5.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -158,7 +158,7 @@ private fun Asking(model: AppModel, q: QuizModel) {
             for (i in q.cards.indices) Box(Modifier.weight(1f).height(6.dp).background(when {
                 i < q.results.size -> if (q.results[i].ok) Theme.teal else Theme.orange
                 i == q.at -> Theme.ink
-                else -> Color(0xFF222D30)
+                else -> Theme.line
             }, CircleShape))
         }
         CardArea(model, q, Modifier.weight(1f).padding(start = 16.dp, end = 16.dp, top = 14.dp))
@@ -176,7 +176,7 @@ private fun Asking(model: AppModel, q: QuizModel) {
     }
     if (leaving) AlertDialog(
         onDismissRequest = { leaving = false },
-        containerColor = Color(0xFF1A2427), titleContentColor = Theme.ink,
+        containerColor = Theme.sheet, titleContentColor = Theme.ink,
         title = { Text("تنهي الاختبار؟", fontSize = 18.sp, fontWeight = FontWeight.Bold) },
         confirmButton = {
             if (q.results.isNotEmpty()) TextButton({ leaving = false; q.finish() }) { Text("شوف نتيجتي", color = Theme.teal) }
@@ -192,7 +192,7 @@ private fun CardArea(model: AppModel, q: QuizModel, modifier: Modifier) {
     val s = q.live.now
     val c = q.cards[q.at]
     val shape = RoundedCornerShape(24.dp)
-    Column(modifier.fillMaxWidth().background(Theme.card, shape).border(1.dp, Color(0xFF222D30), shape).padding(18.dp), Arrangement.spacedBy(10.dp)) {
+    Column(modifier.fillMaxWidth().background(Theme.card, shape).border(1.dp, Theme.line, shape).padding(18.dp), Arrangement.spacedBy(10.dp)) {
         Text("${c.item.title} · مقطع ${arNum(c.segs.first + 1)}", color = Theme.sub, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         key(c.id, q.results.isEmpty()) {
             val view = remember { BringIntoViewRequester() }
@@ -261,7 +261,7 @@ private fun Result(model: AppModel, q: QuizModel) {
 @Composable
 private fun ResultRow(r: QuizResult) {
     Row(Modifier.fillMaxWidth().heightIn(min = 62.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Box(Modifier.size(28.dp).background(if (r.ok) Theme.tealBg else Color(0xFF3A1D1C), CircleShape), Alignment.Center) {
+        Box(Modifier.size(28.dp).background(if (r.ok) Theme.tealBg else Theme.redBg, CircleShape), Alignment.Center) {
             Icon(if (r.ok) Icons.Filled.Check else Icons.Filled.Close, null, tint = if (r.ok) Theme.teal else Theme.red, modifier = Modifier.size(16.dp))
         }
         Column(Modifier.weight(1f)) {
