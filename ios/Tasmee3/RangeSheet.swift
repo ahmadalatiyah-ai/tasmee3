@@ -7,6 +7,7 @@ struct RangeSheet: View {
     let total: Int
     @Binding var highlightWeak: Bool
     let onRange: (Int, Int) -> Void
+    let onTest: (ClosedRange<Int>) -> Void
     let onResume: () -> Void
     let onFull: () -> Void
     let onClear: () -> Void
@@ -17,11 +18,11 @@ struct RangeSheet: View {
     @State private var confirmClear = false
 
     init(item: TextItem, savedPos: Int, total: Int, current: (Int, Int)?, highlightWeak: Binding<Bool>,
-         onRange: @escaping (Int, Int) -> Void, onResume: @escaping () -> Void,
+         onRange: @escaping (Int, Int) -> Void, onTest: @escaping (ClosedRange<Int>) -> Void, onResume: @escaping () -> Void,
          onFull: @escaping () -> Void, onClear: @escaping () -> Void) {
         self.item = item; self.savedPos = savedPos; self.total = total
         self._highlightWeak = highlightWeak
-        self.onRange = onRange; self.onResume = onResume; self.onFull = onFull; self.onClear = onClear
+        self.onRange = onRange; self.onTest = onTest; self.onResume = onResume; self.onFull = onFull; self.onClear = onClear
         _from = State(initialValue: current?.0 ?? 0)
         _to = State(initialValue: current?.1 ?? max(0, item.lines.count - 1))
     }
@@ -69,13 +70,23 @@ struct RangeSheet: View {
             .padding(.horizontal, 14).frame(minHeight: 50)
             .background(RoundedRectangle(cornerRadius: 14).fill(Theme.bg))
 
-            Button {
-                onRange(min(from, to), max(from, to)); dismiss()
-            } label: {
-                Text("ابدأ النطاق").font(.system(size: 16, weight: .bold))
-                    .foregroundColor(Theme.bg)
-                    .frame(maxWidth: .infinity, minHeight: 52)
-                    .background(RoundedRectangle(cornerRadius: 16).fill(Theme.ink))
+            HStack(spacing: 8) {
+                Button {
+                    onRange(min(from, to), max(from, to)); dismiss()
+                } label: {
+                    Text("ابدأ النطاق").font(.system(size: 16, weight: .bold))
+                        .foregroundColor(Theme.bg)
+                        .frame(maxWidth: .infinity, minHeight: 52)
+                        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.ink))
+                }
+                Button {
+                    onTest(min(from, to)...max(from, to)); dismiss()
+                } label: {
+                    Text("اختبرني فيه").font(.system(size: 16, weight: .bold))
+                        .foregroundColor(Color(hex: 0xF3F0E8))
+                        .frame(maxWidth: .infinity, minHeight: 52)
+                        .background(RoundedRectangle(cornerRadius: 16).fill(Color(hex: 0x1D463E)))
+                }
             }
 
             HStack(spacing: 8) {
@@ -100,7 +111,7 @@ struct RangeSheet: View {
             Text(title).font(.system(size: 15))
             Spacer()
             Picker(title, selection: value) {
-                ForEach(item.lines.indices, id: \.self) { i in Text(label(i)).tag(i) }
+                ForEach(item.lines.indices, id: \.self) { i in Text(label(i)).lineLimit(1).tag(i) }
             }
             .pickerStyle(.menu)
             .tint(Theme.ink)

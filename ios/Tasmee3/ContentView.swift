@@ -12,6 +12,8 @@ struct ContentView: View {
     @State private var deleting: TextItem?
     @State private var wordCounts: [String: Int] = [:]
     @State private var current: TextItem?
+    @State private var heardBy: HeardBy?
+    @State private var quiz: QuizStart?
     @State private var reading = false
     @State private var showSettings = false
     @AppStorage("useHints") private var useHints = true
@@ -26,7 +28,8 @@ struct ContentView: View {
         ZStack {
             Theme.bg.ignoresSafeArea()
             if reading, let t = current {
-                ReadingView(session: session, speech: speech, item: t) {
+                ReadingView(session: session, speech: speech, item: t, refresh: refresh,
+                            onTest: { quiz = QuizStart(text: t, range: $0) }) {
                     withAnimation(.easeInOut(duration: 0.25)) { reading = false; refresh += 1 }
                 }
                 .transition(.move(edge: .leading))
@@ -38,6 +41,13 @@ struct ContentView: View {
         .onAppear(perform: setup)
         .sheet(isPresented: $showSettings, onDismiss: applySettings) {
             SettingsView(useHints: $useHints, onDevice: $onDevice, autoSkip: $autoSkip, session: session)
+        }
+        .fullScreenCover(item: $quiz, onDismiss: {
+            heardBy?.session = session
+            heardBy?.prompt = nil
+            refresh += 1
+        }) { q in
+            if let h = heardBy { QuizView(start: q, texts: texts, speech: speech, heardBy: h) }
         }
         .sheet(isPresented: $showAdd) {
             AddTextView(cats: addCats, taken: Set(texts.map(\.title))) { t in
@@ -132,7 +142,7 @@ struct ContentView: View {
 
             ScrollView {
                 VStack(spacing: 0) {
-                    if query.isEmpty { continueCard }
+                    if query.isEmpty { continueCard; testRow }
                     catTabs
                     if cat == "نصوصي" {
                         Text("اضغط مطوّلاً على نص عشان تنقله لتصنيف ثاني أو تحذفه")
@@ -184,6 +194,24 @@ struct ContentView: View {
             .padding(.horizontal, 20)
             .padding(.top, 16)
         }
+    }
+
+    private var testRow: some View {
+        Button { speech.stop(); quiz = QuizStart() } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "list.bullet.rectangle.portrait").font(.system(size: 19)).foregroundColor(Color(hex: 0xE9C46A))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("اختبرني").font(.system(size: 15, weight: .bold))
+                    Text("أسئلة عشوائية من اللي حفظته").font(.system(size: 12)).foregroundColor(Theme.sub)
+                }
+                Spacer()
+                Image(systemName: "chevron.backward").font(.system(size: 13, weight: .semibold)).foregroundColor(Color(hex: 0x5C6866))
+            }
+            .padding(.horizontal, 16).frame(minHeight: 58)
+            .background(RoundedRectangle(cornerRadius: 16).stroke(Theme.line))
+            .contentShape(Rectangle())
+        }
+        .padding(.horizontal, 20).padding(.top, 12)
     }
 
     private var catTabs: some View {
@@ -266,16 +294,19 @@ struct ContentView: View {
         } else {
             speech.status = "ملف texts.json غير موجود في المشروع"
         }
-        speech.onTaskStart = { session.taskStarted() }
+        let heard = HeardBy(session)
+        heardBy = heard
+        speech.onTaskStart = { heard.taskStarted() }
         speech.onWords = { words, final in
+            let session = heard.session
             session.heardNow = words.suffix(8).joined(separator: " ")
-            session.feed(words, final: final)
+            heard.feed(words, final: final)
             if final {
                 LogFile.write("سُمع (نهائي): \(words.joined(separator: " ")) — الموضع \(session.pos)")
-                session.taskStarted()
+                heard.taskStarted()
             }
         }
-        speech.hints = { hintStrings() }
+        speech.hints = { hintStrings(heard.session) }
         applySettings()
     }
 
@@ -309,7 +340,7 @@ struct ContentView: View {
     }
 
     /// Next words of the expected text, as hints for Apple's recogniser.
-    private func hintStrings() -> [String] {
+    private func hintStrings(_ session: Session) -> [String] {
         let upcoming = session.words.dropFirst(session.pos).prefix(60)
         let plain = upcoming.map { AR.stripDiacritics($0.txt) }
         var out: [String] = []

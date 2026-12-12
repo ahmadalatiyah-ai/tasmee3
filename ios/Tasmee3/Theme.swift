@@ -78,6 +78,18 @@ enum Progress {
         d.set(Array(w).sorted(), forKey: "weak." + title)
     }
 
+    /// Saves which of the words just read were hard. `stuck`: also the word at the cursor,
+    /// when the reader gave up there.
+    static func recordWeak(_ s: Session, stuck: Bool = false) {
+        let weak = Set(s.weakIDs)
+        var hard: [Int] = [], clean: [Int] = []
+        for w in s.words.prefix(s.pos) where !w.opt && !w.prior {
+            if weak.contains(w.id) { hard.append(w.gid) } else if w.state == .shown { clean.append(w.gid) }
+        }
+        if stuck, s.pos < s.words.count { hard.append(s.words[s.pos].gid) }
+        if !hard.isEmpty || !clean.isEmpty { updateWeak(s.title, hard: hard, clean: clean) }
+    }
+
     static var highlightWeak: Bool {
         get { d.object(forKey: "highlightWeak") as? Bool ?? true }
         set { d.set(newValue, forKey: "highlightWeak") }
