@@ -60,5 +60,26 @@ enum Progress {
         if total > 0 && pos >= total { d.set(true, forKey: "done." + title) }
     }
 
-    static func clear(_ title: String) { d.removeObject(forKey: "pos." + title) }
+    static func clear(_ title: String) {
+        d.removeObject(forKey: "pos." + title)
+        d.removeObject(forKey: "done." + title)
+    }
+
+    /// Words (index in the whole text) the reader struggled with last time.
+    static func weak(_ title: String) -> Set<Int> {
+        Set((d.array(forKey: "weak." + title) as? [Int]) ?? [])
+    }
+
+    /// After a reading: words that were hard join the set, words read cleanly leave it.
+    static func updateWeak(_ title: String, hard: [Int], clean: [Int]) {
+        var w = weak(title)
+        w.subtract(clean)
+        w.formUnion(hard)
+        d.set(Array(w).sorted(), forKey: "weak." + title)
+    }
+
+    static var highlightWeak: Bool {
+        get { d.object(forKey: "highlightWeak") as? Bool ?? true }
+        set { d.set(newValue, forKey: "highlightWeak") }
+    }
 }
