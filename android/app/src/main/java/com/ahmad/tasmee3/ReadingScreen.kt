@@ -1,0 +1,221 @@
+package com.ahmad.tasmee3
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.view.HapticFeedbackConstants
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import com.ahmad.tasmee3.core.TextItem
+import com.ahmad.tasmee3.core.Word
+import com.ahmad.tasmee3.core.arNum
+import kotlinx.coroutines.delay
+
+/** Reading a text from memory: covered words that show as they are read right. */
+@Composable
+fun ReadingScreen(model: AppModel, item: TextItem) {
+    val s = model.live.now
+    var hint by remember { mutableStateOf(false) }
+    var peek by remember { mutableStateOf(false) }
+    val weak = remember(item.title) { model.progress.weak(item.title) }
+    val view = LocalView.current
+
+    var errsSeen by remember { mutableIntStateOf(s.errs) }
+    LaunchedEffect(s.errs) {
+        if (s.errs > errsSeen) view.performHapticFeedback(
+            if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
+        errsSeen = s.errs
+    }
+    DisposableEffect(model.speech.listening) {
+        view.keepScreenOn = model.speech.listening
+        onDispose { view.keepScreenOn = false }
+    }
+
+    Column(Modifier.fillMaxSize().background(Theme.bg).statusBarsPadding().navigationBarsPadding()) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).clip(CircleShape).background(Theme.raised).clickable { model.leave() }, Alignment.Center) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع", tint = Theme.soft, modifier = Modifier.size(20.dp))
+            }
+            Text(item.title, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Bar(if (s.words.isEmpty()) 0f else s.pos.toFloat() / s.words.size, Theme.box, Modifier.padding(horizontal = 16.dp).fillMaxWidth())
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+            Badge("أخطاء ${arNum(s.errs)}", Theme.red, Color(0xFF3A1D1C))
+            if (s.missedCount > 0) Badge("لم تُسمع ${arNum(s.missedCount)}", Theme.orange, Color(0xFF3A2A17))
+            s.accuracy?.let { Badge("دقة ${arNum(it)}٪", Theme.tealSoft, Theme.tealBg) }
+            Spacer(Modifier.weight(1f))
+            Text("${arNum(s.pos)}/${arNum(s.words.size)}", color = Theme.sub, fontSize = 13.sp)
+        }
+        TextArea(model, hint, peek, weak, Modifier.weight(1f))
+        Spacer(Modifier.fillMaxWidth().height(1.dp).background(Theme.hairline))
+        Column(Modifier.padding(top = 10.dp, bottom = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
+            Column(Modifier.padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                val status = if (!model.speech.listening && model.speech.status.isNotEmpty()) model.speech.status else s.message
+                Text(status, color = Theme.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.height(22.dp))
+                // Always reserve this line so the text above doesn't move while reading.
+                Text(if (s.heardNow.isEmpty()) " " else "سُمع: ${s.heardNow}", color = Theme.tealSoft.copy(alpha = 0.8f),
+                    fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.height(20.dp))
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), Arrangement.spacedBy(6.dp)) {
+                Chip("تلميح", hint) { hint = !hint }
+                Chip("إظهار", peek) { peek = !peek }
+                Chip("اكشف الجملة", false) { model.revealSentence() }
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                SideButton("إعادة", rememberVectorPainter(Icons.Filled.Refresh)) { model.startOver() }
+                MicButton(model.speech)
+                SideButton("اكشف الكلمة", painterResource(R.drawable.ic_eye)) { model.revealWord() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Badge(text: String, color: Color, ground: Color) = Text(text, color = color, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold,
+    modifier = Modifier.background(ground, RoundedCornerShape(9.dp)).padding(horizontal = 9.dp, vertical = 3.dp))
+
+/** Where the cursor word is on screen; a plain holder, so scrolling doesn't redraw the text. */
+private class CursorSpot { var id = -1; var top = 0f; var bottom = 0f }
+
+@Composable
+private fun TextArea(model: AppModel, hint: Boolean, peek: Boolean, weak: Set<Int>, modifier: Modifier) {
+    val s = model.live.now
+    val segments: List<IntRange> = remember(s.title, s.words.size) {
+        s.words.groupBy { it.seg }.values.map { it.first().id..it.last().id }
+    }
+    val list = rememberLazyListState(initialFirstVisibleItemIndex = maxOf(0, segments.indexOfFirst { s.cursor in it }))
+    val spot = remember { CursorSpot() }
+    var top by remember { mutableStateOf(0f) }
+    var height by remember { mutableIntStateOf(0) }
+    val cursor = s.cursor
+
+    // Scroll only when the cursor has left the comfortable part of the screen, so the text
+    // stays still while a page is being read.
+    LaunchedEffect(cursor, height) {
+        if (height == 0) return@LaunchedEffect
+        delay(60)
+        if (spot.id != cursor) {
+            val seg = segments.indexOfFirst { cursor in it }
+            if (seg < 0) return@LaunchedEffect
+            if (list.layoutInfo.visibleItemsInfo.none { it.index == seg }) list.scrollToItem(seg)
+            delay(60)
+            if (spot.id != cursor) return@LaunchedEffect
+        }
+        if (spot.top - top >= 0 && spot.bottom - top <= height * 0.8f) return@LaunchedEffect
+        list.animateScrollBy(spot.top - top - height * 0.25f, tween(350))
+    }
+
+    LazyColumn(
+        modifier.fillMaxWidth().onGloballyPositioned { top = it.positionInRoot().y; height = it.size.height },
+        state = list, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        itemsIndexed(segments, key = { _, r -> r.first }) { _, range ->
+            val now = model.live.now
+            WordFlow(Modifier.fillMaxWidth()) {
+                for (i in range) if (i < now.words.size) {
+                    val w: Word = now.words[i]
+                    WordView(w, i == cursor, hint, peek, w.gid in weak, 27f, true,
+                        if (i == cursor) Modifier.onGloballyPositioned {
+                            spot.id = i; spot.top = it.positionInRoot().y; spot.bottom = spot.top + it.size.height
+                        } else Modifier)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SideButton(text: String, icon: Painter, onClick: () -> Unit) {
+    Column(Modifier.width(96.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(vertical = 8.dp),
+        Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
+        Icon(icon, null, tint = Theme.soft, modifier = Modifier.size(22.dp))
+        Text(text, color = Theme.soft, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** Starts and stops listening (asking for the microphone the first time); pulses while it listens. */
+@Composable
+fun MicButton(speech: SpeechEngine) {
+    val context = LocalContext.current
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) speech.start() else speech.permissionDenied()
+    }
+    Box(Modifier.size(84.dp), Alignment.Center) {
+        if (speech.listening) {
+            val t by rememberInfiniteTransition(label = "pulse").animateFloat(0f, 1f,
+                infiniteRepeatable(tween(1600, easing = LinearOutSlowInEasing), RepeatMode.Restart), label = "pulse")
+            Box(Modifier.size(76.dp).scale(1f + 0.5f * t).alpha(0.5f * (1 - t)).background(Theme.teal, CircleShape))
+        }
+        Box(
+            Modifier.size(76.dp).clip(CircleShape).background(if (speech.listening) Theme.teal else Theme.ink).clickable {
+                val ok = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                if (speech.listening || ok) speech.toggle() else ask.launch(Manifest.permission.RECORD_AUDIO)
+            },
+            Alignment.Center,
+        ) {
+            Icon(painterResource(if (speech.listening) R.drawable.ic_stop else R.drawable.ic_mic),
+                if (speech.listening) "أوقف" else "ابدأ القراءة", tint = Theme.bg, modifier = Modifier.size(32.dp))
+        }
+    }
+}

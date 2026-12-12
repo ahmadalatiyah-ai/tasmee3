@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">تسميع</string>
+    <color name="ground">#0E1416</color>
+    <color name="icon_ground">#16352F</color>
+    <style name="Theme.Tasmee3" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/ground</item>
+    </style>
+</resources>

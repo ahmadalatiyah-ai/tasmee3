@@ -129,8 +129,13 @@ enum AR {
 
     /// Words in a line the way Session.load counts them (brackets and empty tokens left out).
     static func wordCount(_ line: String) -> Int {
-        line.replacingOccurrences(of: "[", with: " ").replacingOccurrences(of: "]", with: " ")
-            .split(whereSeparator: { $0 == " " || $0 == "\n" || $0 == "\t" })
-            .filter { !norm(String($0)).isEmpty }.count
+        tokens(line.replacingOccurrences(of: "[", with: " ").replacingOccurrences(of: "]", with: " "))
+            .filter { !norm($0).isEmpty }.count
+    }
+
+    /// Splits at spaces, by scalar: to Swift a space followed by a stray diacritic («الله ُعليه»)
+    /// is one character that isn't a space, and the two words would be taken as one.
+    static func tokens(_ s: String) -> [String] {
+        s.unicodeScalars.split(whereSeparator: { $0 == " " || $0 == "\n" || $0 == "\t" }).map { String($0) }
     }
 }

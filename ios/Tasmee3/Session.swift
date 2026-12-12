@@ -121,8 +121,8 @@ final class Session: ObservableObject {
             let lineStart = out.count
             let spaced = line.replacingOccurrences(of: "[", with: " [ ")
                              .replacingOccurrences(of: "]", with: " ] ")
-            for tok in spaced.split(whereSeparator: { $0 == " " || $0 == "\n" || $0 == "\t" }) {
-                let t = String(tok)
+            for tok in AR.tokens(spaced) {
+                let t = tok
                 if t == "[" { opt = true; pendingOpen = true; continue }
                 if t == "]" {
                     opt = false

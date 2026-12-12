@@ -1,0 +1,643 @@
+package com.ahmad.tasmee3.core
+
+/**
+ * SKIPPED: optional [ ] text the reader left out (grey).
+ * MISSED: a word the app moved past without hearing it right (orange) — the recogniser
+ * may have misheard it, or the reader may have said it wrong.
+ */
+enum class WState { HIDDEN, SHOWN, BAD, SKIPPED, MISSED }
+
+data class Word(
+    val id: Int,
+    val seg: Int,
+    val txt: String,
+    val n: String,
+    val opt: Boolean,
+    val state: WState = WState.HIDDEN,
+    /** A "[" is shown before this word / a "]" after it (optional text). */
+    val open: Boolean = false,
+    val close: Boolean = false,
+    /** Shown by the reveal buttons rather than read, so it doesn't count toward accuracy. */
+    val revealed: Boolean = false,
+    /** Index of this word in the whole text, when only some segments are loaded. */
+    val gid: Int = 0,
+    /** Read in an earlier sitting (restored), so it doesn't count in this sitting's numbers. */
+    val prior: Boolean = false,
+)
+
+data class TextItem(val cat: String, val title: String, val lines: List<String>)
+
+/**
+ * One memorisation session: hidden words, matching against what the recogniser heard.
+ * The matching rules are those of ios/Tasmee3/Session.swift, line for line: change both,
+ * and refresh the parity cases (ios/tools/parity) that check they still agree.
+ */
+class Session {
+    var words: MutableList<Word> = mutableListOf()
+        private set
+    var pos = 0
+        private set
+    var errs = 0
+        private set
+    /** Replay pointer (re-reading earlier words). */
+    var rp: Int? = null
+        private set
+    var message = START
+        private set
+    var finished = false
+        private set
+    /** Raw text the recogniser last returned. */
+    var heardNow = ""
+    val log = mutableListOf<String>()
+    var autoSkip = false
+    /** Title of the loaded text, so progress is only ever saved under the text it belongs to. */
+    var title = ""
+        private set
+    private var consumed = 0
+    /**
+     * Index (in the current recognition task's word list) where the word at `pos` was
+     * marked wrong, and the error count before that, so a later revision can undo it.
+     */
+    private var badAt: Int? = null
+    private var errsBeforeBad = 0
+    /** Words that got an error that wasn't later undone as a recognition slip. */
+    val errAt = mutableSetOf<Int>()
+    private var errPos = -1
+
+    /** Told about every event kept in [log]. */
+    var onLog: ((String) -> Unit)? = null
+
+    /** A new recognition task starts its word list from zero. */
+    fun taskStarted() {
+        consumed = 0
+        badAt = null
+    }
+
+    val cursor: Int
+        get() {
+            val r = rp
+            return if (r != null && r + 1 < pos) r + 1 else pos
+        }
+
+    private fun set(i: Int, s: WState) {
+        words[i] = words[i].copy(state = s)
+    }
+
+    /** [segs]: load only these segments (lines) of the text, for a range or a review. */
+    fun load(item: TextItem, segs: Set<Int>? = null) {
+        words = wordsOf(item, segs).toMutableList()
+        title = item.title
+        resetProgress()
+        log.clear()
+        onLog?.invoke("=== بدء: ${item.title} (${words.size} كلمة)")
+    }
+
+    fun resetProgress() {
+        for (i in words.indices) words[i] = words[i].copy(state = WState.HIDDEN, revealed = false, prior = false)
+        errAt.clear(); errPos = -1
+        pos = 0; errs = 0; rp = null; consumed = 0; finished = false; badAt = null
+        message = START
+        heardNow = ""
+    }
+
+    // region buttons
+
+    fun revealWord() {
+        if (pos >= words.size) return
+        words[pos] = words[pos].copy(state = WState.SHOWN, revealed = true)
+        logEvent("كشف يدوي: ${words[pos].txt}")
+        pos += 1
+        skipTrailingOptional()
+        checkFinish()
+    }
+
+    fun revealSentence() {
+        if (pos >= words.size) return
+        val s = words[pos].seg
+        while (pos < words.size && words[pos].seg == s) {
+            words[pos] = words[pos].copy(state = WState.SHOWN, revealed = true)
+            pos += 1
+        }
+        skipTrailingOptional()
+        checkFinish()
+    }
+
+    // endregion
+
+    // region matching
+
+    private fun same(heard: String, i: Int): Boolean {
+        if (i >= words.size) return false
+        val e = words[i].n
+        if (AR.same(heard, e)) return true
+        // «ابن» is often heard as «أبناء» ("يا أبناء أمير", "وأبناء آكلة").
+        if (dropWaw(e) in ibn && dropWaw(heard) in ibnHeard) return true
+        // A long word cut short by the recogniser ("بالت" for "بالتمكين").
+        return heard.length >= 4 && e.length >= 7 && e.startsWith(heard)
+    }
+
+    private fun dropWaw(w: String) = if (w.startsWith("و") && w.length > 2) w.drop(1) else w
+
+    private fun recent(h: String): Int? {
+        val r = rp
+        if (r != null && r + 1 < pos && same(h, r + 1)) return r + 1
+        var j = 1
+        while (j <= 15 && pos - j >= 0) {
+            if (same(h, pos - j)) return pos - j
+            j += 1
+        }
+        return null
+    }
+
+    /**
+     * Moved past without hearing it: orange, unless it was optional [ ] text (grey).
+     * A short word repeated close by ("وإلى رسوله وإلى أمير المؤمنين") is often heard only
+     * once: if it wasn't marked wrong, count it as read.
+     */
+    private fun markMissed(q: Int) {
+        if (words[q].opt) { set(q, WState.SKIPPED); return }
+        val n = words[q].n
+        val near = maxOf(0, q - 3) until minOf(words.size, q + 4)
+        if (words[q].state != WState.BAD && n.length <= 4 && near.any { it != q && words[it].n == n }) {
+            set(q, WState.SHOWN)
+            return
+        }
+        set(q, WState.MISSED)
+    }
+
+    /** Picks up a saved reading: the words before [p] are shown as read. */
+    fun restore(p: Int) {
+        if (p <= 0 || p > words.size) return
+        for (q in 0 until p) {
+            words[q] = words[q].copy(state = if (words[q].opt) WState.SKIPPED else WState.SHOWN, prior = true)
+        }
+        pos = p
+        message = "أكمل من حيث وقفت"
+        checkFinish()
+    }
+
+    /** Words read so far that need another look: wrong, unheard or revealed (by `id`). */
+    val weakIDs: List<Int>
+        get() = words.take(pos)
+            .filter { !it.opt && (it.id in errAt || it.state == WState.MISSED || it.revealed) }.map { it.id }
+
+    /** Segments that hold a word to look at again, in text order. */
+    val weakSegs: List<Int> get() = weakIDs.map { words[it].seg }.distinct()
+
+    /** Share of the words passed so far that were read right (not revealed, missed or wrong). */
+    val accuracy: Int?
+        get() {
+            val passed = words.take(pos).filter { !it.opt && !it.prior }
+            if (passed.isEmpty()) return null
+            return passed.count { it.state == WState.SHOWN && !it.revealed && it.id !in errAt } * 100 / passed.size
+        }
+
+    /** Words the app moved past without hearing them right. */
+    val missedCount: Int get() = words.count { it.state == WState.MISSED }
+
+    private fun skipTrailingOptional() {
+        if (pos < words.size && (pos until words.size).all { words[it].opt }) {
+            for (q in pos until words.size) set(q, WState.SKIPPED)
+            pos = words.size
+        }
+    }
+
+    private fun checkFinish() {
+        if (pos >= words.size && !finished && words.isNotEmpty()) {
+            finished = true
+            val m = missedCount
+            message = if (m == 0) "أحسنت، أكملت النص"
+            else "أكملت النص — $m كلمة لم تُسمع (بالبرتقالي): راجعها"
+        }
+    }
+
+    fun logEvent(s: String) {
+        log.add(s)
+        onLog?.invoke(s)
+    }
+
+    // endregion
+
+    // region optional spans
+
+    private fun spanStart(i: Int): Int {
+        var s = i
+        while (s > 0 && words[s - 1].opt) s -= 1
+        return s
+    }
+
+    /** First non-optional word at or after [i]. */
+    private fun spanEnd(i: Int): Int {
+        var e = i
+        while (e < words.size && words[e].opt) e += 1
+        return e
+    }
+
+    /**
+     * A revision can merge, split or drop earlier heard words ("دفعت كم" → "دفعتكم"), which
+     * shifts the list under `consumed`: the next word to check is no longer at that index.
+     * Find it again from the last two matched words. If the word at `pos` was marked wrong
+     * from a shifted index, and the shift put the right word back in view, take the mark off.
+     */
+    private fun reanchor(list: List<String>) {
+        if (pos < 2 || pos >= words.size ||
+            words[pos - 1].state != WState.SHOWN || words[pos - 2].state != WState.SHOWN) return
+        val bad = words[pos].state == WState.BAD
+        val base = if (bad) (badAt ?: consumed) else consumed
+        if (base <= 0) return
+        fun fits(j: Int): Boolean {
+            if (j < 2 || j > list.size) return false
+            return AR.same(AR.norm(list[j - 1]), words[pos - 1].n) && AR.same(AR.norm(list[j - 2]), words[pos - 2].n)
+        }
+        if (base <= list.size && AR.same(AR.norm(list[base - 1]), words[pos - 1].n)) return
+        for (d in SHIFTS) {
+            if (!fits(base + d)) continue
+            if (bad) {
+                if (d >= 0) return
+                set(pos, WState.HIDDEN)
+                undoError()
+                badAt = null; rp = null
+                logEvent("تصحيح: «${words[pos].txt}» — تغيّر ترتيب ما سُمع")
+            }
+            consumed = base + d
+            return
+        }
+    }
+
+    private fun undoError() {
+        errs = errsBeforeBad
+        errAt.remove(errPos)
+    }
+
+    /** The last word of a partial result is often cut short ("الوصي" for "الوصيين"). */
+    private fun startsWord(h: String, i: Int): Boolean {
+        if (i >= words.size || h.length < 3) return false
+        return words[i].n.startsWith(h.dropLast(1))
+    }
+
+    private fun isSplitTail(list: List<String>, k: Int): Boolean {
+        if (k <= 0 || pos <= 0 || words[pos - 1].state != WState.SHOWN) return false
+        val h = AR.norm(list[k])
+        val prev = AR.norm(list[k - 1])
+        val w = words[pos - 1].n
+        if (h.isEmpty() || h.length > 3 || w.length <= h.length + 1 || !AR.same(prev, w)) return false
+        return w.endsWith(h) || (h.length >= 2 && w.endsWith(h.drop(1))) || AR.same(prev + h, w)
+    }
+
+    private class Aligned(val next: Int, val passed: List<Int>)
+
+    /**
+     * Matches heard words, in order, against the text from [from]. Short words (≤ 2 letters,
+     * like «يا») and optional words may be passed over, at most two in a row, since the
+     * recogniser often drops them. Also accepted: one heard word for two expected ones
+     * ("عبدالله"), and one misheard word in the middle of the run when the heard word after
+     * it fits ("يا أبناء أمير" for "يا بن أمير").
+     */
+    private fun align(hs: List<String>, from: Int): Aligned? {
+        var e = from
+        var i = 0
+        var subs = 1
+        val passed = mutableListOf<Int>()
+        while (i < hs.size) {
+            val h = hs[i]
+            if (e >= words.size) return null
+            if (same(h, e)) { e += 1; i += 1; continue }
+            if (e + 1 < words.size && AR.same(h, words[e].n + words[e + 1].n)) { e += 2; i += 1; continue }
+            // two heard words for one expected word ("رتب" "كم" for "رتبكم")
+            if (i + 1 < hs.size && AR.same(h + hs[i + 1], words[e].n)) { e += 1; i += 2; continue }
+            if (e > from && i > 0 && h.length <= 3 && words[e - 1].n.length > h.length + 1 &&
+                (words[e - 1].n.endsWith(h) || (h.length >= 2 && words[e - 1].n.endsWith(h.drop(1))))) {
+                i += 1; continue   // split-off tail of the word just matched ("مراتب" "بكم")
+            }
+            // passed-over short or optional words
+            var f = e
+            while (f < words.size && f - e < 2 && (words[f].n.length <= 2 || words[f].opt) && !same(h, f)) f += 1
+            if (f > e && f < words.size && same(h, f)) {
+                passed.addAll(e until f); e = f + 1; i += 1; continue
+            }
+            // one misheard word, not at either end of the run
+            if (subs > 0 && i > 0 && i + 1 < hs.size && e + 1 < words.size && same(hs[i + 1], e + 1)) {
+                subs -= 1; e += 1; i += 1; continue
+            }
+            // or one word dropped inside the run ("تضاد في ولا تنازع" for
+            // "تضاد في حكمك ولا تنازع"); it is passed over (orange)
+            if (subs > 0 && i > 0 && e + 1 < words.size && same(h, e + 1)) {
+                subs -= 1; passed.add(e); e += 2; i += 1; continue
+            }
+            return null
+        }
+        return Aligned(e, passed)
+    }
+
+    private fun normed(list: List<String>, st: Int, k: Int) =
+        list.subList(st, k + 1).map { AR.norm(it) }.filter { it.isNotEmpty() }
+
+    private fun heard(list: List<String>, st: Int, k: Int) = list.subList(st, k + 1).joinToString(" ")
+
+    /**
+     * The recogniser often misses a word completely (e.g. «العالمين») while the reader goes
+     * on. If the latest heard words (ending at [k]) fit the text a little after `pos`, the
+     * words in between were not caught: mark them and continue from there.
+     * The more words passed over, the more heard words must fit after them; up to forty words
+     * can be passed over (the recogniser sometimes drops a whole phrase when it restarts).
+     */
+    private fun resyncPastMissedWord(list: List<String>, k: Int, final: Boolean): Boolean {
+        if (k >= list.size) return false
+        // One word misheard in its place ("ومن" for "وابن") and the next two heard right
+        // ("سيد الوصي…"): move on now. The reader sees the red word and may stop, so waiting
+        // for more words would leave both waiting.
+        val b = badAt
+        if (words[pos].state == WState.BAD && b != null && b + 2 == k && pos + 2 < words.size &&
+            same(AR.norm(list[b + 1]), pos + 1) &&
+            (same(AR.norm(list[b + 2]), pos + 2) ||
+                (k == list.size - 1 && !final && startsWord(AR.norm(list[b + 2]), pos + 2)))) {
+            logEvent("لم يُلتقط: ${words[pos].txt} — سُمع مكانها: ${list[b]} ثم ${list[b + 1]} ${list[b + 2]}")
+            markMissed(pos)
+            set(pos + 1, WState.SHOWN)
+            set(pos + 2, WState.SHOWN)
+            pos += 3
+            return true
+        }
+        for (skip in 1..40) {
+            if (pos + skip >= words.size) break
+            // One missed word needs two long heard words after it; more missed words need
+            // more. Past three words a whole phrase was dropped: six heard words must fit.
+            val need = if (skip <= 3) (if (final) 1 else 2) + skip else 6
+            for (st in maxOf(0, k - 12)..maxOf(0, k - need + 1)) {
+                if (k - st + 1 < need) continue
+                val hs = normed(list, st, k)
+                if (hs.size < need) continue
+                if (!(hs.size >= 3 || (hs.all { it.length >= 4 } && (final || k < list.size - 1)))) continue
+                val a = align(hs, pos + skip) ?: continue
+                val missed = (pos until pos + skip).joinToString(" ") { words[it].txt }
+                logEvent("لم يُلتقط: $missed — سُمع بعده: ${heard(list, st, k)}")
+                for (q in pos until pos + skip) markMissed(q)
+                for (q in pos + skip until a.next) if (q in a.passed) markMissed(q) else set(q, WState.SHOWN)
+                pos = a.next
+                return true
+            }
+        }
+        return false
+    }
+
+    /**
+     * The heard word at `list[k]` doesn't fit at `pos`, which is inside an optional [ ] span
+     * or right after one. Optional text often starts like the text after it (زيارة عاشوراء:
+     * "[ السلام عليك يا خيرة الله … ] السلام عليك يا بن أمير…"), so a reader who skipped it
+     * got matched into it. If the latest heard words (ending at [k], at least two) fit the
+     * text right after the span, mark the span skipped and continue from there.
+     */
+    private fun realignAfterOptional(list: List<String>, k: Int): Boolean {
+        val start: Int
+        val end: Int
+        if (pos < words.size && words[pos].opt) {
+            start = spanStart(pos); end = spanEnd(pos)
+        } else if (pos > 0 && words[pos - 1].opt) {
+            start = spanStart(pos - 1); end = pos
+        } else {
+            return false
+        }
+        if (end >= words.size || k >= list.size) return false
+        // Longest window first: the earliest heard word that still lets everything fit.
+        for (st in maxOf(0, k - 12) until k) {
+            val hs = normed(list, st, k)
+            if (hs.size < 2) continue
+            val a = align(hs, end) ?: continue
+            for (q in start until end) set(q, WState.SKIPPED)
+            for (q in end until a.next) if (q in a.passed) markMissed(q) else set(q, WState.SHOWN)
+            pos = a.next
+            logEvent("تجاوز ما بين الأقواس عند «${words[start].txt}» — سُمع: ${heard(list, st, k)}")
+            return true
+        }
+        return false
+    }
+
+    /** The recogniser's earlier words, as they stand now, show a marked word was read right. */
+    private fun reviseMarkedWord(list: List<String>, final: Boolean) {
+        val b = badAt ?: return
+        if (pos >= words.size || words[pos].state != WState.BAD) return
+        if (b < list.size && (b < list.size - 1 || final) && realignAfterOptional(list, b)) {
+            // The revised word shows the reader had skipped the [ ] text before it.
+            undoError()
+            rp = null; badAt = null
+            consumed = b + 1
+            message = START
+            skipTrailingOptional(); checkFinish()
+        } else if (pos > 0 && b > 0 && b - 1 < list.size && words[pos - 1].state == WState.SHOWN &&
+            AR.same(AR.norm(list[b - 1]), words[pos - 1].n + words[pos].n)) {
+            // A revision merged the previous word with this one ("عبد" "الله" → "عبدالله").
+            set(pos, WState.SHOWN)
+            logEvent("تصحيح: «${words[pos].txt}» كانت ملتصقة بالكلمة قبلها")
+            undoError()
+            pos += 1
+            rp = null; badAt = null
+            consumed = b
+            message = START
+            skipTrailingOptional(); checkFinish()
+        } else if (b <= list.size) {
+            val stop = if (final) list.size else list.size - 1
+            var i = b
+            while (i < stop) {
+                if (same(AR.norm(list[i]), pos)) {
+                    set(pos, WState.SHOWN)
+                    logEvent("تصحيح: «${words[pos].txt}» سُمعت صحيحة بعد المراجعة")
+                    undoError()
+                    pos += 1
+                    rp = null; badAt = null
+                    consumed = i + 1
+                    message = START
+                    skipTrailingOptional(); checkFinish()
+                    break
+                }
+                i += 1
+            }
+        }
+    }
+
+    /** [list] = words returned so far by the current recognition task. [final] = task finished. */
+    fun feed(list: List<String>, final: Boolean) {
+        reviseMarkedWord(list, final)
+        reanchor(list)
+        var k = consumed
+        while (k < list.size) {
+            if (pos >= words.size) return
+            val heard = AR.norm(list[k])
+            if (heard.isEmpty()) { consumed = k + 1; k += 1; continue }
+            val isLast = k == list.size - 1 && !final
+
+            // optional words: jump over them if the heard word matches a later word
+            if (words[pos].opt && !same(heard, pos)) {
+                var j = pos + 1
+                var f = -1
+                while (j < words.size) {
+                    if (same(heard, j)) { f = j; break }
+                    if (!words[j].opt) break
+                    j += 1
+                }
+                if (f >= 0) {
+                    for (q in pos until f) set(q, WState.SKIPPED)
+                    pos = f
+                }
+            }
+
+            // The recogniser merged two words in a revision ("عبد" "الله" → "عبدالله"), which
+            // shifts the list: the word at `pos` was already said, inside the previous heard word.
+            if (!same(heard, pos) && k > 0 && pos > 0 && words[pos - 1].state == WState.SHOWN &&
+                AR.same(AR.norm(list[k - 1]), words[pos - 1].n + words[pos].n)) {
+                badAt = null; rp = null
+                set(pos, WState.SHOWN)
+                pos += 1
+                skipTrailingOptional(); checkFinish()
+                if (pos >= words.size) return
+                continue   // re-check the same heard word against the next expected word
+            }
+
+            // The recogniser split a pronoun ending off the previous word ("دفعت" "كم" for
+            // "دفعتكم"); the previous word already matched, so this piece is just its tail.
+            if (!same(heard, pos) && isSplitTail(list, k)) {
+                consumed = k + 1; k += 1
+                continue
+            }
+
+            if (!same(heard, pos) && realignAfterOptional(list, k)) {
+                rp = null; badAt = null
+                consumed = k + 1; k += 1
+                skipTrailingOptional(); checkFinish()
+                if (pos >= words.size) return
+                continue
+            }
+
+            if (!same(heard, pos)) {
+                // two heard words for one expected word, or one heard word glued from two
+                val nx = if (k + 1 < list.size) AR.norm(list[k + 1]) else ""
+                if (nx.isNotEmpty() && AR.same(heard + nx, words[pos].n)) {
+                    badAt = null
+                    set(pos, WState.SHOWN)
+                    pos += 1
+                    consumed = k + 2; k += 2
+                    skipTrailingOptional(); checkFinish()
+                    if (pos >= words.size) return
+                    continue
+                }
+                var m = -1
+                if (pos + 1 < words.size && AR.same(heard, words[pos].n + words[pos + 1].n)) {
+                    m = pos + 1
+                } else if (pos + 2 < words.size && words[pos + 1].opt &&
+                    AR.same(heard, words[pos].n + words[pos + 2].n)) {
+                    m = pos + 2
+                }
+                if (m >= 0) {
+                    badAt = null
+                    for (q in pos..m) set(q, if (words[q].opt && q < m) WState.SKIPPED else WState.SHOWN)
+                    pos = m + 1
+                    consumed = k + 1; k += 1
+                    skipTrailingOptional(); checkFinish()
+                    if (pos >= words.size) return
+                    continue
+                }
+            }
+
+            if (!same(heard, pos) && resyncPastMissedWord(list, k, final)) {
+                rp = null; badAt = null
+                consumed = k + 1; k += 1
+                skipTrailingOptional(); checkFinish()
+                if (pos >= words.size) return
+                continue
+            }
+
+            // recogniser missed one word but heard the next two correctly
+            if (!same(heard, pos) && pos + 2 < words.size) {
+                val h1 = if (k + 1 < list.size) AR.norm(list[k + 1]) else ""
+                val h2 = if (k + 2 < list.size) AR.norm(list[k + 2]) else ""
+                var rs = 0
+                if (h1.isNotEmpty() && h2.isNotEmpty() && same(h1, pos + 1) && same(h2, pos + 2)) {
+                    rs = 1
+                } else if (same(heard, pos + 1) && h1.isNotEmpty() && same(h1, pos + 2)) {
+                    rs = 2
+                }
+                if ((autoSkip || words[pos].n.length <= 2) && rs != 0 && !words[pos].opt) {
+                    logEvent("لم يُلتقط: ${words[pos].txt}")
+                    badAt = null
+                    markMissed(pos)
+                    pos += 1
+                    if (rs == 1) { consumed = k + 1; k += 1 }
+                    continue
+                }
+            }
+
+            if (same(heard, pos)) {
+                rp = null; badAt = null
+                set(pos, WState.SHOWN)
+                pos += 1
+                consumed = k + 1; k += 1
+                skipTrailingOptional(); checkFinish()
+                if (pos >= words.size) return
+            } else if (isLast) {
+                break
+            } else {
+                val r = recent(heard)
+                if (r != null) {
+                    rp = r
+                    consumed = k + 1; k += 1
+                    message = "أنتظر الكلمة المطلوبة…"
+                } else {
+                    // One error per stuck word, not one for every word read after it.
+                    if (words[pos].state != WState.BAD) {
+                        errsBeforeBad = errs
+                        errs += 1
+                        badAt = k
+                        errPos = pos
+                        errAt.add(pos)
+                    }
+                    logEvent("خطأ عند «${words[pos].txt}» ($pos) سُمع: ${list[k]} — آخر ما سُمع: ${list.takeLast(8).joinToString(" ")}")
+                    set(pos, WState.BAD)
+                    consumed = k + 1; k += 1
+                    message = "غلط، أعد الكلمة أو اضغط اكشف الكلمة"
+                }
+            }
+        }
+    }
+
+    // endregion
+
+    companion object {
+        const val START = "اضغط الميكروفون وابدأ القراءة"
+        private val ibn = setOf("ابن", "بن")
+        private val ibnHeard = setOf("ابناء", "ابنا", "ابن", "بن")
+        private val SHIFTS = intArrayOf(-1, 1, -2, 2, -3, 3, -4, -5, -6, -7, -8)
+
+        /**
+         * The words of a text. Brackets become their own tokens wherever they are (also
+         * "]word" or "word["), and are kept on screen around the optional words.
+         */
+        fun wordsOf(item: TextItem, segs: Set<Int>? = null): List<Word> {
+            val out = mutableListOf<Word>()
+            var gid = 0
+            item.lines.forEachIndexed { si, line ->
+                if (segs != null && si !in segs) {
+                    gid += AR.wordCount(line)
+                    return@forEachIndexed
+                }
+                var opt = false
+                var pendingOpen = false
+                val lineStart = out.size
+                for (t in line.replace("[", " [ ").replace("]", " ] ").split(' ', '\n', '\t')) {
+                    if (t.isEmpty()) continue
+                    if (t == "[") { opt = true; pendingOpen = true; continue }
+                    if (t == "]") {
+                        opt = false
+                        if (!pendingOpen && out.size > lineStart) out[out.size - 1] = out.last().copy(close = true)
+                        pendingOpen = false
+                        continue
+                    }
+                    val n = AR.norm(t)
+                    if (n.isEmpty()) continue
+                    out.add(Word(out.size, si, t, n, opt, open = pendingOpen, gid = gid))
+                    gid += 1
+                    pendingOpen = false
+                }
+            }
+            return out
+        }
+    }
+}
