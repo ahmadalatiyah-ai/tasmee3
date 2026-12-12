@@ -39,47 +39,69 @@ struct WordView: View, Equatable {
             .environment(\.layoutDirection, .leftToRight)
     }
 
-    private var boxWidth: CGFloat { CGFloat(max(word.n.count, 2)) * size * 0.37 + 14 }
-    private var boxHeight: CGFloat { (size * 1.2).rounded() }
+    private var covered: Bool {
+        switch word.state {
+        case .shown: return hold
+        case .hidden, .bad: return !peek
+        case .skipped, .missed: return false
+        }
+    }
 
+    private var textColor: Color {
+        switch word.state {
+        case .shown: return word.revealed ? Theme.ink.opacity(0.55) : Theme.ink
+        case .skipped: return Theme.optional
+        case .missed: return Theme.orange
+        case .bad: return Theme.red
+        case .hidden: return weak ? Color(hex: 0xF4D98B).opacity(0.5) : Theme.ink.opacity(0.28)
+        }
+    }
+
+    private var coverColor: Color {
+        switch word.state {
+        case .shown: return Theme.teal.opacity(0.25)
+        case .bad: return Theme.red.opacity(0.5)
+        default: return isCursor ? Theme.teal.opacity(0.6) : weak ? Self.weakBg : Theme.box
+        }
+    }
+
+    /// The real text is always laid out, only invisible while covered. The cover is drawn
+    /// over it and never takes part in layout, so uncovering a word cannot move anything.
     private var wordBody: some View {
-        ZStack {
-            switch word.state {
-            case .shown where hold:
-                RoundedRectangle(cornerRadius: 7)
-                    .fill(Theme.tealBg)
-                    .frame(width: boxWidth, height: boxHeight)
-                    .overlay(Image(systemName: "checkmark").font(.system(size: size * 0.45, weight: .bold)).foregroundColor(Theme.teal.opacity(0.7)))
-            case .shown:
-                Text(shownText).font(Theme.text(textSize))
-                    .foregroundColor(word.revealed ? Theme.ink.opacity(0.55) : Theme.ink)
-                    .background(weak ? RoundedRectangle(cornerRadius: 6).fill(Self.weakBg.opacity(0.6)) : nil)
-            case .skipped:
-                Text(shownText).font(Theme.text(textSize)).italic().foregroundColor(Theme.optional)
-            case .missed:
-                Text(shownText).font(Theme.text(textSize)).foregroundColor(Theme.orange)
-            case .hidden, .bad:
-                if peek {
-                    Text(shownText).font(Theme.text(textSize))
-                        .foregroundColor(word.state == .bad ? Theme.red : weak ? Color(hex: 0xF4D98B).opacity(0.5) : Theme.ink.opacity(0.28))
-                } else {
-                    RoundedRectangle(cornerRadius: 7)
-                        .fill(word.state == .bad ? Theme.red.opacity(0.35) : weak ? Self.weakBg : Theme.box)
-                        .frame(width: boxWidth, height: boxHeight)
+        Text(shownText)
+            .font(Theme.text(textSize))
+            .lineLimit(1)
+            .fixedSize()
+            .foregroundColor(textColor)
+            .background {
+                if weak && word.state == .shown {
+                    RoundedRectangle(cornerRadius: 6).fill(Self.weakBg.opacity(0.6))
+                }
+            }
+            .opacity(covered ? 0 : 1)
+            .accessibilityHidden(covered)
+            .overlay {
+                if covered {
+                    let letter = hint && word.state != .shown
+                    RoundedRectangle(cornerRadius: letter ? 7 : size * 0.2)
+                        .fill(coverColor)
+                        .frame(height: (size * (letter ? 1.1 : 0.4)).rounded())
                         .overlay {
-                            if hint {
+                            if letter {
                                 Text(String(AR.stripDiacritics(word.txt).prefix(1)))
                                     .font(Theme.text(size * 0.75))
                                     .foregroundColor(Theme.sub)
+                                    .fixedSize()
                             }
                         }
+                        .transition(.opacity)
                 }
             }
-        }
+            .animation(.easeOut(duration: 0.18), value: covered)
         .padding(.horizontal, 2)
         .overlay(alignment: .bottom) {
             RoundedRectangle(cornerRadius: 1.5)
-                .fill(isCursor ? Theme.teal : Color.clear)
+                .fill(isCursor && !covered ? Theme.teal : Color.clear)
                 .frame(height: 3)
                 .offset(y: -2)
         }
@@ -305,7 +327,7 @@ struct ReadingView: View {
                     // Segment ids are strings: an Int id would clash with the word ids that
                     // scrollTo looks for, and the view would jump to segment N, not word N.
                     ForEach(segments, id: \.0) { item in
-                        FlowLayout(spacing: 8, lineSpacing: 2) {
+                        FlowLayout(spacing: 7, lineSpacing: 2) {
                             ForEach(item.1, id: \.self) { i in
                                 WordView(word: session.words[i], isCursor: i == session.cursor,
                                          hint: hint, peek: peek,

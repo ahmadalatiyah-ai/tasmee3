@@ -13,24 +13,43 @@ struct FlowLayout: Layout {
     func makeCache(subviews: Subviews) -> [CGSize] { subviews.map { $0.sizeThatFits(.unspecified) } }
     func updateCache(_ cache: inout [CGSize], subviews: Subviews) { cache = makeCache(subviews: subviews) }
 
+    /// Widest extra gap used to stretch a full line to both edges.
+    private let maxStretch: CGFloat = 26
+
+    private func rows(_ sizes: [CGSize], width: CGFloat) -> [Range<Int>] {
+        var out: [Range<Int>] = [], start = 0, x: CGFloat = 0
+        for (i, s) in sizes.enumerated() {
+            if i > start && x + s.width > width { out.append(start..<i); start = i; x = 0 }
+            x += s.width + spacing
+        }
+        if start < sizes.count { out.append(start..<sizes.count) }
+        return out
+    }
+
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout [CGSize]) -> CGSize {
         let width = proposal.width ?? 320
-        var x: CGFloat = 0, y: CGFloat = 0, lineH: CGFloat = 0
-        for s in cache {
-            if x > 0 && x + s.width > width { x = 0; y += lineH + lineSpacing; lineH = 0 }
-            x += s.width + spacing
-            lineH = max(lineH, s.height)
-        }
-        return CGSize(width: width, height: y + lineH)
+        let r = rows(cache, width: width)
+        let h = r.reduce(CGFloat(0)) { $0 + (cache[$1].map(\.height).max() ?? 0) }
+        return CGSize(width: width, height: h + lineSpacing * CGFloat(max(r.count - 1, 0)))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout [CGSize]) {
-        var x = bounds.minX, y = bounds.minY, lineH: CGFloat = 0
-        for (v, s) in zip(subviews, cache) {
-            if x > bounds.minX && x + s.width > bounds.maxX { x = bounds.minX; y += lineH + lineSpacing; lineH = 0 }
-            v.place(at: CGPoint(x: x, y: y), anchor: .topLeading, proposal: ProposedViewSize(s))
-            x += s.width + spacing
-            lineH = max(lineH, s.height)
+        var y = bounds.minY
+        let all = rows(cache, width: bounds.width)
+        for (n, r) in all.enumerated() {
+            var gap = spacing
+            // Like a printed page: every line but the last reaches both edges.
+            if n < all.count - 1 && r.count > 1 {
+                let gaps = CGFloat(r.count - 1)
+                let used = cache[r].reduce(CGFloat(0)) { $0 + $1.width } + spacing * gaps
+                gap += min(max(bounds.width - used, 0) / gaps, maxStretch)
+            }
+            var x = bounds.minX
+            for i in r {
+                subviews[i].place(at: CGPoint(x: x, y: y), anchor: .topLeading, proposal: ProposedViewSize(cache[i]))
+                x += cache[i].width + gap
+            }
+            y += (cache[r].map(\.height).max() ?? 0) + lineSpacing
         }
     }
 }
