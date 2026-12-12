@@ -32,7 +32,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -76,17 +76,14 @@ import kotlinx.coroutines.delay
 @Composable
 fun ReadingScreen(model: AppModel, item: TextItem) {
     val s = model.live.now
-    var hint by remember { mutableStateOf(false) }
-    var peek by remember { mutableStateOf(false) }
-    val weak = remember(item.title) { model.progress.weak(item.title) }
+    val set = model.settings
+    val weak = remember(item.title, model.progress.weakVersion, set.highlightWeak) {
+        if (set.highlightWeak) model.progress.weak(item.title) else emptySet()
+    }
+    var ranging by remember { mutableStateOf(false) }
     val view = LocalView.current
 
-    var errsSeen by remember { mutableIntStateOf(s.errs) }
-    LaunchedEffect(s.errs) {
-        if (s.errs > errsSeen) view.performHapticFeedback(
-            if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
-        errsSeen = s.errs
-    }
+    ErrorBuzz(s.errs, set.haptics)
     DisposableEffect(model.speech.listening) {
         view.keepScreenOn = model.speech.listening
         onDispose { view.keepScreenOn = false }
@@ -94,9 +91,7 @@ fun ReadingScreen(model: AppModel, item: TextItem) {
 
     Column(Modifier.fillMaxSize().background(Theme.bg).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).clip(CircleShape).background(Theme.raised).clickable { model.leave() }, Alignment.Center) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع", tint = Theme.soft, modifier = Modifier.size(20.dp))
-            }
+            RoundButton(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") { model.leave() }
             Text(item.title, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Bar(if (s.words.isEmpty()) 0f else s.pos.toFloat() / s.words.size, Theme.box, Modifier.padding(horizontal = 16.dp).fillMaxWidth())
@@ -105,9 +100,10 @@ fun ReadingScreen(model: AppModel, item: TextItem) {
             if (s.missedCount > 0) Badge("لم تُسمع ${arNum(s.missedCount)}", Theme.orange, Color(0xFF3A2A17))
             s.accuracy?.let { Badge("دقة ${arNum(it)}٪", Theme.tealSoft, Theme.tealBg) }
             Spacer(Modifier.weight(1f))
+            model.scopeLabel?.let { Text(it, color = Theme.weakInk, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
             Text("${arNum(s.pos)}/${arNum(s.words.size)}", color = Theme.sub, fontSize = 13.sp)
         }
-        TextArea(model, hint, peek, weak, Modifier.weight(1f))
+        TextArea(model, weak, Modifier.weight(1f))
         Spacer(Modifier.fillMaxWidth().height(1.dp).background(Theme.hairline))
         Column(Modifier.padding(top = 10.dp, bottom = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
             Column(Modifier.padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -117,10 +113,13 @@ fun ReadingScreen(model: AppModel, item: TextItem) {
                 Text(if (s.heardNow.isEmpty()) " " else "سُمع: ${s.heardNow}", color = Theme.tealSoft.copy(alpha = 0.8f),
                     fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.height(20.dp))
             }
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), Arrangement.spacedBy(6.dp)) {
-                Chip("تلميح", hint) { hint = !hint }
-                Chip("إظهار", peek) { peek = !peek }
-                Chip("اكشف الجملة", false) { model.revealSentence() }
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp), Arrangement.spacedBy(5.dp)) {
+                Chip("تلميح", model.hint, 9) { model.hint = !model.hint }
+                Chip("إظهار", model.peek, 9) { model.peek = !model.peek }
+                Chip("اكشف الجملة", false, 9) { model.revealSentence() }
+                Chip("النطاق", model.range != null, 9) { ranging = true }
+                Chip("مراجعة", false, 9) { model.show(Screen.RESULT) }
+                Chip("اختبرني", false, 9) { model.openQuiz(model.range) }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 SideButton("إعادة", rememberVectorPainter(Icons.Filled.Refresh)) { model.startOver() }
@@ -129,6 +128,25 @@ fun ReadingScreen(model: AppModel, item: TextItem) {
             }
         }
     }
+    if (ranging) RangeSheet(model, item) { ranging = false }
+}
+
+/** A buzz when the number of errors grows. */
+@Composable
+fun ErrorBuzz(errs: Int, on: Boolean) {
+    val view = LocalView.current
+    var seen by remember { mutableIntStateOf(errs) }
+    LaunchedEffect(errs) {
+        if (on && errs > seen) view.performHapticFeedback(
+            if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
+        seen = errs
+    }
+}
+
+@Composable
+fun SuccessBuzz(key: Any, on: Boolean) {
+    val view = LocalView.current
+    LaunchedEffect(key) { if (on && Build.VERSION.SDK_INT >= 30) view.performHapticFeedback(HapticFeedbackConstants.CONFIRM) }
 }
 
 @Composable
@@ -139,12 +157,15 @@ private fun Badge(text: String, color: Color, ground: Color) = Text(text, color 
 private class CursorSpot { var id = -1; var top = 0f; var bottom = 0f }
 
 @Composable
-private fun TextArea(model: AppModel, hint: Boolean, peek: Boolean, weak: Set<Int>, modifier: Modifier) {
+private fun TextArea(model: AppModel, weak: Set<Int>, modifier: Modifier) {
     val s = model.live.now
-    val segments: List<IntRange> = remember(s.title, s.words.size) {
+    val set = model.settings
+    // With «الجملة كاملة», the segment being read stays covered until it is finished.
+    val holdSeg = if (set.bySentence) s.words.getOrNull(s.pos)?.seg else null
+    val segments: List<IntRange> = remember(s.title, model.segs) {
         s.words.groupBy { it.seg }.values.map { it.first().id..it.last().id }
     }
-    val list = rememberLazyListState(initialFirstVisibleItemIndex = maxOf(0, segments.indexOfFirst { s.cursor in it }))
+    val list = remember(segments) { LazyListState(maxOf(0, segments.indexOfFirst { s.cursor in it })) }
     val spot = remember { CursorSpot() }
     var top by remember { mutableStateOf(0f) }
     var height by remember { mutableIntStateOf(0) }
@@ -152,7 +173,7 @@ private fun TextArea(model: AppModel, hint: Boolean, peek: Boolean, weak: Set<In
 
     // Scroll only when the cursor has left the comfortable part of the screen, so the text
     // stays still while a page is being read.
-    LaunchedEffect(cursor, height) {
+    LaunchedEffect(cursor, height, segments) {
         if (height == 0) return@LaunchedEffect
         delay(60)
         if (spot.id != cursor) {
@@ -175,10 +196,11 @@ private fun TextArea(model: AppModel, hint: Boolean, peek: Boolean, weak: Set<In
             WordFlow(Modifier.fillMaxWidth()) {
                 for (i in range) if (i < now.words.size) {
                     val w: Word = now.words[i]
-                    WordView(w, i == cursor, hint, peek, w.gid in weak, 27f, true,
+                    WordView(w, i == cursor, model.hint, model.peek, w.gid in weak, set.fontSize.toFloat(), set.tashkeel,
                         if (i == cursor) Modifier.onGloballyPositioned {
                             spot.id = i; spot.top = it.positionInRoot().y; spot.bottom = spot.top + it.size.height
-                        } else Modifier)
+                        } else Modifier,
+                        hold = w.seg == holdSeg && !w.prior && !w.revealed)
                 }
             }
         }
@@ -196,7 +218,7 @@ private fun SideButton(text: String, icon: Painter, onClick: () -> Unit) {
 
 /** Starts and stops listening (asking for the microphone the first time); pulses while it listens. */
 @Composable
-fun MicButton(speech: SpeechEngine) {
+fun MicButton(speech: SpeechEngine, enabled: Boolean = true) {
     val context = LocalContext.current
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) speech.start() else speech.permissionDenied()
@@ -208,7 +230,7 @@ fun MicButton(speech: SpeechEngine) {
             Box(Modifier.size(76.dp).scale(1f + 0.5f * t).alpha(0.5f * (1 - t)).background(Theme.teal, CircleShape))
         }
         Box(
-            Modifier.size(76.dp).clip(CircleShape).background(if (speech.listening) Theme.teal else Theme.ink).clickable {
+            Modifier.size(76.dp).clip(CircleShape).background(if (speech.listening) Theme.teal else Theme.ink).clickable(enabled) {
                 val ok = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
                 if (speech.listening || ok) speech.toggle() else ask.launch(Manifest.permission.RECORD_AUDIO)
             },

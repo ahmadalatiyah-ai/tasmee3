@@ -1,0 +1,177 @@
+package com.ahmad.tasmee3
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+
+// Pieces shared by the screens.
+
+@Composable
+fun RoundButton(icon: ImageVector, label: String, size: Int = 44, onClick: () -> Unit) {
+    Box(Modifier.size(size.dp).clip(CircleShape).background(Theme.raised).clickable(role = Role.Button, onClick = onClick), Alignment.Center) {
+        Icon(icon, label, tint = Theme.soft, modifier = Modifier.size(20.dp))
+    }
+}
+
+/** A screen's title, with a button that closes it. */
+@Composable
+fun ScreenTitle(text: String, onClose: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        RoundButton(Icons.Filled.Close, "إغلاق", onClick = onClose)
+        Text(text, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+enum class Look { FILLED, TEAL, OUTLINE, DANGER }
+
+@Composable
+fun BigButton(text: String, look: Look, modifier: Modifier = Modifier, enabled: Boolean = true, size: Float = 15.5f, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    val ground = when (look) { Look.FILLED -> Theme.ink; Look.TEAL -> Color(0xFF1D463E); else -> Color.Transparent }
+    val edge = when (look) { Look.OUTLINE -> Theme.line; Look.DANGER -> Color(0xFF5A2422); else -> Color.Transparent }
+    val ink = when (look) { Look.FILLED -> Theme.bg; Look.DANGER -> Theme.red; else -> Theme.ink }
+    Box(
+        modifier.alpha(if (enabled) 1f else 0.4f).heightIn(min = 50.dp).clip(shape).background(ground).border(1.dp, edge, shape)
+            .clickable(enabled, role = Role.Button, onClick = onClick).padding(horizontal = 8.dp),
+        Alignment.Center,
+    ) { Text(text, color = ink, fontSize = size.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1) }
+}
+
+@Composable
+fun HairLine(modifier: Modifier = Modifier) = Spacer(modifier.fillMaxWidth().height(1.dp).background(Theme.hairline))
+
+/** Buttons fixed under a scrolling screen. */
+@Composable
+fun BottomButtons(content: @Composable RowScope.() -> Unit) {
+    HairLine()
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), Arrangement.spacedBy(10.dp), content = content)
+}
+
+@Composable
+fun Section(title: String, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(title, color = Theme.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        content()
+    }
+}
+
+/** One choice of a few, side by side. */
+@Composable
+fun <T> Segments(options: List<Pair<T, String>>, value: T, onPick: (T) -> Unit) {
+    Row(Modifier.fillMaxWidth().background(Theme.card, RoundedCornerShape(16.dp)).padding(6.dp), Arrangement.spacedBy(6.dp)) {
+        for ((v, label) in options) {
+            val on = v == value
+            Box(
+                Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(11.dp)).background(if (on) Theme.ink else Color.Transparent)
+                    .clickable(role = Role.RadioButton) { onPick(v) }.semantics { selected = on },
+                Alignment.Center,
+            ) { Text(label, color = if (on) Theme.bg else Theme.soft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+        }
+    }
+}
+
+@Composable
+fun SearchField(query: String, hint: String, modifier: Modifier = Modifier, onChange: (String) -> Unit) {
+    Row(
+        modifier.fillMaxWidth().height(48.dp).background(Theme.card, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp),
+        Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.Search, null, tint = Theme.sub, modifier = Modifier.size(20.dp))
+        Box(Modifier.weight(1f)) {
+            if (query.isEmpty()) Text(hint, color = Theme.faint, fontSize = 16.sp)
+            BasicTextField(query, onChange, Modifier.fillMaxWidth(), singleLine = true,
+                textStyle = TextStyle(color = Theme.ink, fontSize = 16.sp), cursorBrush = SolidColor(Theme.teal))
+        }
+        if (query.isNotEmpty()) Icon(Icons.Filled.Close, "مسح البحث", tint = Theme.sub,
+            modifier = Modifier.clip(CircleShape).clickable { onChange("") }.padding(8.dp).size(18.dp))
+    }
+}
+
+@Composable
+fun Confirm(title: String, yes: String, text: String? = null, onYes: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF1A2427), titleContentColor = Theme.ink, textContentColor = Theme.soft,
+        title = { Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
+        text = text?.let { { Text(it, fontSize = 14.5.sp) } },
+        confirmButton = { TextButton({ onDismiss(); onYes() }) { Text(yes, color = Theme.red, fontWeight = FontWeight.Bold) } },
+        dismissButton = { TextButton(onDismiss) { Text("إلغاء", color = Theme.soft) } },
+    )
+}
+
+/** Pick one of a long list. */
+@Composable
+fun PickList(title: String, options: List<String>, selected: Int, search: (@Composable () -> Unit)? = null, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
+    Dialog(onDismiss) {
+        Column(Modifier.fillMaxWidth().heightIn(max = 560.dp).background(Color(0xFF1A2427), RoundedCornerShape(24.dp)).padding(vertical = 16.dp)) {
+            Text(title, color = Theme.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+            if (search != null) Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { search() }
+            LazyColumn(state = rememberLazyListState(maxOf(0, selected - 2)), contentPadding = PaddingValues(horizontal = 20.dp)) {
+                itemsIndexed(options) { i, o ->
+                    Row(Modifier.fillMaxWidth().clickable { onPick(i); onDismiss() }.heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(o, Modifier.weight(1f), color = if (i == selected) Theme.teal else Theme.ink, fontFamily = Theme.amiri, fontSize = 19.sp,
+                            lineHeight = 28.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (i == selected) Icon(Icons.Filled.Check, null, tint = Theme.teal, modifier = Modifier.size(18.dp))
+                    }
+                    HairLine()
+                }
+            }
+        }
+    }
+}
+
+/** A text field on the design's card ground. */
+@Composable
+fun Field(value: String, hint: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, error: Boolean = false, singleLine: Boolean = true, style: TextStyle = TextStyle(fontSize = 16.sp)) {
+    val shape = RoundedCornerShape(14.dp)
+    Box(modifier.fillMaxWidth().background(Theme.card, shape).border(BorderStroke(1.dp, if (error) Theme.red else Theme.line), shape).padding(14.dp)) {
+        if (value.isEmpty()) Text(hint, color = Theme.faint, fontSize = 15.sp)
+        BasicTextField(value, onChange, Modifier.fillMaxWidth().then(if (singleLine) Modifier else Modifier.heightIn(min = 220.dp)),
+            singleLine = singleLine, textStyle = style.copy(color = Theme.ink), cursorBrush = SolidColor(Theme.teal))
+    }
+}

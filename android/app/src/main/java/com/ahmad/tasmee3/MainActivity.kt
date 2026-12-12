@@ -9,14 +9,19 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -34,16 +39,36 @@ class MainActivity : ComponentActivity() {
                 LocalContentColor provides Theme.ink,
             ) {
                 Box(Modifier.fillMaxSize().background(Theme.bg)) {
-                    AnimatedContent(model.reading, label = "screen", transitionSpec = {
-                        // The reading comes in from the left, where an Arabic page turns from.
-                        val from = if (targetState) -1 else 1
-                        slideInHorizontally { it * from } togetherWith slideOutHorizontally { -it * from }
-                    }) { reading ->
+                    AnimatedContent(model.screen, label = "screen", transitionSpec = {
+                        if (maxOf(initialState, targetState) <= Screen.READING) {
+                            // The reading comes in from the left, where an Arabic page turns from.
+                            val from = if (targetState == Screen.READING) -1 else 1
+                            slideInHorizontally { it * from } togetherWith slideOutHorizontally { -it * from }
+                        } else if (targetState > Screen.READING) {
+                            slideInVertically { it / 6 } + fadeIn() togetherWith fadeOut()
+                        } else {
+                            fadeIn() togetherWith slideOutVertically { it / 6 } + fadeOut()
+                        }
+                    }) { screen ->
                         val t = model.current
-                        if (reading && t != null) {
-                            BackHandler { model.leave() }
-                            ReadingScreen(model, t)
-                        } else HomeScreen(model)
+                        // The test is kept while it slides away, after the model has let it go.
+                        val quiz = remember { model.quiz }
+                        when {
+                            screen == Screen.READING && t != null -> {
+                                BackHandler { model.leave() }
+                                ReadingScreen(model, t)
+                            }
+                            screen == Screen.HOME || screen == Screen.READING -> HomeScreen(model)
+                            else -> {
+                                BackHandler { model.close() }
+                                when (screen) {
+                                    Screen.SETTINGS -> SettingsScreen(model)
+                                    Screen.ADD -> AddTextScreen(model)
+                                    Screen.RESULT -> ResultScreen(model)
+                                    else -> if (quiz != null) QuizScreen(model, quiz)
+                                }
+                            }
+                        }
                     }
                 }
             }
