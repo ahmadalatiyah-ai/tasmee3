@@ -1,22 +1,42 @@
 import SwiftUI
 import CoreText
 
-/// Colours and fonts from the design (dark ground, warm text, teal accent).
+/// Colours and fonts from the design: a dark green-black ground, or warm paper in light.
 enum Theme {
-    static let bg = Color(hex: 0x0E1416)
-    static let card = Color(hex: 0x151D20)
-    static let raised = Color(hex: 0x182124)
-    static let line = Color(hex: 0x2A3638)
-    static let ink = Color(hex: 0xEDE9E0)
-    static let sub = Color(hex: 0x8F9A98)
-    static let soft = Color(hex: 0xB9C2C0)
-    static let teal = Color(hex: 0x5FC2A6)
-    static let tealSoft = Color(hex: 0x9FD4C3)
-    static let tealBg = Color(hex: 0x14302A)
-    static let orange = Color(hex: 0xF2A65A)
-    static let red = Color(hex: 0xFF8A80)
-    static let optional = Color(hex: 0x6F7B79)
-    static let box = Color(hex: 0x1F2A2D)
+    static let bg = Color(dark: 0x0E1416, light: 0xF6F1E6)
+    static let card = Color(dark: 0x151D20, light: 0xFFFCF5)
+    static let raised = Color(dark: 0x182124, light: 0xEBE4D4)
+    static let sheet = Color(dark: 0x131B1E, light: 0xFBF7EE)
+    static let line = Color(dark: 0x2A3638, light: 0xDAD0BC)
+    static let hairline = Color(dark: 0x1C2629, light: 0xE6DECD)
+    static let ink = Color(dark: 0xEDE9E0, light: 0x1F2A28)
+    static let sub = Color(dark: 0x8F9A98, light: 0x66706B)
+    static let soft = Color(dark: 0xB9C2C0, light: 0x43504C)
+    static let faint = Color(dark: 0x5C6866, light: 0x9C978A)
+    static let teal = Color(dark: 0x5FC2A6, light: 0x1F8A70)
+    static let tealSoft = Color(dark: 0x9FD4C3, light: 0x1B6B57)
+    static let tealBg = Color(dark: 0x14302A, light: 0xD8ECE4)
+    static let orange = Color(dark: 0xF2A65A, light: 0xB85F0B)
+    static let orangeBg = Color(dark: 0x3A2A17, light: 0xFBE8D0)
+    static let red = Color(dark: 0xFF8A80, light: 0xBF3A2E)
+    static let redBg = Color(dark: 0x3A1D1C, light: 0xFAE0DC)
+    static let redLine = Color(dark: 0x5A2422, light: 0xE5B3AC)
+    static let gold = Color(dark: 0xE9C46A, light: 0xB07F14)
+    static let optional = Color(dark: 0x6F7B79, light: 0x8E9089)
+    static let box = Color(dark: 0x1F2A2D, light: 0xE0D8C7)
+    static let weakBg = Color(dark: 0x4A3F1C, light: 0xF2E0A4)
+    static let weakInk = Color(dark: 0xF4D98B, light: 0x82620A)
+    static let noteBg = Color(dark: 0x231E14, light: 0xFAF0D7)
+    static let noteInk = Color(dark: 0xB8A47A, light: 0x75602B)
+    /// Behind the segment being read, and the word in it, while the whole text shows.
+    static let band = Color(dark: 0x1B2528, light: 0xEAE3D2)
+    static let bandWord = Color(dark: 0x2F6A5B, light: 0xA9DCCB)
+    // Green cards keep light writing in both looks.
+    static let tealCard = Color(dark: 0x16352F, light: 0x1F5A4B)
+    static let tealButton = Color(dark: 0x1D463E, light: 0x1F5A4B)
+    static let onTeal = Color(hex: 0xF3F0E8)
+    static let onTealSoft = Color(hex: 0xB8D9CF)
+    static let splash = Color(hex: 0x12302A)
 
     /// Amiri for the du'a text; bundled in Fonts/ (SIL Open Font License).
     static func text(_ size: CGFloat, bold: Bool = false) -> Font {
@@ -33,6 +53,10 @@ enum Theme {
 }
 
 extension Color {
+    init(dark: UInt32, light: UInt32) {
+        self.init(UIColor { UIColor(Color(hex: $0.userInterfaceStyle == .light ? light : dark)) })
+    }
+
     init(hex: UInt32) {
         self.init(red: Double((hex >> 16) & 0xFF) / 255,
                   green: Double((hex >> 8) & 0xFF) / 255,
@@ -93,5 +117,26 @@ enum Progress {
     static var highlightWeak: Bool {
         get { d.object(forKey: "highlightWeak") as? Bool ?? true }
         set { d.set(newValue, forKey: "highlightWeak") }
+    }
+}
+
+/// Titles corrected after people had progress saved under the old ones (renames.json).
+enum Renames {
+    private struct File: Codable { let titles: [String: String]; let cats: [String: String] }
+    private static let file: File? = Bundle.main.url(forResource: "renames", withExtension: "json")
+        .flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode(File.self, from: $0) }
+
+    static func cat(_ c: String) -> String { file?.cats[c] ?? c }
+
+    static func migrate() {
+        let d = UserDefaults.standard
+        for (old, new) in file?.titles ?? [:] {
+            for k in ["pos.", "done.", "weak."] {
+                guard let v = d.object(forKey: k + old) else { continue }
+                if d.object(forKey: k + new) == nil { d.set(v, forKey: k + new) }
+                d.removeObject(forKey: k + old)
+            }
+            if d.string(forKey: "lastTitle") == old { d.set(new, forKey: "lastTitle") }
+        }
     }
 }

@@ -20,7 +20,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -31,9 +33,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val bars = SystemBarStyle.dark(Color.TRANSPARENT)
-        enableEdgeToEdge(bars, bars)
         setContent {
+            val light = when (model.settings.look) { 1 -> true; 2 -> false; else -> !isSystemInDarkTheme() }
+            LaunchedEffect(light, model.opening) {
+                Theme.light = light
+                val bars = if (light && !model.opening) SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT) else SystemBarStyle.dark(Color.TRANSPARENT)
+                enableEdgeToEdge(bars, bars)
+            }
             CompositionLocalProvider(
                 LocalLayoutDirection provides LayoutDirection.Rtl,
                 LocalContentColor provides Theme.ink,
@@ -70,6 +76,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+                    if (model.opening) Opening { model.opening = false }
                 }
             }
         }

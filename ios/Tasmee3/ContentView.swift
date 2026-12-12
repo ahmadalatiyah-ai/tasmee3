@@ -102,32 +102,17 @@ struct ContentView: View {
 
     private var home: some View {
         VStack(spacing: 0) {
-            HStack {
+            HStack(spacing: 10) {
+                Logo(size: 38)
                 Text("تسميع").font(Theme.text(32, bold: true))
                 Spacer()
-                Button { showAdd = true } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 19, weight: .medium))
-                        .foregroundColor(Theme.soft)
-                        .frame(width: 44, height: 44)
-                        .background(Circle().fill(Theme.raised))
-                }
-                .accessibilityLabel("أضف نصاً")
-                Button { showSettings = true } label: {
-                    Image(systemName: "gearshape")
-                        .font(.system(size: 19))
-                        .foregroundColor(Theme.soft)
-                        .frame(width: 44, height: 44)
-                        .background(Circle().fill(Theme.raised))
-                }
-                .accessibilityLabel("الإعدادات")
             }
             .padding(.horizontal, 20)
             .padding(.top, 6)
 
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundColor(Theme.sub)
-                TextField("", text: $query, prompt: Text("ابحث عن دعاء أو زيارة").foregroundColor(Color(hex: 0x5C6866)))
+                TextField("", text: $query, prompt: Text("ابحث عن دعاء أو زيارة").foregroundColor(Theme.faint))
                     .foregroundColor(Theme.ink)
                 if !query.isEmpty {
                     Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundColor(Theme.sub) }
@@ -142,7 +127,7 @@ struct ContentView: View {
 
             ScrollView {
                 VStack(spacing: 0) {
-                    if query.isEmpty { continueCard; testRow }
+                    if query.isEmpty { continueCard }
                     catTabs
                     if cat == "نصوصي" {
                         Text("اضغط مطوّلاً على نص عشان تنقله لتصنيف ثاني أو تحذفه")
@@ -161,6 +146,7 @@ struct ContentView: View {
                 .padding(.bottom, 30)
                 .id(refresh)
             }
+            bottomBar
         }
     }
 
@@ -172,46 +158,54 @@ struct ContentView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("أكمل من حيث وقفت")
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(Theme.tealSoft)
-                    Text(t.title).font(Theme.text(24, bold: true)).foregroundColor(Color(hex: 0xF3F0E8))
+                        .foregroundColor(Theme.onTealSoft)
+                    TitleText(t.title, 24, bold: true).foregroundColor(Theme.onTeal)
                     HStack(spacing: 10) {
                         GeometryReader { g in
                             ZStack(alignment: .leading) {
                                 Capsule().fill(Color.white.opacity(0.12))
-                                Capsule().fill(Theme.teal).frame(width: g.size.width * min(1, Double(p) / Double(total)))
+                                Capsule().fill(Color(hex: 0x5FC2A6)).frame(width: g.size.width * min(1, Double(p) / Double(total)))
                             }
                         }
                         .frame(height: 5)
                         Text("\(arNum(p)) من \(arNum(total))")
                             .font(.system(size: 12.5))
-                            .foregroundColor(Color(hex: 0xB8D9CF))
+                            .foregroundColor(Theme.onTealSoft)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(18)
-                .background(RoundedRectangle(cornerRadius: 20).fill(Color(hex: 0x16352F)))
+                .background(Theme.tealCard.overlay(Ornament()))
+                .clipShape(RoundedRectangle(cornerRadius: 22))
             }
             .padding(.horizontal, 20)
             .padding(.top, 16)
         }
     }
 
-    private var testRow: some View {
-        Button { speech.stop(); quiz = QuizStart() } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "list.bullet.rectangle.portrait").font(.system(size: 19)).foregroundColor(Color(hex: 0xE9C46A))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("اختبرني").font(.system(size: 15, weight: .bold))
-                    Text("أسئلة عشوائية من اللي حفظته").font(.system(size: 12)).foregroundColor(Theme.sub)
-                }
-                Spacer()
-                Image(systemName: "chevron.backward").font(.system(size: 13, weight: .semibold)).foregroundColor(Color(hex: 0x5C6866))
+    /// Where the thumb reaches: the test, a new text, the settings.
+    private var bottomBar: some View {
+        HStack(spacing: 0) {
+            tab("النصوص", "book", on: true) { query = ""; cat = "الكل" }
+            tab("اختبرني", "questionmark.circle") { speech.stop(); quiz = QuizStart() }
+            tab("أضف نصاً", "plus.circle") { showAdd = true }
+            tab("الإعدادات", "gearshape") { showSettings = true }
+        }
+        .padding(.top, 8).padding(.bottom, 2)
+        .background(Theme.card.ignoresSafeArea().overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) })
+    }
+
+    private func tab(_ t: String, _ icon: String, on: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 3) {
+                Image(systemName: on ? icon + ".fill" : icon).font(.system(size: 21)).frame(height: 26)
+                Text(t).font(.system(size: 11.5, weight: .semibold))
             }
-            .padding(.horizontal, 16).frame(minHeight: 58)
-            .background(RoundedRectangle(cornerRadius: 16).stroke(Theme.line))
+            .foregroundColor(on ? Theme.teal : Theme.sub)
+            .frame(maxWidth: .infinity, minHeight: 48)
             .contentShape(Rectangle())
         }
-        .padding(.horizontal, 20).padding(.top, 12)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private var catTabs: some View {
@@ -219,8 +213,7 @@ struct ContentView: View {
             HStack(spacing: 8) {
                 ForEach(cats, id: \.self) { c in
                     Button { cat = c } label: {
-                        Text(c)
-                            .font(.system(size: 14, weight: .semibold))
+                        TitleText(c, 14, ui: .semibold)
                             .foregroundColor(cat == c ? Theme.bg : Theme.soft)
                             .padding(.horizontal, 15)
                             .frame(height: 38)
@@ -244,7 +237,7 @@ struct ContentView: View {
         return Button { open(t) } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(t.title).font(Theme.text(21)).foregroundColor(Theme.ink).lineLimit(1)
+                    TitleText(t.title, 21).foregroundColor(Theme.ink)
                     Text(total == 0 ? t.cat : cat == "الكل" ? "\(t.cat) · \(arNum(total)) كلمة" : "\(arNum(total)) كلمة")
                         .font(.system(size: 12.5)).foregroundColor(Theme.sub)
                 }
@@ -254,10 +247,10 @@ struct ContentView: View {
                 } else if p > 0, total > 0 {
                     Text("\(arNum(max(1, p * 100 / total)))٪").font(.system(size: 12.5, weight: .semibold)).foregroundColor(Theme.tealSoft)
                 }
-                Image(systemName: "chevron.backward").font(.system(size: 13, weight: .semibold)).foregroundColor(Color(hex: 0x5C6866))
+                Image(systemName: "chevron.backward").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.faint)
             }
             .frame(minHeight: 64)
-            .overlay(alignment: .bottom) { Rectangle().fill(Color(hex: 0x1C2629)).frame(height: 1) }
+            .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
             .contentShape(Rectangle())
         }
         .contextMenu {
@@ -287,7 +280,7 @@ struct ContentView: View {
            let data = try? Data(contentsOf: url),
            let arr = try? JSONDecoder().decode([TextItem].self, from: data) {
             // Hidden for now at the owner's request; the texts stay in texts.json.
-            let hidden: Set<String> = ["دعاء الجوشن الكبير", "دعاء ابي حمزة الثمالي"]
+            let hidden: Set<String> = ["دعاء الجوشن الكبير", "دعاء أبي حمزة الثمالي"]
             bundled = arr.filter { !hidden.contains($0.title) }
             userTexts = UserTexts.load()
             rebuild()

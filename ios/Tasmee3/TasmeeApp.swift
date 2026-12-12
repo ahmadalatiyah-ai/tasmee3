@@ -2,13 +2,20 @@ import SwiftUI
 
 @main
 struct TasmeeApp: App {
-    init() { Theme.registerFonts() }
+    @State private var opening = true
+    init() {
+        Theme.registerFonts()
+        Renames.migrate()
+    }
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
-                .environment(\.layoutDirection, .rightToLeft)
-                .preferredColorScheme(.dark)
+            ZStack {
+                ContentView()
+                if opening { Opening { opening = false } }
+            }
+            .environment(\.layoutDirection, .rightToLeft)
+            .onAppear { Look.saved.apply() }
         }
     }
 }

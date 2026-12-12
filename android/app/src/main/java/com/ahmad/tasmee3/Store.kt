@@ -71,6 +71,9 @@ class Settings(context: Context) {
     var useHints by Kept(true, d::getBoolean) { k, v -> putBoolean(k, v) }
     var offline by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }
     var autoSkip by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }
+    var tone by Kept(true, d::getBoolean) { k, v -> putBoolean(k, v) }
+    /** 0: like the phone, 1: light, 2: dark. */
+    var look by Kept(0, d::getInt) { k, v -> putInt(k, v) }
     var quizCount by Kept(10, d::getInt) { k, v -> putInt(k, v) }
     var quizLength by Kept(1, d::getInt) { k, v -> putInt(k, v) }
 
@@ -88,11 +91,39 @@ class Settings(context: Context) {
     }
 }
 
+/** Titles corrected after people had progress saved under the old ones (renames.json). */
+class Renames(context: Context) {
+    private val file = runCatching { JSONObject(context.assets.open("renames.json").bufferedReader().use { it.readText() }) }.getOrNull()
+
+    fun cat(c: String): String = file?.optJSONObject("cats")?.optString(c).orEmpty().ifEmpty { c }
+
+    fun migrate(d: SharedPreferences) {
+        val titles = file?.optJSONObject("titles") ?: return
+        val all = d.all
+        d.edit().apply {
+            for (old in titles.keys()) {
+                val new = titles.getString(old)
+                if (all["lastTitle"] == old) putString("lastTitle", new)
+                for (k in listOf("pos.", "done.", "weak.")) {
+                    val v = all[k + old] ?: continue
+                    if (k + new !in all) when (v) {
+                        is Int -> putInt(k + new, v)
+                        is Boolean -> putBoolean(k + new, v)
+                        is Set<*> -> putStringSet(k + new, v.map { it.toString() }.toSet())
+                    }
+                    remove(k + old)
+                }
+            }
+        }.apply()
+    }
+}
+
 /** Texts the reader added in the app. */
-class UserTexts(context: Context) {
+class UserTexts(context: Context, private val renames: Renames) {
     private val file = File(context.filesDir, "user-texts.json")
 
     fun load(): List<TextItem> = runCatching { Texts.parse(file.readText()) }.getOrDefault(emptyList())
+        .map { it.copy(cat = renames.cat(it.cat)) }
 
     fun save(items: List<TextItem>) {
         val a = JSONArray()
@@ -106,7 +137,7 @@ class UserTexts(context: Context) {
 
 object Texts {
     // Hidden for now at the owner's request, as on iOS; the texts stay in texts.json.
-    private val hidden = setOf("دعاء الجوشن الكبير", "دعاء ابي حمزة الثمالي")
+    private val hidden = setOf("دعاء الجوشن الكبير", "دعاء أبي حمزة الثمالي")
 
     fun bundled(context: Context): List<TextItem> =
         parse(context.assets.open("texts.json").bufferedReader().use { it.readText() }).filter { it.title !in hidden }

@@ -62,8 +62,8 @@ fun AddTextScreen(model: AppModel) {
                     else Text("${arNum(segs.size)} مقطع · ${arNum(words)} كلمة", color = Theme.sub, fontSize = 12.5.sp)
                 }
             }
-            Text("راجع النص من مصدر موثوق قبل التسميع. تقدر تحط الكلمات الاختيارية بين [ ].", color = Color(0xFFB8A47A), fontSize = 13.sp,
-                modifier = Modifier.fillMaxWidth().background(Color(0xFF231E14), RoundedCornerShape(12.dp)).padding(12.dp))
+            Text("راجع النص من مصدر موثوق قبل التسميع. تقدر تحط الكلمات الاختيارية بين [ ].", color = Theme.noteInk, fontSize = 13.sp,
+                modifier = Modifier.fillMaxWidth().background(Theme.noteBg, RoundedCornerShape(12.dp)).padding(12.dp))
         }
         BottomButtons {
             BigButton("استخدم النص", Look.FILLED, Modifier.weight(1.6f), enabled = clean.isNotEmpty() && !taken && words > 0) {

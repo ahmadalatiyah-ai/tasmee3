@@ -76,7 +76,7 @@ struct ResultView: View {
                 }
             }
             .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 16)
-            .overlay(alignment: .top) { Rectangle().fill(Color(hex: 0x1C2629)).frame(height: 1) }
+            .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
         }
         .foregroundColor(Theme.ink)
         .background(Theme.bg.ignoresSafeArea())
@@ -107,7 +107,7 @@ struct ResultView: View {
             let c: Color
             if session.errAt.contains(w.id) { c = Theme.red }
             else if w.state == .missed { c = Theme.orange }
-            else if w.revealed { c = Color(hex: 0xF4D98B) }
+            else if w.revealed { c = Theme.weakInk }
             else if w.opt { c = Theme.optional }
             else { c = Theme.ink.opacity(weak.contains(w.id) ? 1 : 0.75) }
             return acc + Text(w.txt + " ").foregroundColor(c)
@@ -118,7 +118,7 @@ struct ResultView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 12)
-        .overlay(alignment: .bottom) { Rectangle().fill(Color(hex: 0x1C2629)).frame(height: 1) }
+        .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
     }
 
     private func outline(_ t: String, action: @escaping () -> Void) -> some View {

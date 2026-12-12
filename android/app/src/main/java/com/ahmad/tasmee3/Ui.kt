@@ -72,9 +72,9 @@ enum class Look { FILLED, TEAL, OUTLINE, DANGER }
 @Composable
 fun BigButton(text: String, look: Look, modifier: Modifier = Modifier, enabled: Boolean = true, size: Float = 15.5f, onClick: () -> Unit) {
     val shape = RoundedCornerShape(16.dp)
-    val ground = when (look) { Look.FILLED -> Theme.ink; Look.TEAL -> Color(0xFF1D463E); else -> Color.Transparent }
-    val edge = when (look) { Look.OUTLINE -> Theme.line; Look.DANGER -> Color(0xFF5A2422); else -> Color.Transparent }
-    val ink = when (look) { Look.FILLED -> Theme.bg; Look.DANGER -> Theme.red; else -> Theme.ink }
+    val ground = when (look) { Look.FILLED -> Theme.ink; Look.TEAL -> Theme.tealButton; else -> Color.Transparent }
+    val edge = when (look) { Look.OUTLINE -> Theme.line; Look.DANGER -> Theme.redLine; else -> Color.Transparent }
+    val ink = when (look) { Look.FILLED -> Theme.bg; Look.TEAL -> Theme.onTeal; Look.DANGER -> Theme.red; else -> Theme.ink }
     Box(
         modifier.alpha(if (enabled) 1f else 0.4f).heightIn(min = 50.dp).clip(shape).background(ground).border(1.dp, edge, shape)
             .clickable(enabled, role = Role.Button, onClick = onClick).padding(horizontal = 8.dp),
@@ -136,7 +136,7 @@ fun SearchField(query: String, hint: String, modifier: Modifier = Modifier, onCh
 fun Confirm(title: String, yes: String, text: String? = null, onYes: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF1A2427), titleContentColor = Theme.ink, textContentColor = Theme.soft,
+        containerColor = Theme.sheet, titleContentColor = Theme.ink, textContentColor = Theme.soft,
         title = { Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
         text = text?.let { { Text(it, fontSize = 14.5.sp) } },
         confirmButton = { TextButton({ onDismiss(); onYes() }) { Text(yes, color = Theme.red, fontWeight = FontWeight.Bold) } },
@@ -148,14 +148,13 @@ fun Confirm(title: String, yes: String, text: String? = null, onYes: () -> Unit,
 @Composable
 fun PickList(title: String, options: List<String>, selected: Int, search: (@Composable () -> Unit)? = null, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
     Dialog(onDismiss) {
-        Column(Modifier.fillMaxWidth().heightIn(max = 560.dp).background(Color(0xFF1A2427), RoundedCornerShape(24.dp)).padding(vertical = 16.dp)) {
+        Column(Modifier.fillMaxWidth().heightIn(max = 560.dp).background(Theme.sheet, RoundedCornerShape(24.dp)).padding(vertical = 16.dp)) {
             Text(title, color = Theme.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
             if (search != null) Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { search() }
             LazyColumn(state = rememberLazyListState(maxOf(0, selected - 2)), contentPadding = PaddingValues(horizontal = 20.dp)) {
                 itemsIndexed(options) { i, o ->
                     Row(Modifier.fillMaxWidth().clickable { onPick(i); onDismiss() }.heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(o, Modifier.weight(1f), color = if (i == selected) Theme.teal else Theme.ink, fontFamily = Theme.amiri, fontSize = 19.sp,
-                            lineHeight = 28.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        TitleText(o, 19f, Modifier.weight(1f), color = if (i == selected) Theme.teal else Theme.ink)
                         if (i == selected) Icon(Icons.Filled.Check, null, tint = Theme.teal, modifier = Modifier.size(18.dp))
                     }
                     HairLine()
@@ -167,11 +166,11 @@ fun PickList(title: String, options: List<String>, selected: Int, search: (@Comp
 
 /** A text field on the design's card ground. */
 @Composable
-fun Field(value: String, hint: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, error: Boolean = false, singleLine: Boolean = true, style: TextStyle = TextStyle(fontSize = 16.sp)) {
+fun Field(value: String, hint: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, error: Boolean = false, singleLine: Boolean = true, minHeight: Int = 220, style: TextStyle = TextStyle(fontSize = 16.sp)) {
     val shape = RoundedCornerShape(14.dp)
     Box(modifier.fillMaxWidth().background(Theme.card, shape).border(BorderStroke(1.dp, if (error) Theme.red else Theme.line), shape).padding(14.dp)) {
         if (value.isEmpty()) Text(hint, color = Theme.faint, fontSize = 15.sp)
-        BasicTextField(value, onChange, Modifier.fillMaxWidth().then(if (singleLine) Modifier else Modifier.heightIn(min = 220.dp)),
+        BasicTextField(value, onChange, Modifier.fillMaxWidth().then(if (singleLine) Modifier else Modifier.heightIn(min = minHeight.dp)),
             singleLine = singleLine, textStyle = style.copy(color = Theme.ink), cursorBrush = SolidColor(Theme.teal))
     }
 }

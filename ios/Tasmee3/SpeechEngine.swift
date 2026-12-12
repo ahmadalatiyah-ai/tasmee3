@@ -6,6 +6,8 @@ import AVFoundation
 final class SpeechEngine: NSObject, ObservableObject {
     @Published var listening = false
     @Published var status = ""
+    /// Between the tap and the microphone opening, while the start note plays.
+    private var starting = false
 
     /// Called on the main thread: words heard so far in the current task, and whether the task is final.
     var onWords: (([String], Bool) -> Void)?
@@ -35,52 +37,65 @@ final class SpeechEngine: NSObject, ObservableObject {
     }
 
     func toggle() {
-        if listening { stop() } else { start() }
+        if listening || starting { stop() } else { start() }
     }
 
     func start() {
+        guard !listening, !starting else { return }
+        starting = true
         let asked = generation
         authorize { [weak self] ok in
             // Stopped (screen closed, next question) before the permission answer came.
             guard let self = self, !self.listening, asked == self.generation else { return }
             guard ok else {
+                self.starting = false
                 self.status = "لم يُسمح بالميكروفون أو التعرف على الكلام. فعّلهما من الإعدادات."
                 return
             }
             self.recognizer = SFSpeechRecognizer(locale: Locale(identifier: self.localeID))
             guard let rec = self.recognizer, rec.isAvailable else {
+                self.starting = false
                 self.status = "التعرف على الكلام غير متاح الآن (تحقق من الإنترنت)."
                 return
             }
-            do {
-                let session = AVAudioSession.sharedInstance()
-                try session.setCategory(.record, mode: .measurement, options: .duckOthers)
-                try session.setActive(true, options: .notifyOthersOnDeactivation)
-                let input = self.engine.inputNode
-                let format = input.outputFormat(forBus: 0)
-                input.removeTap(onBus: 0)
-                input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
-                    guard let self = self else { return }
-                    self.lock.lock()
-                    self.request?.append(buffer)
-                    self.lock.unlock()
-                }
-                self.failStreak = 0
-                self.engine.prepare()
-                try self.engine.start()
-                self.listening = true
-                self.status = "اقرأ الآن…"
-                self.beginTask()
-            } catch {
-                self.status = "تعذّر تشغيل الميكروفون: \(error.localizedDescription)"
-                self.stop()
+            Tone.start { [weak self] in
+                guard let self = self, asked == self.generation else { return }
+                self.starting = false
+                self.open()
             }
+        }
+    }
+
+    private func open() {
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.record, mode: .measurement, options: .duckOthers)
+            try session.setActive(true, options: .notifyOthersOnDeactivation)
+            let input = self.engine.inputNode
+            let format = input.outputFormat(forBus: 0)
+            input.removeTap(onBus: 0)
+            input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
+                guard let self = self else { return }
+                self.lock.lock()
+                self.request?.append(buffer)
+                self.lock.unlock()
+            }
+            self.failStreak = 0
+            self.engine.prepare()
+            try self.engine.start()
+            self.listening = true
+            self.status = "اقرأ الآن…"
+            self.beginTask()
+        } catch {
+            self.status = "تعذّر تشغيل الميكروفون: \(error.localizedDescription)"
+            self.stop()
         }
     }
 
     func stop() {
         generation += 1
         listening = false
+        starting = false
         if status == "اقرأ الآن…" { status = "" }
         lock.lock()
         request?.endAudio()

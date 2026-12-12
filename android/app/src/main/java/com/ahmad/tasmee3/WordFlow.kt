@@ -16,6 +16,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
@@ -84,7 +88,12 @@ fun WordView(
     val covered = held || (!peek && (word.state == WState.HIDDEN || word.state == WState.BAD))
     val letter = hint && !held
     val cover by animateFloatAsState(if (covered) 1f else 0f, tween(180), label = "cover")
-    val color = when (word.state) {
+    // Reading from the open text: every word in full colour, read or not.
+    val color = if (peek) when (word.state) {
+        WState.BAD -> Theme.red
+        WState.MISSED -> Theme.orange
+        else -> Theme.ink
+    } else when (word.state) {
         WState.SHOWN -> tint ?: if (word.revealed) Theme.ink.copy(alpha = 0.55f) else Theme.ink
         WState.SKIPPED -> tint ?: Theme.optional
         WState.MISSED -> Theme.orange
@@ -103,7 +112,11 @@ fun WordView(
         Box(
             Modifier.padding(horizontal = 2.dp)
                 .then(if (covered) Modifier.clearAndSetSemantics {} else Modifier)
-                .then(if (weak && !covered && word.state == WState.SHOWN) Modifier.background(Theme.weakBg.copy(alpha = 0.6f), RoundedCornerShape(6.dp)) else Modifier),
+                .then(if (peek && isCursor) Modifier.drawBehind {
+                    val x = 5.dp.toPx()
+                    val h = this.size.height * 0.9f
+                    drawRoundRect(Theme.bandWord, Offset(-x, (this.size.height - h) / 2), Size(this.size.width + 2 * x, h), CornerRadius(8.dp.toPx()))
+                } else if (!peek && weak && !covered && word.state == WState.SHOWN) Modifier.background(Theme.weakBg.copy(alpha = 0.6f), RoundedCornerShape(6.dp)) else Modifier),
             Alignment.Center,
         ) {
             Text(if (tashkeel) word.txt else AR.stripDiacritics(word.txt), color = color, fontFamily = Theme.amiri, fontSize = fontSize,
@@ -120,7 +133,7 @@ fun WordView(
                         modifier = Modifier.wrapContentHeight(unbounded = true))
                 }
             }
-            if (isCursor && !covered) Box(Modifier.matchParentSize(), Alignment.BottomCenter) {
+            if (isCursor && !covered && !peek) Box(Modifier.matchParentSize(), Alignment.BottomCenter) {
                 Box(Modifier.offset(y = (-2).dp).fillMaxWidth().height(3.dp).background(Theme.teal, RoundedCornerShape(2.dp)))
             }
         }
