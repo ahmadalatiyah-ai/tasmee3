@@ -16,6 +16,8 @@ struct Word: Identifiable {
     /// A "[" is shown before this word / a "]" after it (optional text, as on the web version).
     var open = false
     var close = false
+    /// Shown by the reveal buttons rather than read, so it doesn't count toward accuracy.
+    var revealed = false
 }
 
 struct TextItem: Codable, Identifiable {
@@ -94,7 +96,7 @@ final class Session: ObservableObject {
         return pos
     }
 
-    func load(_ item: TextItem) {
+    func load(_ item: TextItem, quiet: Bool = false) {
         var out: [Word] = []
         for (si, line) in item.lines.enumerated() {
             // Same as the web version: brackets become their own tokens wherever they are
@@ -121,13 +123,14 @@ final class Session: ObservableObject {
             }
         }
         words = out
+        if quiet { return }
         resetProgress()
         log.removeAll()
         LogFile.write("=== بدء: \(item.title) (\(out.count) كلمة)")
     }
 
     func resetProgress() {
-        for i in words.indices { words[i].state = .hidden }
+        for i in words.indices { words[i].state = .hidden; words[i].revealed = false }
         pos = 0; errs = 0; rp = nil; consumed = 0; finished = false; badAt = nil
         message = "اضغط الميكروفون وابدأ القراءة"
         heardNow = ""
@@ -138,6 +141,7 @@ final class Session: ObservableObject {
     func revealWord() {
         guard pos < words.count else { return }
         words[pos].state = .shown
+        words[pos].revealed = true
         logEvent("كشف يدوي: \(words[pos].txt)")
         pos += 1
         skipTrailingOptional()
@@ -149,6 +153,7 @@ final class Session: ObservableObject {
         let s = words[pos].seg
         while pos < words.count && words[pos].seg == s {
             words[pos].state = .shown
+            words[pos].revealed = true
             pos += 1
         }
         skipTrailingOptional()
@@ -194,6 +199,26 @@ final class Session: ObservableObject {
             return
         }
         words[q].state = .missed
+    }
+
+    /// Picks up a saved reading: the words before `p` are shown as read.
+    func restore(_ p: Int) {
+        guard p > 0, p <= words.count else { return }
+        for q in 0..<p { words[q].state = words[q].opt ? .skipped : .shown }
+        pos = p
+        message = "أكمل من حيث وقفت"
+        checkFinish()
+    }
+
+    /// Share of the words passed so far that were read right (not revealed, missed or wrong).
+    var accuracy: Int? {
+        var passed = 0, good = 0
+        for w in words.prefix(pos) where !w.opt {
+            passed += 1
+            if w.state == .shown && !w.revealed { good += 1 }
+        }
+        guard passed > 0 else { return nil }
+        return max(0, (good - errs) * 100 / passed)
     }
 
     /// Words the app moved past without hearing them right, for the count under the text.
