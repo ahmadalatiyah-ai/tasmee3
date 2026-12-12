@@ -5,11 +5,12 @@ import SwiftUI
 private let wordHeight: CGFloat = 46
 private let textSize: CGFloat = 27
 
-struct WordView: View {
+struct WordView: View, Equatable {
     let word: Word
     let isCursor: Bool
     let hint: Bool
     let peek: Bool
+    var weak = false
 
     var body: some View {
         HStack(spacing: 4) {
@@ -19,6 +20,8 @@ struct WordView: View {
         }
         .frame(height: wordHeight)
     }
+
+    private static let weakBg = Color(hex: 0x4A3F1C)
 
     /// Brackets are laid out in the app's RTL direction; force LTR inside the Text so the
     /// glyph isn't mirrored a second time, and pick the one that opens toward the words.
@@ -37,6 +40,7 @@ struct WordView: View {
             case .shown:
                 Text(word.txt).font(Theme.text(textSize))
                     .foregroundColor(word.revealed ? Theme.ink.opacity(0.55) : Theme.ink)
+                    .background(weak ? RoundedRectangle(cornerRadius: 6).fill(Self.weakBg.opacity(0.6)) : nil)
             case .skipped:
                 Text(word.txt).font(Theme.text(textSize)).italic().foregroundColor(Theme.optional)
             case .missed:
@@ -44,10 +48,10 @@ struct WordView: View {
             case .hidden, .bad:
                 if peek {
                     Text(word.txt).font(Theme.text(textSize))
-                        .foregroundColor(word.state == .bad ? Theme.red : Theme.ink.opacity(0.28))
+                        .foregroundColor(word.state == .bad ? Theme.red : weak ? Color(hex: 0xF4D98B).opacity(0.5) : Theme.ink.opacity(0.28))
                 } else {
                     RoundedRectangle(cornerRadius: 7)
-                        .fill(word.state == .bad ? Theme.red.opacity(0.35) : Theme.box)
+                        .fill(word.state == .bad ? Theme.red.opacity(0.35) : weak ? Self.weakBg : Theme.box)
                         .frame(width: boxWidth, height: 32)
                         .overlay {
                             if hint {
@@ -85,6 +89,15 @@ struct ReadingView: View {
     @State private var hint = false
     @State private var peek = false
     @State private var tracker = ScrollTracker()
+    /// Segments loaded when reading a range or reviewing mistakes; nil = the whole text.
+    @State private var segs: Set<Int>? = nil
+    @State private var scopeLabel: String? = nil
+    @State private var range: (Int, Int)? = nil
+    @State private var showRange = false
+    @State private var showResult = false
+    @State private var highlightWeak = Progress.highlightWeak
+    @State private var weakSet: Set<Int> = []
+    @State private var fullCount = 0
 
     var body: some View {
         VStack(spacing: 0) {
@@ -96,8 +109,84 @@ struct ReadingView: View {
         .background(Theme.bg.ignoresSafeArea())
         .foregroundColor(Theme.ink)
         .onChange(of: session.pos) { p in
-            Progress.save(item.title, pos: p, total: session.words.count)
+            // A screen sliding away can still see the next text load: only save for this text.
+            if segs == nil, session.title == item.title {
+                Progress.save(item.title, pos: p, total: session.words.count)
+            }
         }
+        .onChange(of: session.finished) { f in
+            if f, session.title == item.title { saveWeak(); showResult = true }
+        }
+        .onChange(of: highlightWeak) { Progress.highlightWeak = $0 }
+        .onAppear {
+            weakSet = Progress.weak(item.title)
+            fullCount = item.lines.reduce(0) { $0 + AR.wordCount($1) }
+        }
+        .sheet(isPresented: $showRange) {
+            RangeSheet(item: item, savedPos: Progress.done(item.title) ? 0 : Progress.pos(item.title),
+                       total: fullCount, current: range, highlightWeak: $highlightWeak,
+                       onRange: { a, b in
+                           range = (a, b)
+                           start(Set(a...b), label: a == b ? "مقطع \(arNum(a + 1))" : "مقاطع \(arNum(a + 1))–\(arNum(b + 1))")
+                       },
+                       onResume: { start(nil, label: nil); session.restore(Progress.pos(item.title)) },
+                       onFull: { start(nil, label: nil); Progress.save(item.title, pos: 0, total: fullCount) },
+                       onClear: {
+                           Progress.clear(item.title)
+                           if segs == nil { speech.stop(); session.resetProgress() }
+                       })
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $showResult) {
+            ResultView(session: session, title: item.title,
+                       onReview: { list in
+                           saveWeak()
+                           range = nil
+                           start(Set(list), label: "مراجعة الأخطاء")
+                       },
+                       onAgain: {
+                           saveWeak()
+                           speech.stop()
+                           session.resetProgress()
+                       },
+                       onOther: { leave() })
+        }
+    }
+
+    // MARK: scope
+
+    private func start(_ s: Set<Int>?, label: String?) {
+        saveWeak()
+        speech.stop()
+        session.load(item, segs: s)
+        segs = s
+        scopeLabel = label
+        if s == nil { range = nil }
+    }
+
+    /// Words that were hard this time join the yellow set; words read cleanly leave it.
+    private func saveWeak() {
+        let weak = Set(session.weakIDs)
+        var hard: [Int] = [], clean: [Int] = []
+        for w in session.words.prefix(session.pos) where !w.opt {
+            if w.prior { continue }
+            if weak.contains(w.id) { hard.append(w.gid) } else if w.state == .shown { clean.append(w.gid) }
+        }
+        guard !hard.isEmpty || !clean.isEmpty else { return }
+        Progress.updateWeak(item.title, hard: hard, clean: clean)
+        weakSet = Progress.weak(item.title)
+    }
+
+    private func leave() {
+        speech.stop()
+        saveWeak()
+        if segs != nil {
+            // Back on the list, the text opens again where the whole reading was left.
+            session.load(item)
+            session.restore(Progress.done(item.title) ? 0 : Progress.pos(item.title))
+        }
+        onBack()
     }
 
     // MARK: top
@@ -109,7 +198,7 @@ struct ReadingView: View {
     private var topBar: some View {
         VStack(spacing: 10) {
             HStack(spacing: 10) {
-                Button { speech.stop(); onBack() } label: {
+                Button { leave() } label: {
                     Image(systemName: "chevron.backward")
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundColor(Theme.soft)
@@ -145,6 +234,10 @@ struct ReadingView: View {
                 badge("دقة \(arNum(a))٪", fg: Theme.tealSoft, bg: Theme.tealBg)
             }
             Spacer(minLength: 0)
+            if let l = scopeLabel {
+                Text(l).font(.system(size: 12.5, weight: .semibold)).foregroundColor(Color(hex: 0xF4D98B))
+                    .lineLimit(1)
+            }
             Text("\(arNum(session.pos))/\(arNum(session.words.count))")
                 .font(.system(size: 13, weight: .medium))
                 .foregroundColor(Theme.sub)
@@ -163,13 +256,15 @@ struct ReadingView: View {
 
     // MARK: text
 
-    private var segments: [(Int, [Int])] {
-        var out: [(Int, [Int])] = []
+    private var segments: [(String, [Int])] {
+        var out: [(String, [Int])] = []
+        var lastSeg = -1
         for w in session.words {
-            if let last = out.last, last.0 == w.seg {
+            if w.seg == lastSeg {
                 out[out.count - 1].1.append(w.id)
             } else {
-                out.append((w.seg, [w.id]))
+                out.append(("seg\(w.seg)", [w.id]))
+                lastSeg = w.seg
             }
         }
         return out
@@ -178,12 +273,18 @@ struct ReadingView: View {
     private var textArea: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .trailing, spacing: 14) {
+                // Lazy: a long du'a (over a thousand words) would otherwise lay out every
+                // word before the screen appears.
+                LazyVStack(alignment: .trailing, spacing: 14) {
+                    // Segment ids are strings: an Int id would clash with the word ids that
+                    // scrollTo looks for, and the view would jump to segment N, not word N.
                     ForEach(segments, id: \.0) { item in
                         FlowLayout(spacing: 8, lineSpacing: 2) {
                             ForEach(item.1, id: \.self) { i in
                                 WordView(word: session.words[i], isCursor: i == session.cursor,
-                                         hint: hint, peek: peek)
+                                         hint: hint, peek: peek,
+                                         weak: highlightWeak && weakSet.contains(session.words[i].gid))
+                                    .equatable()
                                     .id(i)
                             }
                         }
@@ -208,7 +309,7 @@ struct ReadingView: View {
             }
             .onAppear {
                 let c = session.cursor
-                DispatchQueue.main.async { proxy.scrollTo(c, anchor: UnitPoint(x: 0.5, y: 0.25)) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { proxy.scrollTo(c, anchor: UnitPoint(x: 0.5, y: 0.3)) }
             }
         }
     }
@@ -242,16 +343,22 @@ struct ReadingView: View {
                     .lineLimit(1)
                     .truncationMode(.head)
             }
-            HStack(spacing: 8) {
-                chip("تلميح", icon: "lightbulb", on: hint) { hint.toggle() }
-                chip("إظهار الكل", icon: "eye", on: peek) { peek.toggle() }
-                chip("اكشف الجملة", icon: "text.append", on: false) { session.revealSentence() }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    chip("تلميح", icon: "lightbulb", on: hint) { hint.toggle() }
+                    chip("إظهار الكل", icon: "eye", on: peek) { peek.toggle() }
+                    chip("اكشف الجملة", icon: "text.append", on: false) { session.revealSentence() }
+                    chip("النطاق", icon: "slider.horizontal.3", on: segs != nil && scopeLabel != "مراجعة الأخطاء") { showRange = true }
+                    chip("مراجعة", icon: "checklist", on: false) { showResult = true }
+                }
+                .padding(.horizontal, 12)
             }
+            .padding(.horizontal, -16)
             HStack {
                 sideButton("إعادة", icon: "arrow.counterclockwise") {
                     speech.stop()
                     session.resetProgress()
-                    Progress.clear(item.title)
+                    if segs == nil { Progress.clear(item.title) }
                 }
                 Spacer()
                 micButton
@@ -268,10 +375,7 @@ struct ReadingView: View {
 
     private func chip(_ t: String, icon: String, on: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 5) {
-                Image(systemName: icon).font(.system(size: 13, weight: .semibold))
-                Text(t).font(.system(size: 13.5, weight: .semibold))
-            }
+            Text(t).font(.system(size: 13.5, weight: .semibold))
             .foregroundColor(on ? Theme.bg : Theme.soft)
             .padding(.horizontal, 12)
             .frame(height: 38)

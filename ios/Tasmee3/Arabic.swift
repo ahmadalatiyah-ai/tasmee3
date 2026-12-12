@@ -126,4 +126,11 @@ enum AR {
         if (A != a || B != b) && A.count >= 2 && B.count >= 3 && same0(A, B) { return true }
         return B.count >= 5 && A.count >= 3 && B.count - A.count <= 2 && A.first == B.first && subs(A, B)
     }
+
+    /// Words in a line the way Session.load counts them (brackets and empty tokens left out).
+    static func wordCount(_ line: String) -> Int {
+        line.replacingOccurrences(of: "[", with: " ").replacingOccurrences(of: "]", with: " ")
+            .split(whereSeparator: { $0 == " " || $0 == "\n" || $0 == "\t" })
+            .filter { !norm(String($0)).isEmpty }.count
+    }
 }

@@ -104,7 +104,7 @@ struct ContentView: View {
     @ViewBuilder private var continueCard: some View {
         if let title = Progress.last, let t = texts.first(where: { $0.title == title }),
            Progress.pos(title) > 0, !Progress.done(title) {
-            let p = Progress.pos(title), total = max(1, wordCounts[title] ?? 1)
+            let p = Progress.pos(title), total = max(p, wordCounts[title] ?? p)
             Button { open(t) } label: {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("أكمل من حيث وقفت")
@@ -164,14 +164,14 @@ struct ContentView: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(t.title).font(Theme.text(21)).foregroundColor(Theme.ink).lineLimit(1)
-                    Text(cat == "الكل" ? "\(t.cat) · \(arNum(total)) كلمة" : "\(arNum(total)) كلمة")
+                    Text(total == 0 ? t.cat : cat == "الكل" ? "\(t.cat) · \(arNum(total)) كلمة" : "\(arNum(total)) كلمة")
                         .font(.system(size: 12.5)).foregroundColor(Theme.sub)
                 }
                 Spacer(minLength: 8)
                 if done {
                     Text("تم ✓").font(.system(size: 12.5, weight: .semibold)).foregroundColor(Theme.teal)
                 } else if p > 0, total > 0 {
-                    Text("\(arNum(p * 100 / total))٪").font(.system(size: 12.5, weight: .semibold)).foregroundColor(Theme.tealSoft)
+                    Text("\(arNum(max(1, p * 100 / total)))٪").font(.system(size: 12.5, weight: .semibold)).foregroundColor(Theme.tealSoft)
                 }
                 Image(systemName: "chevron.backward").font(.system(size: 13, weight: .semibold)).foregroundColor(Color(hex: 0x5C6866))
             }
@@ -217,8 +217,14 @@ struct ContentView: View {
             // Hidden for now at the owner's request; the texts stay in texts.json.
             let hidden: Set<String> = ["دعاء الجوشن الكبير", "دعاء ابي حمزة الثمالي"]
             texts = arr.filter { !hidden.contains($0.title) }
-            let counter = Session()
-            for t in texts { counter.load(t, quiet: true); wordCounts[t.title] = counter.words.count }
+            // Counting every text's words takes a moment: do it off the main thread so the
+            // list answers taps straight away.
+            let all = texts
+            DispatchQueue.global(qos: .userInitiated).async {
+                var counts: [String: Int] = [:]
+                for t in all { counts[t.title] = t.lines.reduce(0) { $0 + AR.wordCount($1) } }
+                DispatchQueue.main.async { wordCounts = counts }
+            }
         } else {
             speech.status = "ملف texts.json غير موجود في المشروع"
         }

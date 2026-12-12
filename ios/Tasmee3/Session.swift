@@ -6,7 +6,7 @@ import SwiftUI
 /// may have misheard it, or the reader may have said it wrong.
 enum WState { case hidden, shown, bad, skipped, missed }
 
-struct Word: Identifiable {
+struct Word: Identifiable, Equatable {
     let id: Int
     let seg: Int
     let txt: String
@@ -18,6 +18,10 @@ struct Word: Identifiable {
     var close = false
     /// Shown by the reveal buttons rather than read, so it doesn't count toward accuracy.
     var revealed = false
+    /// Index of this word in the whole text, when only some segments are loaded.
+    var gid = 0
+    /// Read in an earlier sitting (restored), so it doesn't count in this sitting's numbers.
+    var prior = false
 }
 
 struct TextItem: Codable, Identifiable {
@@ -79,11 +83,16 @@ final class Session: ObservableObject {
     @Published var heardNow = ""            // raw text the recogniser last returned
     var log: [String] = []
     var autoSkip = false
+    /// Title of the loaded text, so progress is only ever saved under the text it belongs to.
+    private(set) var title = ""
     var consumed = 0
     /// Index (in the current recognition task's word list) where the word at `pos` was
     /// marked wrong, and the error count before that, so a later revision can undo it.
     private var badAt: Int? = nil
     private var errsBeforeBad = 0
+    /// Words that got an error that wasn't later undone as a recognition slip.
+    private(set) var errAt: Set<Int> = []
+    private var errPos = -1
 
     /// A new recognition task starts its word list from zero.
     func taskStarted() {
@@ -96,9 +105,15 @@ final class Session: ObservableObject {
         return pos
     }
 
-    func load(_ item: TextItem, quiet: Bool = false) {
+    /// `segs`: load only these segments (lines) of the text, for a range or a review.
+    func load(_ item: TextItem, segs: Set<Int>? = nil, quiet: Bool = false) {
         var out: [Word] = []
+        var gid = 0
         for (si, line) in item.lines.enumerated() {
+            if let segs, !segs.contains(si) {
+                gid += AR.wordCount(line)
+                continue
+            }
             // Same as the web version: brackets become their own tokens wherever they are
             // (also "]word" or "word["), and are kept on screen around the optional words.
             var opt = false
@@ -118,19 +133,22 @@ final class Session: ObservableObject {
                 let n = AR.norm(t)
                 if n.isEmpty { continue }
                 var w = Word(id: out.count, seg: si, txt: t, n: n, opt: opt)
+                w.gid = gid; gid += 1
                 if pendingOpen { w.open = true; pendingOpen = false }
                 out.append(w)
             }
         }
         words = out
         if quiet { return }
+        title = item.title
         resetProgress()
         log.removeAll()
         LogFile.write("=== بدء: \(item.title) (\(out.count) كلمة)")
     }
 
     func resetProgress() {
-        for i in words.indices { words[i].state = .hidden; words[i].revealed = false }
+        for i in words.indices { words[i].state = .hidden; words[i].revealed = false; words[i].prior = false }
+        errAt.removeAll(); errPos = -1
         pos = 0; errs = 0; rp = nil; consumed = 0; finished = false; badAt = nil
         message = "اضغط الميكروفون وابدأ القراءة"
         heardNow = ""
@@ -204,21 +222,33 @@ final class Session: ObservableObject {
     /// Picks up a saved reading: the words before `p` are shown as read.
     func restore(_ p: Int) {
         guard p > 0, p <= words.count else { return }
-        for q in 0..<p { words[q].state = words[q].opt ? .skipped : .shown }
+        for q in 0..<p { words[q].state = words[q].opt ? .skipped : .shown; words[q].prior = true }
         pos = p
         message = "أكمل من حيث وقفت"
         checkFinish()
     }
 
+    /// Words read so far that need another look: wrong, unheard or revealed (by `id`).
+    var weakIDs: [Int] {
+        words.prefix(pos).filter { !$0.opt && (errAt.contains($0.id) || $0.state == .missed || $0.revealed) }.map(\.id)
+    }
+
+    /// Segments that hold a word to look at again, in text order.
+    var weakSegs: [Int] {
+        var out: [Int] = []
+        for i in weakIDs where !out.contains(words[i].seg) { out.append(words[i].seg) }
+        return out
+    }
+
     /// Share of the words passed so far that were read right (not revealed, missed or wrong).
     var accuracy: Int? {
         var passed = 0, good = 0
-        for w in words.prefix(pos) where !w.opt {
+        for w in words.prefix(pos) where !w.opt && !w.prior {
             passed += 1
-            if w.state == .shown && !w.revealed { good += 1 }
+            if w.state == .shown && !w.revealed && !errAt.contains(w.id) { good += 1 }
         }
         guard passed > 0 else { return nil }
-        return max(0, (good - errs) * 100 / passed)
+        return good * 100 / passed
     }
 
     /// Words the app moved past without hearing them right, for the count under the text.
@@ -285,7 +315,7 @@ final class Session: ObservableObject {
             if bad {
                 guard d < 0 else { return }
                 words[pos].state = .hidden
-                errs = errsBeforeBad
+                errs = errsBeforeBad; errAt.remove(errPos)
                 badAt = nil; rp = nil
                 logEvent("تصحيح: «\(words[pos].txt)» — تغيّر ترتيب ما سُمع")
             }
@@ -424,7 +454,7 @@ final class Session: ObservableObject {
            b < list.count - 1 || final,
            realignAfterOptional(list, b) {
             // The revised word shows the reader had skipped the [ ] text before it.
-            errs = errsBeforeBad
+            errs = errsBeforeBad; errAt.remove(errPos)
             rp = nil; badAt = nil
             consumed = b + 1
             message = "اضغط الميكروفون وابدأ القراءة"
@@ -435,7 +465,7 @@ final class Session: ObservableObject {
             // A revision merged the previous word with this one ("عبد" "الله" → "عبدالله").
             words[pos].state = .shown
             logEvent("تصحيح: «\(words[pos].txt)» كانت ملتصقة بالكلمة قبلها")
-            errs = errsBeforeBad
+            errs = errsBeforeBad; errAt.remove(errPos)
             pos += 1
             rp = nil; badAt = nil
             consumed = b
@@ -448,7 +478,7 @@ final class Session: ObservableObject {
                 if same(AR.norm(list[i]), pos) {
                     words[pos].state = .shown
                     logEvent("تصحيح: «\(words[pos].txt)» سُمعت صحيحة بعد المراجعة")
-                    errs = errsBeforeBad
+                    errs = errsBeforeBad; errAt.remove(errPos)
                     pos += 1
                     rp = nil; badAt = nil
                     consumed = i + 1
@@ -589,6 +619,8 @@ final class Session: ObservableObject {
                     errsBeforeBad = errs
                     errs += 1
                     badAt = k
+                    errPos = pos
+                    errAt.insert(pos)
                 }
                 logEvent("خطأ عند «\(words[pos].txt)» (\(pos)) سُمع: \(list[k]) — آخر ما سُمع: \(list.suffix(8).joined(separator: " "))")
                 words[pos].state = .bad
