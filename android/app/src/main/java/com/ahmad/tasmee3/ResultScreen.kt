@@ -1,7 +1,10 @@
 package com.ahmad.tasmee3
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -9,18 +12,25 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -35,6 +45,10 @@ fun ResultScreen(model: AppModel) {
     val passed = s.words.take(s.pos).filter { !it.opt && !it.prior }
     val good = passed.count { it.state == WState.SHOWN && !it.revealed && it.id !in s.errAt }
     val again = s.weakSegs
+    // Also the word the reading is held up at, when it was marked wrong: it can be heard too.
+    val held = s.pos.takeIf { it < s.words.size && s.words[it].state == WState.BAD && model.voice.runs(listOf(it)).isNotEmpty() }
+    val weak = s.weakIDs + listOfNotNull(held)
+    val segs = weak.map { s.words[it].seg }.distinct()
     Column(Modifier.fillMaxSize().background(Theme.bg).statusBarsPadding().navigationBarsPadding()) {
         ScreenTitle(if (s.finished) "النتيجة" else "مراجعة") { model.close() }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
@@ -50,12 +64,14 @@ fun ResultScreen(model: AppModel) {
                     Stat(s.errs, "أخطاء", Theme.red, Modifier.weight(1f))
                 }
                 Text(when {
-                    again.isNotEmpty() -> "للمراجعة"
+                    segs.isNotEmpty() -> "للمراجعة"
                     s.pos == 0 -> "ابدأ القراءة وستظهر هنا الكلمات التي تحتاج إلى مراجعة."
                     else -> "لا توجد كلمات تحتاج إلى مراجعة حتى الآن."
                 }, color = Theme.sub, fontSize = 13.5.sp)
+                if (model.voice.runs(weak).isNotEmpty())
+                    Text("استمع إلى قراءتك، وإن كانت صحيحة فاضغط «قرأتها صحيحة» ليُحذف الخطأ.", color = Theme.sub, fontSize = 12.5.sp, lineHeight = 18.sp)
             }
-            items(again) { SegmentRow(s, it) }
+            items(segs) { seg -> SegmentRow(model, s, seg, weak.filter { s.words[it].seg == seg }) }
         }
         HairLine()
         Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), Arrangement.spacedBy(10.dp)) {
@@ -78,9 +94,29 @@ private fun Stat(n: Int, label: String, color: Color, modifier: Modifier) {
     }
 }
 
+/** Words to look at that share a recording: hear it, and take the mark off. */
+@Composable
+private fun RunRow(model: AppModel, s: Session, run: List<Int>) {
+    val on = model.voice.playing == run.first()
+    val text = run.joinToString(" ") { s.words[it].txt }
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).clickable(onClickLabel = if (on) "إيقاف" else "استمع إلى قراءتك") { model.listen(run) },
+            Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Box(Modifier.size(40.dp).background(if (on) Theme.teal else Theme.tealBg, CircleShape), Alignment.Center) {
+                if (on) Box(Modifier.size(13.dp).background(Theme.bg, RoundedCornerShape(2.dp)))
+                else Icon(Icons.Filled.PlayArrow, "استمع", tint = Theme.teal, modifier = Modifier.size(22.dp))
+            }
+            Text(text, fontFamily = Theme.amiri, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text("قرأتها صحيحة", Modifier.clip(RoundedCornerShape(20.dp)).border(1.dp, Theme.line, RoundedCornerShape(20.dp))
+            .clickable { model.forgive(run) }.padding(horizontal = 12.dp, vertical = 10.dp),
+            color = Theme.tealSoft, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
 /** One segment, with the words to look at coloured. */
 @Composable
-private fun SegmentRow(s: Session, seg: Int) {
+private fun SegmentRow(model: AppModel, s: Session, seg: Int, weak: List<Int>) {
     Column(Modifier.padding(top = 12.dp)) {
         Text("مقطع ${arNum(seg + 1)}", color = Theme.sub, fontSize = 12.sp)
         Text(buildAnnotatedString {
@@ -95,6 +131,7 @@ private fun SegmentRow(s: Session, seg: Int) {
                 withStyle(SpanStyle(c)) { append(w.txt + " ") }
             }
         }, fontFamily = Theme.amiri, fontSize = 20.sp, lineHeight = 36.sp)
+        for (run in model.voice.runs(weak)) RunRow(model, s, run)
         HairLine(Modifier.padding(top = 8.dp))
     }
 }

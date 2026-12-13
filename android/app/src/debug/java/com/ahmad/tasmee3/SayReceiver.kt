@@ -23,6 +23,8 @@ class SayReceiver : BroadcastReceiver() {
             Cloud.authBase = "http://10.0.2.2:9099/"
             return
         }
+        // `--es mic FILE`: raw 16 kHz mono PCM in the app's files folder, read as if spoken.
+        intent.getStringExtra("mic")?.let { Mic.testFile = context.filesDir.resolve(it).path; return }
         val words = intent.getStringExtra("w").orEmpty().split(' ').filter { it.isNotEmpty() }
         if (intent.getBooleanExtra("start", false)) SpeechEngine.current?.onTaskStart?.invoke()
         SpeechEngine.current?.onWords?.invoke(words, intent.getBooleanExtra("final", false))

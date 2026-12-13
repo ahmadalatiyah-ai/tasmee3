@@ -45,6 +45,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val settings = Settings(app)
     val speech = SpeechEngine(app)
     val live = LiveSession()
+    /** The reading, kept so the reader can hear it; a test is not. */
+    val voice = Voice(app)
     private val store = UserTexts(app, renames)
     private val catalog = Catalog(app)
     val account = Account(app, viewModelScope, object : Kept {
@@ -111,6 +113,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
         speech.onTaskStart = { quiz?.taskStarted() ?: live.act { taskStarted() } }
         speech.onWords = { words, final -> quiz?.heard(words, final) ?: heard(words, final) }
+        speech.keep = { quiz == null && settings.keepVoice }
+        speech.onOpen = { voice.begin(live.now) }
+        speech.onAudio = voice::add
+        speech.onClose = { voice.note(live.now); voice.end() }
+        live.now.onReset = { voice.clear() }
         speech.hints = { hintStrings((quiz?.live ?: live).now) }
         applySettings()
     }
@@ -145,6 +152,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         speech.useHints = settings.useHints
         speech.offline = settings.offline
         speech.tone = settings.tone
+        if (!settings.keepVoice) voice.clear()
         live.act { autoSkip = settings.autoSkip || peek; strict = settings.strict && !peek }
     }
 
@@ -155,6 +163,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun close() {
         if (over == Screen.SETTINGS) applySettings()
+        if (over == Screen.RESULT) voice.stopPlaying()
         if (over == Screen.QUIZ) { speech.stop(); quiz = null }
         over = null
         showNewList()
@@ -202,6 +211,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             feed(words, final)
             if (final) taskStarted()
         }
+        voice.note(live.now)
         afterChange()
     }
 
@@ -261,6 +271,16 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun revealWord() { live.act { revealWord() }; afterChange() }
     fun revealSentence() { live.act { revealSentence() }; afterChange() }
 
+    /** The reader heard these words and says they were right. */
+    fun forgive(run: List<Int>) {
+        voice.stopPlaying()
+        live.act { forgive(run) }
+        progress.recordWeak(live.now)
+        afterChange()
+    }
+
+    fun listen(run: List<Int>) { speech.stop(); voice.toggle(run) }
+
     fun startOver() {
         speech.stop()
         progress.recordWeak(live.now)
@@ -293,5 +313,5 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         return (plain.distinct() + plain.windowed(3, 2).map { it.joinToString(" ") }).take(100)
     }
 
-    override fun onCleared() = speech.release()
+    override fun onCleared() { speech.release(); voice.clear() }
 }
