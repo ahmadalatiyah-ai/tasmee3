@@ -2,13 +2,25 @@ rules_version = '2';
 // Pasted into the Firebase console (Firestore > Rules); this is the copy to edit.
 service cloud.firestore {
   match /databases/{database}/documents {
-    // An admin is anyone with a document admins/{their uid}, made by hand in the console.
-    function admin() {
+    // The head is anyone with a document admins/{their uid}, made by hand in the console.
+    function head() {
       return request.auth != null && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+    // A helper has a document helpers/{their email}, made by the head in the panel. Only a
+    // verified email counts: anyone can sign up with an address that is not theirs.
+    function admin() {
+      return head() || (request.auth != null && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/helpers/$(request.auth.token.email)));
     }
     function text(d, k, max) { return d[k] is string && d[k].size() <= max; }
 
     match /admins/{uid} { allow get: if request.auth != null && request.auth.uid == uid; }
+
+    match /helpers/{email} {
+      allow read, delete: if head();
+      allow get: if request.auth != null && request.auth.token.email == email;
+      allow create: if head() && email == email.lower() && request.resource.data.keys().hasOnly(['at']);
+    }
 
     // What the apps read: the list, and the text bodies named by their hash.
     match /published/{id} { allow get: if true; allow write: if admin(); }
@@ -29,10 +41,10 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['json']) && request.resource.data.json is string;
     }
 
-    // Who has an account and when they last used it: each reader writes their own, an admin reads them.
+    // Who has an account and when they last used it: each reader writes their own, the head reads them.
     match /accounts/{uid} {
       function mine() { return request.auth != null && request.auth.uid == uid; }
-      allow read: if admin();
+      allow read: if head();
       allow delete: if mine();
       allow create, update: if mine()
         && request.resource.data.keys().hasOnly(['email', 'by', 'app', 'created', 'seen'])
