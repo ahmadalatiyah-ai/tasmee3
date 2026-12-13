@@ -93,11 +93,16 @@ final class Session: ObservableObject {
     /// Words that got an error that wasn't later undone as a recognition slip.
     private(set) var errAt: Set<Int> = []
     private var errPos = -1
+    /// Index in the task's word list after the last word that moved `pos`: only words from
+    /// here on say where the reader is now. `freshPos` is the `pos` it belongs to.
+    private var fresh = 0
+    private var freshPos = 0
 
     /// A new recognition task starts its word list from zero.
     func taskStarted() {
         consumed = 0
         badAt = nil
+        fresh = 0; freshPos = pos
     }
 
     var cursor: Int {
@@ -150,6 +155,7 @@ final class Session: ObservableObject {
         for i in words.indices { words[i].state = .hidden; words[i].revealed = false; words[i].prior = false }
         errAt.removeAll(); errPos = -1
         pos = 0; errs = 0; rp = nil; consumed = 0; finished = false; badAt = nil
+        fresh = 0; freshPos = 0
         message = "اضغط الميكروفون وابدأ القراءة"
         heardNow = ""
     }
@@ -162,6 +168,7 @@ final class Session: ObservableObject {
         words[pos].revealed = true
         logEvent("كشف يدوي: \(words[pos].txt)")
         pos += 1
+        freshPos = pos
         skipTrailingOptional()
         checkFinish()
     }
@@ -174,6 +181,7 @@ final class Session: ObservableObject {
             words[pos].revealed = true
             pos += 1
         }
+        freshPos = pos
         skipTrailingOptional()
         checkFinish()
     }
@@ -320,6 +328,7 @@ final class Session: ObservableObject {
                 logEvent("تصحيح: «\(words[pos].txt)» — تغيّر ترتيب ما سُمع")
             }
             consumed = base + d
+            fresh = consumed; freshPos = pos
             return
         }
     }
@@ -378,7 +387,9 @@ final class Session: ObservableObject {
     /// If the word at `pos` had already been marked wrong, that one error stays.
     /// The more words passed over ("من قتالكم برئت" heard as "من قال لكم بارتي"), the more
     /// heard words must fit after them; up to forty words can be passed over (the recogniser
-    /// sometimes drops a whole phrase when it restarts after a pause).
+    /// sometimes drops a whole phrase when it restarts after a pause). Words that already
+    /// matched before `pos` are not enough (six new ones for a long jump, two for a short):
+    /// in «وسعت كل شيء وبسلطانك الذي» the first three were read in their own place, and say nothing about a later «ملأت كل شيء وبسلطانك الذي».
     private func resyncPastMissedWord(_ list: [String], _ k: Int, final: Bool) -> Bool {
         guard k < list.count else { return false }
         // One word misheard in its place ("ومن" for "وابن") and the next two heard right
@@ -401,7 +412,8 @@ final class Session: ObservableObject {
             // Past three words the reader (or the recogniser) dropped a whole phrase: six heard
             // words must fit after it before the app jumps there.
             let need = skip <= 3 ? (final ? 1 : 2) + skip : 6
-            for st in max(0, k - 12)...max(0, k - need + 1) where k - st + 1 >= need {
+            guard k - fresh + 1 >= (skip <= 3 ? 2 : 6) else { continue }
+            for st in stride(from: max(0, k - 12), through: k - need + 1, by: 1) {
                 let hs = list[st...k].map { AR.norm($0) }.filter { !$0.isEmpty }
                 guard hs.count >= need, hs.count >= 3 || (hs.allSatisfy({ $0.count >= 4 }) && (final || k < list.count - 1)),
                       let (next, passed) = align(hs, from: pos + skip) else { continue }
@@ -494,6 +506,7 @@ final class Session: ObservableObject {
         var k = consumed
         while k < list.count {
             if pos >= words.count { return }
+            if pos != freshPos { fresh = k; freshPos = pos }
             let heard = AR.norm(list[k])
             if heard.isEmpty { consumed = k + 1; k += 1; continue }
             let isLast = (k == list.count - 1) && !final
