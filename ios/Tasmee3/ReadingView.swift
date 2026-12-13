@@ -172,7 +172,7 @@ struct ReadingView: View {
         }
         .onChange(of: highlightWeak) { Progress.highlightWeak = $0 }
         .onChange(of: session.errs) { [old = session.errs] new in
-            if haptics && new > old { UINotificationFeedbackGenerator().notificationOccurred(.error) }
+            if new > old { Tone.error(haptics: haptics) }
         }
         .onAppear {
             weakSet = Progress.weak(item.title)

@@ -6,7 +6,7 @@ enum Look: String, CaseIterable {
     case auto, light, dark
     static let key = "appearance"
 
-    var label: String { self == .auto ? "مثل التلفون" : self == .light ? "فاتح" : "داكن" }
+    var label: String { self == .auto ? "حسب الجهاز" : self == .light ? "فاتح" : "داكن" }
     static var saved: Look { Look(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .auto }
 
     /// Set on the window, so sheets already open change too.

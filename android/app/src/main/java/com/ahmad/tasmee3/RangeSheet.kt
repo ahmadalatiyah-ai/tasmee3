@@ -67,7 +67,7 @@ fun RangeSheet(model: AppModel, item: TextItem, onDismiss: () -> Unit) {
                 SegmentRow("إلى مقطع", labels.getOrElse(to) { "" }) { picking = false }
             }
             val size = "النص فيه ${arNum(item.lines.size)} مقطعاً"
-            Text(if (saved > 0) "وقفت عند الكلمة ${arNum(saved)} من ${arNum(total)} · $size" else size, color = Theme.sub, fontSize = 13.sp)
+            Text(if (saved > 0) "توقّفت عند الكلمة ${arNum(saved)} من ${arNum(total)} · $size" else size, color = Theme.sub, fontSize = 13.sp)
             Row(Modifier.fillMaxWidth().background(Theme.bg, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp).heightIn(min = 52.dp),
                 Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                 Text("تظليل الكلمات الضعيفة", fontSize = 14.5.sp)
@@ -80,8 +80,8 @@ fun RangeSheet(model: AppModel, item: TextItem, onDismiss: () -> Unit) {
                 BigButton("اختبرني فيه", Look.TEAL, Modifier.weight(1f)) { go { model.openQuiz(chosen) } }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BigButton("من حيث وقفت", Look.OUTLINE, Modifier.weight(1f), enabled = saved > 0, size = 13.5f) { go { model.readWhole(resume = true) } }
-                BigButton("النص كامل", Look.OUTLINE, Modifier.weight(1f), size = 13.5f) { go { model.readWhole(resume = false) } }
+                BigButton("من حيث توقّفت", Look.OUTLINE, Modifier.weight(1f), enabled = saved > 0, size = 13.5f) { go { model.readWhole(resume = true) } }
+                BigButton("النص كاملاً", Look.OUTLINE, Modifier.weight(1f), size = 13.5f) { go { model.readWhole(resume = false) } }
                 BigButton("مسح التقدم", Look.DANGER, Modifier.weight(1f), size = 13.5f) { clearing = true }
             }
         }
@@ -90,7 +90,7 @@ fun RangeSheet(model: AppModel, item: TextItem, onDismiss: () -> Unit) {
         PickList(if (first) "من مقطع" else "إلى مقطع", labels, if (first) from else to,
             onPick = { if (first) from = it else to = it }, onDismiss = { picking = null })
     }
-    if (clearing) Confirm("تمسح المكان اللي وقفت عنده في «${item.title}»؟", "مسح التقدم",
+    if (clearing) Confirm("هل تريد مسح موضع توقّفك في «${item.title}»؟", "مسح التقدم",
         onYes = { go { model.clearProgress() } }, onDismiss = { clearing = false })
 }
 

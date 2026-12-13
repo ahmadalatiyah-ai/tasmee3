@@ -47,7 +47,7 @@ fun AddTextScreen(model: AppModel) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(18.dp)) {
             Section("العنوان") {
                 Field(title, "مثل: الخطبة الفدكية", { title = it }, error = taken)
-                if (taken) Text("فيه نص بهالعنوان، اختر عنوان ثاني", color = Theme.red, fontSize = 12.5.sp)
+                if (taken) Text("يوجد نص بهذا العنوان، اختر عنواناً آخر", color = Theme.red, fontSize = 12.5.sp)
             }
             Section("التصنيف") {
                 Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
@@ -55,14 +55,14 @@ fun AddTextScreen(model: AppModel) {
                 }
             }
             Section("النص") {
-                Field(body, "الصق النص هنا. كل سطر مقطع، وإذا لصقته كتلة وحدة يتقسّم تلقائياً عند الفواصل.", { body = it },
+                Field(body, "الصق النص هنا. كل سطر مقطع، وإذا لصقته كتلة واحدة فسيُقسَّم تلقائياً عند الفواصل.", { body = it },
                     singleLine = false, style = TextStyle(fontFamily = Theme.amiri, fontSize = 20.sp, lineHeight = 34.sp))
                 if (segs.isNotEmpty()) {
-                    if (words == 0) Text("ما فيه كلمات عربية في النص", color = Theme.red, fontSize = 12.5.sp)
+                    if (words == 0) Text("لا توجد كلمات عربية في النص", color = Theme.red, fontSize = 12.5.sp)
                     else Text("${arNum(segs.size)} مقطع · ${arNum(words)} كلمة", color = Theme.sub, fontSize = 12.5.sp)
                 }
             }
-            Text("راجع النص من مصدر موثوق قبل التسميع. تقدر تحط الكلمات الاختيارية بين [ ].", color = Theme.noteInk, fontSize = 13.sp,
+            Text("راجع النص من مصدر موثوق قبل التسميع. يمكنك وضع الكلمات الاختيارية بين [ ].", color = Theme.noteInk, fontSize = 13.sp,
                 modifier = Modifier.fillMaxWidth().background(Theme.noteBg, RoundedCornerShape(12.dp)).padding(12.dp))
         }
         BottomButtons {

@@ -22,6 +22,7 @@ struct SettingsView: View {
     @AppStorage(Pref.reveal) private var reveal = "word"
     @AppStorage(Look.key) private var look = Look.auto.rawValue
     @AppStorage(Tone.key) private var tone = true
+    @AppStorage(Tone.errorKey) private var errorTone = false
     @ObservedObject private var outbox = Outbox.shared
     @State private var suggesting = false
     @State private var clearing = false
@@ -71,12 +72,12 @@ struct SettingsView: View {
 
                     section("الكشف بعد القراءة") {
                         HStack(spacing: 6) {
-                            segButton("كلمة كلمة", on: reveal == "word") { reveal = "word" }
+                            segButton("كلمة بكلمة", on: reveal == "word") { reveal = "word" }
                             segButton("الجملة كاملة", on: reveal == "sentence") { reveal = "sentence" }
                         }
                         .padding(6)
                         .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
-                        Text(reveal == "word" ? "تظهر كل كلمة بعد ما تقراها." : "تظهر كلمات المقطع كلها لما تكمّله، عشان ما تشوف وانت تقرا.")
+                        Text(reveal == "word" ? "تظهر كل كلمة بعد أن تقرأها." : "تظهر كلمات المقطع كلها بعد إتمامه، كي لا تراها أثناء القراءة.")
                             .font(.system(size: 12.5)).foregroundColor(Theme.sub)
                     }
 
@@ -84,9 +85,11 @@ struct SettingsView: View {
                         VStack(spacing: 0) {
                             toggle("إظهار التشكيل", "الحركات على الكلمات", $tashkeel)
                             divider
-                            toggle("نغمة البداية", "نغمة خفيفة لما يبدأ الميكروفون يسمع. ما تطلع إذا التلفون صامت", $tone)
+                            toggle("نغمة البداية", "نغمة خفيفة عند بدء الاستماع. لا تُسمع إذا كان الجهاز صامتاً", $tone)
                             divider
-                            toggle("اهتزاز عند الخطأ", "التلفون يهتز لما تغلط بكلمة", $haptics)
+                            toggle("اهتزاز عند الخطأ", "يهتز الجهاز عندما تخطئ في كلمة", $haptics)
+                            divider
+                            toggle("صوت عند الخطأ", "نغمة قصيرة عندما تخطئ في كلمة. لا تُسمع إذا كان الجهاز صامتاً", $errorTone)
                         }
                         .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
                     }
@@ -96,47 +99,47 @@ struct SettingsView: View {
                             Button { suggesting = true } label: { linkRow("اقتراح أو مشكلة أو شكوى", "bubble.left") }
                             if !outbox.items.isEmpty {
                                 divider
-                                Button { outbox.flush() } label: { linkRow(outbox.sending ? "نرسل ملاحظاتك…" : "ملاحظات ما انرسلت (\(arNum(outbox.items.count))). حاول مرة ثانية", "paperplane") }
+                                Button { outbox.flush() } label: { linkRow(outbox.sending ? "جارٍ إرسال ملاحظاتك…" : "ملاحظات لم تُرسل (\(arNum(outbox.items.count))). أعد المحاولة", "paperplane") }
                                 divider
-                                Button { clearing = true } label: { linkRow("امسح الملاحظات اللي ما انرسلت", "trash") }
+                                Button { clearing = true } label: { linkRow("مسح الملاحظات التي لم تُرسل", "trash") }
                             }
                         }
                         .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
-                        Text("إذا كلمة فيها مشكلة، اضغط عليها مطوّلاً وانت تقرا واختر «إبلاغ عن الكلمة».")
+                        Text("إذا وجدت مشكلة في كلمة، فاضغط عليها مطوّلاً أثناء القراءة واختر «إبلاغ عن الكلمة».")
                             .font(.system(size: 12.5)).foregroundColor(Theme.sub)
                     }
 
                     section("مساعدة") {
                         VStack(spacing: 0) {
-                            help("كيف أسمّع؟", "اختر نص، اضغط الميكروفون واقرا من حفظك. كل كلمة تقولها صح تظهر. إذا علقت اضغط «تلميح» عشان يطلع أول حرف، أو «اكشف الكلمة».")
+                            help("كيف أبدأ التسميع؟", "اختر نصاً، ثم اضغط الميكروفون واقرأ من حفظك. تظهر كل كلمة تنطقها صحيحة. وإذا نسيت كلمة فاضغط «تلميح» ليظهر أول حرف منها، أو «اكشف الكلمة».")
                             divider
-                            help("وش معنى الألوان؟", "لون الكتابة العادي: قريتها صح. الأحمر: غلط. البرتقالي: التطبيق ما سمعها وكمّل. الرمادي: نص اختياري بين [ ]. الأصفر: كلمات غلطت فيها قبل.")
+                            help("ما معنى الألوان؟", "لون الكتابة العادي: قراءة صحيحة. الأحمر: خطأ. البرتقالي: كلمة لم يسمعها التطبيق فتجاوزها. الرمادي: نص اختياري بين [ ]. الأصفر: كلمات أخطأت فيها من قبل.")
                             divider
-                            help("أبي أقرا والنص ظاهر", "اضغط «إظهار الكل» وبعدها الميكروفون. النص يطلع كله، والكلمة اللي وصلتها تتظلل وتمشي معك.")
+                            help("كيف أقرأ والنص ظاهر؟", "اضغط «إظهار الكل» ثم الميكروفون. يظهر النص كله، وتُظلَّل الكلمة التي وصلت إليها وتتقدّم معك.")
                             divider
-                            help("ليش بعض الكلمات برتقالية؟", "يمكن قلتها صح وآبل ما فهمها، خصوصاً الكلمات النادرة. راجعها في «مراجعة» وتأكد منها.")
+                            help("لماذا تظهر بعض الكلمات بالبرتقالي؟", "ربما نطقتها صحيحة ولم يتعرّف عليها الجهاز، خصوصاً الكلمات النادرة. راجعها في «مراجعة القراءة» وتأكد منها.")
                             divider
-                            help("وش هو «اختبرني»؟", "يطلع لك بداية مقطع من مكان عشوائي وانت تكمّله من حفظك. كل كلمة تكشفها تنحسب غلط، وفي الآخر تشوف نتيجتك وتعيد الأسئلة اللي غلطت فيها.")
+                            help("ما هو «اختبرني»؟", "تظهر لك بداية مقطع من موضع عشوائي، وتكمله أنت من حفظك. كل كلمة تكشفها تُحسب خطأً، وفي النهاية ترى نتيجتك وتعيد الأسئلة التي أخطأت فيها.")
                             divider
-                            help("النطاق والمراجعة", "من «النطاق» تقدر تسمّع مقاطع معينة بس. وبعد ما تخلص، «راجع الأخطاء» يعيد لك المقاطع اللي غلطت فيها.")
+                            help("النطاق والمراجعة", "من «النطاق» يمكنك تسميع مقاطع محددة فقط. وبعد الانتهاء، يعيد لك «راجع الأخطاء» المقاطع التي أخطأت فيها.")
                         }
                         .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
                     }
 
                     section("متقدم") {
                         VStack(spacing: 0) {
-                            toggle("تلميح النص المتوقع لآبل", "يساعد التعرّف على الكلمات النادرة", $useHints)
+                            toggle("تزويد آبل بالنص المتوقع", "يساعد في التعرّف على الكلمات النادرة", $useHints)
                             divider
-                            toggle("المعالجة على الجهاز فقط", "بدون إنترنت، وغالباً أقل دقة", $onDevice)
+                            toggle("المعالجة على الجهاز فقط", "من دون إنترنت، ودقتها أقل غالباً", $onDevice)
                             divider
-                            toggle("تخطي تلقائي للكلمات الضائعة", nil, $autoSkip)
+                            toggle("تجاوز الكلمات غير المسموعة تلقائياً", nil, $autoSkip)
                             divider
                             Button {
                                 UIPasteboard.general.string = session.log.joined(separator: "\n")
                                 copied = true
                             } label: {
                                 HStack {
-                                    Text(copied ? "نسخت السجل ✓" : "نسخ سجل الجلسة").font(.system(size: 15))
+                                    Text(copied ? "نُسخ السجل ✓" : "نسخ سجل الجلسة").font(.system(size: 15))
                                     Spacer()
                                     Text("\(arNum(session.log.count)) حدث").font(.system(size: 12.5)).foregroundColor(Theme.sub)
                                 }
@@ -154,8 +157,8 @@ struct SettingsView: View {
         .background(Theme.bg.ignoresSafeArea())
         .environment(\.layoutDirection, .rightToLeft)
         .sheet(isPresented: $suggesting) { SuggestView() }
-        .confirmationDialog("تمسح الملاحظات اللي ما انرسلت؟", isPresented: $clearing, titleVisibility: .visible) {
-            Button("امسح", role: .destructive) { outbox.clear() }
+        .confirmationDialog("هل تريد مسح الملاحظات التي لم تُرسل؟", isPresented: $clearing, titleVisibility: .visible) {
+            Button("مسح", role: .destructive) { outbox.clear() }
             Button("إلغاء", role: .cancel) {}
         }
     }

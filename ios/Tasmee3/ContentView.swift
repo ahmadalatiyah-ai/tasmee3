@@ -58,7 +58,7 @@ struct ContentView: View {
                 open(t)
             }
         }
-        .confirmationDialog("تحذف «\(deleting?.title ?? "")»؟", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
+        .confirmationDialog("هل تريد حذف «\(deleting?.title ?? "")»؟", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
             Button("حذف", role: .destructive) {
                 if let d = deleting {
                     userTexts.removeAll { $0.title == d.title }
@@ -71,7 +71,7 @@ struct ContentView: View {
                 deleting = nil
             }
             Button("إلغاء", role: .cancel) { deleting = nil }
-        } message: { Text("ما تقدر ترجعه بعد الحذف.") }
+        } message: { Text("لا يمكن استرجاعه بعد الحذف.") }
     }
 
     // MARK: home
@@ -130,7 +130,7 @@ struct ContentView: View {
                     if query.isEmpty { continueCard }
                     catTabs
                     if cat == "نصوصي" {
-                        Text("اضغط مطوّلاً على نص عشان تنقله لتصنيف ثاني أو تحذفه")
+                        Text("اضغط مطوّلاً على نص لنقله إلى تصنيف آخر أو حذفه")
                             .font(.system(size: 12.5)).foregroundColor(Theme.sub)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 20).padding(.bottom, 4)
@@ -140,7 +140,7 @@ struct ContentView: View {
                     }
                     .padding(.horizontal, 20)
                     if shown.isEmpty {
-                        Text("ما فيه نص بهالاسم").foregroundColor(Theme.sub).padding(.top, 40)
+                        Text("لا يوجد نص بهذا الاسم").foregroundColor(Theme.sub).padding(.top, 40)
                     }
                 }
                 .padding(.bottom, 30)
@@ -156,7 +156,7 @@ struct ContentView: View {
             let p = Progress.pos(title), total = max(p, wordCounts[title] ?? p)
             Button { open(t) } label: {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("أكمل من حيث وقفت")
+                    Text("أكمل من حيث توقّفت")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(Theme.onTealSoft)
                     TitleText(t.title, 24, bold: true).foregroundColor(Theme.onTeal)

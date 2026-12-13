@@ -94,7 +94,7 @@ struct ReportView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var reason: String?
     @State private var note = ""
-    static let reasons = ["أقولها صح وما يلقطها الميكروفون", "تنحسب غلط وأنا قايلها صح", "الكلمة أو التشكيل مكتوب غلط", "كلمة ناقصة أو زايدة", "شي ثاني"]
+    static let reasons = ["أنطقها صحيحة ولا يلتقطها الميكروفون", "تُحسب خطأً مع أنني نطقتها صحيحة", "خطأ في كتابة الكلمة أو تشكيلها", "كلمة ناقصة أو زائدة", "سبب آخر"]
 
     private var ready: Bool { reason != nil && (reason != Self.reasons.last || !note.trimmingCharacters(in: .whitespaces).isEmpty) }
 
@@ -123,7 +123,7 @@ struct ReportView: View {
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
-            NoteField(text: $note, hint: "اكتب تفاصيل إذا تبي (اختياري)", lines: 2)
+            NoteField(text: $note, hint: "اكتب التفاصيل إن أردت (اختياري)", lines: 2)
         }
     }
 }
@@ -148,7 +148,7 @@ struct SuggestView: View {
                 }
             }
             .padding(6).background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
-            NoteField(text: $note, hint: "اكتب لنا اللي ببالك…", lines: 7)
+            NoteField(text: $note, hint: "اكتب لنا ما لديك…", lines: 7)
         }
     }
 }
@@ -193,14 +193,14 @@ private struct NoteSheet<C: View>: View {
                 VStack(spacing: 14) {
                     if outbox.sending {
                         ProgressView().controlSize(.large).frame(height: 46)
-                        Text("نرسل ملاحظتك…").font(.system(size: 17, weight: .bold))
+                        Text("جارٍ إرسال ملاحظتك…").font(.system(size: 17, weight: .bold))
                     } else if outbox.items.isEmpty {
                         Image(systemName: "checkmark.circle.fill").font(.system(size: 46)).foregroundColor(Theme.teal)
                         Text("وصلتنا ملاحظتك، شكراً لك").font(.system(size: 17, weight: .bold))
                     } else {
                         Image(systemName: "clock").font(.system(size: 46)).foregroundColor(Theme.orange)
-                        Text("انحفظت ملاحظتك").font(.system(size: 17, weight: .bold))
-                        Text("ما قدرنا نرسلها الحين. بنرسلها لما تفتح التطبيق ويكون فيه إنترنت.").font(.system(size: 14)).foregroundColor(Theme.sub)
+                        Text("حُفظت ملاحظتك").font(.system(size: 17, weight: .bold))
+                        Text("تعذّر إرسالها الآن. ستُرسل عندما تفتح التطبيق مع توفّر الإنترنت.").font(.system(size: 14)).foregroundColor(Theme.sub)
                     }
                     Button { dismiss() } label: { big("تم", filled: true) }
                 }
@@ -215,7 +215,7 @@ private struct NoteSheet<C: View>: View {
                 Button { onSave(); withAnimation { saved = true } } label: { big("إرسال", filled: true) }
                     .disabled(!ready).opacity(ready ? 1 : 0.4)
                     .padding(.horizontal, 20).padding(.top, 12)
-                Text("توصلنا ملاحظتك عبر نموذج Google، بدون اسمك ولا إيميلك.")
+                Text("تصلنا ملاحظتك عبر نموذج Google، من دون اسمك أو بريدك الإلكتروني.")
                     .font(.system(size: 12)).foregroundColor(Theme.sub).padding(.top, 8).padding(.bottom, 12)
             }
         }

@@ -172,7 +172,7 @@ class Session {
             words[q] = words[q].copy(state = if (words[q].opt) WState.SKIPPED else WState.SHOWN, prior = true)
         }
         pos = p
-        message = "أكمل من حيث وقفت"
+        message = "أكمل من حيث توقّفت"
         checkFinish()
     }
 
@@ -592,7 +592,7 @@ class Session {
                     logEvent("خطأ عند «${words[pos].txt}» ($pos) سُمع: ${list[k]} — آخر ما سُمع: ${list.takeLast(8).joinToString(" ")}")
                     set(pos, WState.BAD)
                     consumed = k + 1; k += 1
-                    message = "غلط، أعد الكلمة أو اضغط اكشف الكلمة"
+                    message = "خطأ، أعد الكلمة أو اضغط «اكشف الكلمة»"
                 }
             }
         }
