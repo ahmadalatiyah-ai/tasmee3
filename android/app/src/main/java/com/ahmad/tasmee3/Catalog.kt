@@ -50,6 +50,16 @@ object Cloud {
         exchange(c, JSONObject().put("writes", JSONArray().put(JSONObject().put("update", doc).put("currentDocument", still))).toString()).first
     }.getOrNull()
 
+    /** Writes the whole document, whatever was there. Text and whole numbers only. */
+    fun put(path: String, fields: Map<String, Any>, token: String): Boolean = runCatching {
+        val c = connect("$base/$DOCS:commit?key=$KEY")
+        c.setRequestProperty("Authorization", "Bearer $token")
+        val values = JSONObject()
+        for ((k, v) in fields) values.put(k, JSONObject().put(if (v is Long) "integerValue" else "stringValue", v.toString()))
+        val doc = JSONObject().put("name", base.substringAfter("/v1/") + "/$DOCS/$path").put("fields", values)
+        exchange(c, JSONObject().put("writes", JSONArray().put(JSONObject().put("update", doc))).toString()).first == 200
+    }.getOrDefault(false)
+
     /** Firebase's sign-in services: `identitytoolkit.googleapis.com/…`. */
     fun auth(path: String, body: String): Pair<Int, String>? = runCatching {
         val c = connect("$authBase$path?key=$KEY")

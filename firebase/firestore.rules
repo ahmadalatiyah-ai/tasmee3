@@ -29,6 +29,19 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['json']) && request.resource.data.json is string;
     }
 
+    // Who has an account and when they last used it: each reader writes their own, an admin reads them.
+    match /accounts/{uid} {
+      function mine() { return request.auth != null && request.auth.uid == uid; }
+      allow read: if admin();
+      allow delete: if mine();
+      allow create, update: if mine()
+        && request.resource.data.keys().hasOnly(['email', 'by', 'app', 'created', 'seen'])
+        && request.resource.data.keys().hasAll(['email', 'by', 'app', 'created', 'seen'])
+        && request.resource.data.email == request.auth.token.email
+        && text(request.resource.data, 'by', 40) && text(request.resource.data, 'app', 60)
+        && request.resource.data.created is int && request.resource.data.seen is int;
+    }
+
     // Anyone using the app can send a report; only an admin can see them.
     match /reports/{id} {
       allow read, update, delete: if admin();

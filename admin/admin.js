@@ -5,6 +5,7 @@
 // published/current   { json }: the list the apps read — {v, at, items:[{id,title,cat,hash,old}]}
 // history/{v}         { v, json }: a copy of each published list, to go back to
 // reports/{id}        sent by the apps
+// accounts/{uid}      { email, by, app, created, seen }: written by the apps when a signed-in reader uses them
 import { config, SDK } from "./config.js";
 
 const local = ["localhost", "127.0.0.1"].includes(location.hostname);
@@ -79,6 +80,7 @@ function ask(title, content, buttons) {
 const S = {
   user: null, tab: "texts", drafts: new Map(), live: null, reports: [], open: null, goto: null,
   query: "", cat: "", form: null, loaded: false, showDone: false,
+  accounts: null, who: "all", whoQuery: "", listY: 0,
 };
 let stops = [];
 const dirty = () => !!S.form && !S.form.same();
@@ -116,7 +118,7 @@ function pending() {
 A.onAuthStateChanged(auth, async (u) => {
   stops.forEach((f) => f());
   stops = [];
-  Object.assign(S, { user: u, loaded: false, open: null, form: null, live: null, reports: [] });
+  Object.assign(S, { user: u, loaded: false, open: null, form: null, live: null, reports: [], accounts: null });
   S.drafts.clear();
   if (!u) return drawLogin();
   $("app").replaceChildren(h("p.wait", {}, "جارٍ التحميل…"));
@@ -167,7 +169,7 @@ function draw() {
   } }, label, count ? h("span.count", {}, num(count)) : null);
   $("app").replaceChildren(
     h("header", {}, h("span.brand", {}, "تسميع"),
-      h("nav", {}, tab("texts", "النصوص"), tab("reports", "البلاغات", n), tab("history", "الإصدارات")),
+      h("nav", {}, tab("texts", "النصوص"), tab("reports", "البلاغات", n), tab("accounts", "الحسابات"), tab("history", "الإصدارات")),
       h("button.bare.who", { onclick: async () => { if (await leaveForm()) { S.form = null; signOut(); } } }, "خروج")),
     h("main", { id: "main" }));
   refresh();
@@ -181,6 +183,7 @@ function refresh() {
   else if (badge) badge.textContent = num(n);
   if (S.tab === "reports") return drawReports();
   if (S.tab === "history") return drawHistory();
+  if (S.tab === "accounts") return drawAccounts();
   if (!S.drafts.size) return drawImport();
   if (!$("list")) {
     $("main").replaceChildren(h("div", { id: "bar" }), h("div.split", { id: "split" }, h("div.side", {}, tools(), h("div", { id: "list" })), h("div.pane", { id: "pane" })));
@@ -244,10 +247,11 @@ function drawList() {
     .filter((d) => !q || plain(d.title).includes(q) || plain(d.text).includes(q));
   const out = [];
   for (const c of new Set(shown.map((d) => d.cat))) {
-    out.push(h("div.cat", {}, c));
+    const items = h("div.items");
+    out.push(h("div.cat", {}, c), items);
     for (const d of shown.filter((x) => x.cat === c)) {
       const t = TAG[stateOf(d)];
-      out.push(h("button.item", { "aria-current": S.open === d.id ? "true" : null, onclick: () => openText(d.id) }, h("b", {}, d.title),
+      items.append(h("button.item", { "aria-current": S.open === d.id ? "true" : null, onclick: () => openText(d.id) }, h("b", {}, d.title),
         t ? h("span.tag" + (t[1] ? "." + t[1] : ""), {}, t[0]) : null, d.hidden && !d.deleted ? h("span.tag.grey", {}, "مخفي") : null));
     }
   }
@@ -273,9 +277,14 @@ async function renameCat() {
 async function openText(id, goto) {
   if (id === S.open && !goto) return;
   if (!(await leaveForm())) return;
+  if (!S.open) S.listY = scrollY;
   S.form = null; S.open = id; S.goto = goto ?? null;
   drawPane(); drawList();
-  if (innerWidth <= 820) scrollTo(0, 0);
+  if (!id) return scrollTo(0, S.listY);
+  if (!goto) scrollTo(0, 0);
+  // The list moved to the side: keep the chosen text in sight there.
+  const side = document.querySelector(".side"), item = side.querySelector("[aria-current=true]");
+  if (item) side.scrollTop += item.getBoundingClientRect().top - side.getBoundingClientRect().top - side.clientHeight / 3;
 }
 
 // ---------- editing one text
@@ -285,9 +294,9 @@ function drawPane() {
   $("split").classList.toggle("open", !!S.open);
   if (!S.open || (S.open !== "new" && !d)) {
     S.open = null; S.form = null;
-    return pane.replaceChildren(h("p.empty", {}, "اختر نصاً من القائمة لتعديله، أو أضف نصاً جديداً."));
+    return pane.replaceChildren();
   }
-  const back = h("button.bare.back", { onclick: () => openText(null) }, "→ كل النصوص");
+  const back = h("button.bare.back", { onclick: () => openText(null) }, "→ عرض كل النصوص");
   if (d?.deleted) return pane.replaceChildren(back, h("div.card", {}, h("h2", {}, d.title), h("p", {}, "هذا النص محذوف."),
     h("div.row", {}, h("button.main", { onclick: () => put(d, { deleted: false }, "تمت استعادة النص") }, "استعادة"))));
 
@@ -295,7 +304,6 @@ function drawPane() {
   const props = { spellcheck: false, autocomplete: "off", autocapitalize: "off" };
   const title = h("input", { id: "fTitle", value: base.title, ...props });
   const cat = h("input", { id: "fCat", value: base.cat, ...props });
-  cat.setAttribute("list", "cats");
   const body = h("textarea.body", { id: "fBody", value: base.text, ...props });
   const hidden = h("input", { type: "checkbox", checked: base.hidden, style: "width:auto" });
   for (const e of [title, cat, body]) e.setAttribute("autocorrect", "off");
@@ -336,8 +344,8 @@ function drawPane() {
 
   pane.replaceChildren(back, h("div.card", {},
     h("div.field", {}, h("label", { htmlFor: "fTitle" }, "العنوان"), title),
-    h("div.field", {}, h("label", { htmlFor: "fCat" }, "التصنيف"), cat, h("datalist", { id: "cats" }, catsOf().map((c) => h("option", { value: c }))),
-      h("p.hint", {}, "اختر تصنيفاً موجوداً، أو اكتب اسماً جديداً.")),
+    h("div.field", {}, h("label", { htmlFor: "fCat" }, "التصنيف"), picker(cat, catsOf),
+      h("p.hint", {}, "اختر من القائمة، أو اكتب اسم التصنيف. الاسم الجديد يُنشئ تصنيفاً جديداً.")),
     h("div.field", {}, h("label", { htmlFor: "fBody" }, "النص"), body, info, h("p.hint", {}, "كل سطر مقطع. ضع الكلمات الاختيارية بين [ ].")),
     h("label", { className: "row", style: "font-size:15px;color:inherit" }, hidden, "إخفاء النص من التطبيق"),
     err,
@@ -346,6 +354,43 @@ function drawPane() {
       d ? h("button.bad", { onclick: () => remove(d) }, "حذف") : h("button", { onclick: () => openText(null) }, "إلغاء"))));
   count();
   if (S.goto) { mark(body, S.goto); count(); }
+}
+
+/** A text box with a list under it: opening shows every choice, typing narrows them, anything may be typed. */
+function picker(input, choices) {
+  const list = h("div.menu", { id: input.id + "List", role: "listbox", hidden: true });
+  const arrow = h("button.bare.arrow", { type: "button", tabIndex: -1, "aria-label": "عرض التصنيفات" }, "▾");
+  let at = -1;
+  const point = (i) => {
+    at = i;
+    [...list.children].forEach((o, n) => o.classList.toggle("at", n === i));
+    const o = list.children[i];
+    if (o) { input.setAttribute("aria-activedescendant", o.id); o.scrollIntoView({ block: "nearest" }); } else input.removeAttribute("aria-activedescendant");
+  };
+  const show = (on, q = "") => {
+    const shown = on ? choices().filter((c) => plain(c).includes(plain(q.trim()))) : [];
+    list.replaceChildren(...shown.map((c, n) => h("div.option", { id: `${input.id}Option${n}`, role: "option", "aria-selected": String(c === input.value),
+      onmousedown: (e) => e.preventDefault(), onclick: () => choose(c) }, c)));
+    list.hidden = !shown.length;
+    input.setAttribute("aria-expanded", String(!list.hidden));
+    point(q ? -1 : shown.indexOf(input.value));
+  };
+  const choose = (c) => { input.value = c; show(false); input.dispatchEvent(new Event("input")); };
+  for (const [k, v] of Object.entries({ role: "combobox", "aria-autocomplete": "list", "aria-controls": list.id, "aria-expanded": "false" })) input.setAttribute(k, v);
+  input.addEventListener("input", (e) => { if (e.isTrusted) show(true, input.value); });
+  input.addEventListener("click", () => { if (list.hidden) show(true); });
+  input.addEventListener("blur", () => show(false));
+  input.addEventListener("keydown", (e) => {
+    const n = list.children.length;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (list.hidden) show(true); else point(e.key === "ArrowDown" ? (at + 1) % n : (at <= 0 ? n : at) - 1);
+    } else if (e.key === "Enter" && !list.hidden && at >= 0) { e.preventDefault(); choose(list.children[at].textContent); }
+    else if (e.key === "Escape" && !list.hidden) { e.preventDefault(); show(false); }
+  });
+  arrow.addEventListener("mousedown", (e) => e.preventDefault());
+  arrow.addEventListener("click", () => { const on = list.hidden; input.focus(); show(on); });
+  return h("div.picker", {}, input, arrow, list);
 }
 
 /** Selects the reported word inside its segment and scrolls to it. */
@@ -541,3 +586,50 @@ function drawReports() {
     }) : [h("p.empty", {}, "لا توجد بلاغات جديدة")]));
 }
 const find = (title) => kept().find((d) => d.title === title) ?? (() => { const i = S.live?.items.find((x) => x.old?.includes(title)); return i && kept().find((d) => d.id === i.id); })();
+
+// ---------- accounts
+
+const DAY = 86400000, MOST = 2000;
+const GROUPS = {
+  all: ["كل الحسابات", "المسجّلون في التطبيقين", () => true],
+  active: ["النشطة", "استخدمت التطبيق خلال آخر ٧ أيام", (a) => Date.now() - a.seen <= 7 * DAY],
+  live: ["الفعّالة", "استخدمته خلال آخر ٣٠ يوماً", (a) => Date.now() - a.seen <= 30 * DAY],
+  idle: ["غير الفعّالة", "لم تستخدمه منذ أكثر من ٣٠ يوماً", (a) => Date.now() - a.seen > 30 * DAY],
+};
+const BY = { "google.com": "Google", password: "البريد وكلمة المرور" };
+const day = (ms) => new Date(ms).toLocaleDateString("ar-KW", { dateStyle: "medium" });
+
+/** Read only once this tab is opened. */
+function drawAccounts() {
+  const main = $("main");
+  if (!S.accounts) {
+    main.replaceChildren(h("p.wait", {}, "جارٍ التحميل…"));
+    if (S.accounts === null) {
+      S.accounts = undefined;
+      stops.push(F.onSnapshot(F.query(F.collection(db, "accounts"), F.orderBy("seen", "desc"), F.limit(MOST)),
+        (s) => { S.accounts = s.docs.map((d) => ({ ...d.data(), id: d.id })); if (S.tab === "accounts") drawAccounts(); },
+        (e) => { S.accounts = null; if (S.tab === "accounts") main.replaceChildren(h("p.empty.err", {}, explain(e))); }));
+    }
+    return;
+  }
+  if (!$("people")) main.replaceChildren(h("div.tiles", { id: "tiles" }),
+    h("input", { type: "search", placeholder: "ابحث بالبريد الإلكتروني", "aria-label": "بحث", value: S.whoQuery, oninput: (e) => { S.whoQuery = e.target.value; drawAccounts(); } }),
+    h("div", { id: "people" }), h("p.hint", {}, "يظهر هنا من سجّل الدخول من الإصدار الأخير للتطبيق. من يستخدم التطبيق من دون حساب لا يُحسب."));
+  const held = document.activeElement?.dataset?.who;
+  $("tiles").replaceChildren(...Object.entries(GROUPS).map(([k, [label, about, has]]) => {
+    const n = S.accounts.filter(has).length;
+    const b = h("button.tile", { "aria-pressed": String(S.who === k), onclick: () => { S.who = k; drawAccounts(); } },
+      h("span", {}, label), h("strong", {}, (S.accounts.length === MOST && n === MOST ? "+" : "") + num(n)), h("small", {}, about));
+    b.dataset.who = k;
+    return b;
+  }));
+  if (held) document.querySelector(`[data-who=${held}]`)?.focus();
+  const q = S.whoQuery.trim().toLowerCase();
+  const shown = S.accounts.filter(GROUPS[S.who][2]).filter((a) => !q || a.email.toLowerCase().includes(q));
+  $("people").replaceChildren(shown.length ? h("div.scroll", {}, h("table", {},
+    h("thead", {}, h("tr", {}, ["البريد الإلكتروني", "الحالة", "آخر استخدام", "تاريخ التسجيل", "طريقة الدخول", "الجهاز"].map((t) => h("th", { scope: "col" }, t)))),
+    h("tbody", {}, shown.map((a) => h("tr", {}, h("td", {}, h("bdi", {}, a.email)),
+      h("td", {}, GROUPS.active[2](a) ? h("span.tag.green", {}, "نشط") : GROUPS.live[2](a) ? h("span.tag", {}, "فعّال") : h("span.tag.grey", {}, "غير فعّال")),
+      h("td", {}, when(a.seen)), h("td", {}, day(a.created)), h("td", {}, a.by.split(" ").map((b) => BY[b] ?? b).join("، ")), h("td", {}, a.app === "iOS" ? "آيفون" : "أندرويد")))))) :
+    h("p.empty", {}, S.accounts.length ? "لا توجد نتائج" : "لا توجد حسابات بعد."));
+}
