@@ -10,7 +10,9 @@
         android:icon="@mipmap/ic_launcher"
         android:theme="@style/Theme.Tasmee3"
         android:supportsRtl="true"
-        android:allowBackup="true">
+        android:allowBackup="true"
+        android:fullBackupContent="@xml/backup"
+        android:dataExtractionRules="@xml/extraction">
         <activity
             android:name=".MainActivity"
             android:exported="true"

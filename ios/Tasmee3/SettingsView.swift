@@ -25,6 +25,8 @@ struct SettingsView: View {
     @AppStorage(Tone.errorKey) private var errorTone = false
     @ObservedObject private var outbox = Outbox.shared
     @State private var suggesting = false
+    @State private var showAccount = false
+    @ObservedObject private var account = Account.shared
     @State private var clearing = false
     @State private var copied = false
 
@@ -44,6 +46,11 @@ struct SettingsView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
+                    section("الحساب") {
+                        Button { showAccount = true } label: { linkRow(account.email ?? "سجّل الدخول لحفظ تقدّمك على كل أجهزتك", "person.crop.circle") }
+                            .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
+                    }
+
                     section("المظهر") {
                         HStack(spacing: 6) {
                             ForEach(Look.allCases, id: \.self) { l in
@@ -157,6 +164,7 @@ struct SettingsView: View {
         .background(Theme.bg.ignoresSafeArea())
         .environment(\.layoutDirection, .rightToLeft)
         .sheet(isPresented: $suggesting) { SuggestView() }
+        .sheet(isPresented: $showAccount) { AccountView() }
         .confirmationDialog("هل تريد مسح الملاحظات التي لم تُرسل؟", isPresented: $clearing, titleVisibility: .visible) {
             Button("مسح", role: .destructive) { outbox.clear() }
             Button("إلغاء", role: .cancel) {}

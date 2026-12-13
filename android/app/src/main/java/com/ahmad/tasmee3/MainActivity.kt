@@ -66,9 +66,10 @@ class MainActivity : ComponentActivity() {
                             }
                             screen == Screen.HOME || screen == Screen.READING -> HomeScreen(model)
                             else -> {
-                                BackHandler { model.close() }
+                                BackHandler { if (screen == Screen.ACCOUNT) model.show(Screen.SETTINGS) else model.close() }
                                 when (screen) {
                                     Screen.SETTINGS -> SettingsScreen(model)
+                                    Screen.ACCOUNT -> AccountScreen(model)
                                     Screen.ADD -> AddTextScreen(model)
                                     Screen.RESULT -> ResultScreen(model)
                                     else -> if (quiz != null) QuizScreen(model, quiz)
@@ -86,10 +87,12 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         model.outbox.flush()
         model.checkCatalog()
+        model.account.sync()
     }
 
     override fun onStop() {
         super.onStop()
         model.speech.stop()
+        model.account.sync()
     }
 }

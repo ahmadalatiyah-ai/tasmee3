@@ -17,9 +17,56 @@ object Cloud {
     /** Debug builds can be pointed at the emulator (see SayReceiver). */
     var base = "https://firestore.googleapis.com/v1/projects/tasmee3-4541c"
 
-    private fun open(path: String, query: String = "") =
-        (URL("$base/databases/(default)/documents/$path?key=AIzaSyDaZB-0xZphXV96QTBnhEGp_yvY_D09DzQ$query").openConnection() as HttpURLConnection)
+    /** Before Firebase's sign-in services; the emulator's address in tests. */
+    var authBase = "https://"
+    private const val KEY = "AIzaSyDaZB-0xZphXV96QTBnhEGp_yvY_D09DzQ"
+
+    private const val DOCS = "databases/(default)/documents"
+
+    private fun open(path: String, query: String = "") = connect("$base/$DOCS/$path?key=$KEY$query")
+
+    private fun connect(url: String) =
+        (URL(url).openConnection() as HttpURLConnection)
             .apply { connectTimeout = 15_000; readTimeout = 20_000; useCaches = false }
+
+    /** As the signed-in reader: the answer's code and body. Null when there is no connection. */
+    fun send(method: String, path: String, token: String): Pair<Int, String>? = runCatching {
+        val c = open(path)
+        c.requestMethod = method
+        c.setRequestProperty("Authorization", "Bearer $token")
+        exchange(c, null)
+    }.getOrNull()
+
+    /**
+     * Writes the document's `json`, if it is still as it was at [version] (null: not there yet).
+     * Through `:commit`, since HttpURLConnection knows no PATCH.
+     */
+    fun write(path: String, json: String, version: String?, token: String): Int? = runCatching {
+        val c = connect("$base/$DOCS:commit?key=$KEY")
+        c.setRequestProperty("Authorization", "Bearer $token")
+        val doc = JSONObject().put("name", base.substringAfter("/v1/") + "/$DOCS/$path")
+            .put("fields", JSONObject().put("json", JSONObject().put("stringValue", json)))
+        val still = if (version != null) JSONObject().put("updateTime", version) else JSONObject().put("exists", false)
+        exchange(c, JSONObject().put("writes", JSONArray().put(JSONObject().put("update", doc).put("currentDocument", still))).toString()).first
+    }.getOrNull()
+
+    /** Firebase's sign-in services: `identitytoolkit.googleapis.com/…`. */
+    fun auth(path: String, body: String): Pair<Int, String>? = runCatching {
+        val c = connect("$authBase$path?key=$KEY")
+        // The language of the messages Firebase sends.
+        c.setRequestProperty("X-Firebase-Locale", "ar")
+        exchange(c, body)
+    }.getOrNull()
+
+    private fun exchange(c: HttpURLConnection, body: String?): Pair<Int, String> = try {
+        if (body != null) {
+            c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/json")
+            c.outputStream.use { it.write(body.toByteArray()) }
+        }
+        val code = c.responseCode
+        code to ((if (code < 400) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty())
+    } finally { c.disconnect() }
 
     /** One text field of a document; null when there is no such document or no connection. */
     fun text(path: String, field: String): String? = runCatching {

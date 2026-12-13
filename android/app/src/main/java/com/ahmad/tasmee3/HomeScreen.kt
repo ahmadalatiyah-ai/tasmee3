@@ -56,6 +56,8 @@ import com.ahmad.tasmee3.core.arNum
 /** The list of texts, with search, categories and the last reading to go on with. */
 @Composable
 fun HomeScreen(model: AppModel) {
+    // Progress that came from the account shows at once.
+    model.progress.weakVersion
     val query = model.query
     val cat = model.cat
     val texts = model.texts

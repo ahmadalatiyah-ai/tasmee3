@@ -12,8 +12,45 @@ enum Cloud {
         return "https://firestore.googleapis.com/v1/projects/tasmee3-4541c"
     }
 
+    private static let key = "AIzaSyDaZB-0xZphXV96QTBnhEGp_yvY_D09DzQ"
+    private static let docs = "databases/(default)/documents"
+
     static func url(_ path: String, _ query: String = "") -> URL? {
-        URL(string: "\(base)/databases/(default)/documents/\(path)?key=AIzaSyDaZB-0xZphXV96QTBnhEGp_yvY_D09DzQ\(query)")
+        URL(string: "\(base)/\(docs)/\(path)?key=\(key)\(query)")
+    }
+
+    /// Firebase's sign-in services: `identitytoolkit.googleapis.com/…`.
+    static func auth(_ path: String) -> URL? {
+        var start = "https://"
+        #if DEBUG
+        if let b = UserDefaults.standard.string(forKey: "authBase") { start = b }
+        #endif
+        return URL(string: "\(start)\(path)?key=\(key)")
+    }
+
+    /// As the signed-in reader. Nil when there is no connection.
+    static func send(_ method: String, _ path: String, token: String) async -> (Data, Int)? {
+        await request(method, url(path), token, nil)
+    }
+
+    /// Writes the document's `json`, if it is still as it was at `version` (nil: not there yet).
+    static func write(_ path: String, _ json: String, version: String?, token: String) async -> Int? {
+        let name = (base.components(separatedBy: "/v1/").last ?? "") + "/\(docs)/\(path)"
+        let write: [String: Any] = ["update": ["name": name, "fields": ["json": ["stringValue": json]]] as [String: Any],
+                                    "currentDocument": version.map { ["updateTime": $0] } ?? ["exists": false] as [String: Any]]
+        guard let body = try? JSONSerialization.data(withJSONObject: ["writes": [write]]) else { return nil }
+        return await request("POST", URL(string: "\(base)/\(docs):commit?key=\(key)"), token, body)?.1
+    }
+
+    private static func request(_ method: String, _ u: URL?, _ token: String, _ body: Data?) async -> (Data, Int)? {
+        guard let u else { return nil }
+        var q = URLRequest(url: u, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+        q.httpMethod = method
+        q.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        if body != nil { q.setValue("application/json", forHTTPHeaderField: "Content-Type") }
+        q.httpBody = body
+        guard let (d, a) = try? await URLSession.shared.data(for: q), let h = a as? HTTPURLResponse else { return nil }
+        return (d, h.statusCode)
     }
 
     /// One text field of a document; nil when there is no such document or no connection.
