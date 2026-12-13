@@ -351,7 +351,7 @@ class Session {
      * The recogniser often misses a word completely (e.g. «العالمين») while the reader goes
      * on. If the latest heard words (ending at [k]) fit the text a little after `pos`, the
      * words in between were not caught: mark them and continue from there.
-     * The more words passed over, the more heard words must fit after them; up to forty words
+     * The more words passed over, the more heard words must fit after them; up to ten words
      * can be passed over (the recogniser sometimes drops a whole phrase when it restarts).
      * Words that already matched before `pos` are not enough (six new ones for a long jump,
      * two for a short): in «وسعت كل شيء وبسلطانك الذي» the
@@ -374,7 +374,9 @@ class Session {
             pos += 3
             return true
         }
-        for (skip in 1..40) {
+        // A reader who left out whole lines is held at the first of them; only following along
+        // («تجاوز الكلمات غير المسموعة», or the open text) goes further.
+        for (skip in 1..(if (autoSkip) 40 else FARTHEST)) {
             if (pos + skip >= words.size) break
             // One missed word needs two long heard words after it; more missed words need
             // more. Past three words a whole phrase was dropped: six heard words must fit.
@@ -619,6 +621,7 @@ class Session {
 
     companion object {
         const val START = "اضغط الميكروفون وابدأ القراءة"
+        private const val FARTHEST = 10
         private val ibn = setOf("ابن", "بن")
         private val ibnHeard = setOf("ابناء", "ابنا", "ابن", "بن")
         private val SHIFTS = intArrayOf(-1, 1, -2, 2, -3, 3, -4, -5, -6, -7, -8)
