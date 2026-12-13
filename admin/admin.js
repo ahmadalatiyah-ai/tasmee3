@@ -5,6 +5,7 @@
 // published/current   { json }: the list the apps read — {v, at, items:[{id,title,cat,hash,old}]}
 // history/{v}         { v, json }: a copy of each published list, to go back to
 // reports/{id}        sent by the apps
+// log/{id}            { at, by, name, what, id?, title?, v?, json? }: every change made here and who made it
 // helpers/{email}     who the head let in: everything here but the accounts and the helpers
 // accounts/{uid}      { email, by, app, created, seen }: written by the apps when a signed-in reader uses them
 import { config, SDK } from "./config.js";
@@ -81,7 +82,7 @@ function ask(title, content, buttons) {
 const S = {
   user: null, tab: "texts", drafts: new Map(), live: null, reports: [], open: null, goto: null,
   query: "", cat: "", form: null, loaded: false, showDone: false,
-  head: false, helpers: [], accounts: null, who: "all", whoQuery: "", listY: 0,
+  head: false, helpers: [], log: null, logMost: 200, logWho: "", logQuery: "", accounts: null, who: "all", whoQuery: "", listY: 0,
 };
 let stops = [];
 const dirty = () => !!S.form && !S.form.same();
@@ -119,7 +120,7 @@ function pending() {
 A.onAuthStateChanged(auth, async (u) => {
   stops.forEach((f) => f());
   stops = [];
-  Object.assign(S, { user: u, loaded: false, open: null, form: null, live: null, reports: [], accounts: null, helpers: [], head: false, tab: "texts" });
+  Object.assign(S, { user: u, loaded: false, open: null, form: null, live: null, reports: [], accounts: null, helpers: [], log: null, head: false, tab: "texts" });
   S.drafts.clear();
   if (!u) return drawLogin();
   $("app").replaceChildren(h("p.wait", {}, "جارٍ التحميل…"));
@@ -170,7 +171,7 @@ function draw() {
   } }, label, count ? h("span.count", {}, num(count)) : null);
   $("app").replaceChildren(
     h("header", {}, h("span.brand", {}, "تسميع"),
-      h("nav", {}, tab("texts", "النصوص"), tab("reports", "البلاغات", n), S.head ? tab("accounts", "الحسابات") : null, tab("history", "الإصدارات")),
+      h("nav", {}, tab("texts", "النصوص"), tab("reports", "البلاغات", n), S.head ? tab("log", "السجل") : null, S.head ? tab("accounts", "الحسابات") : null, tab("history", "الإصدارات")),
       h("button.bare.who", { onclick: async () => { if (await leaveForm()) { S.form = null; signOut(); } } }, "خروج")),
     h("main", { id: "main" }));
   refresh();
@@ -185,6 +186,7 @@ function refresh() {
   if (S.tab === "reports") return drawReports();
   if (S.tab === "history") return drawHistory();
   if (S.tab === "accounts") return drawAccounts();
+  if (S.tab === "log") return $("log") ? null : drawLog();
   if (!S.drafts.size) return drawImport();
   if (!$("list")) {
     $("main").replaceChildren(h("div", { id: "bar" }), h("div.split", { id: "split" }, h("div.side", {}, tools(), h("div", { id: "list" })), h("div.pane", { id: "pane" })));
@@ -214,6 +216,7 @@ async function importBundled() {
     batch.set(F.doc(db, "drafts", "t" + String(i + 1).padStart(3, "0")),
       { title: t.title, cat: t.cat, text, hash: await hashOf(text), order: (i + 1) * 1000, hidden: hidden.includes(t.title), deleted: false, at: Date.now() });
   }
+  note(batch, { what: "import" });
   await batch.commit();
 }
 
@@ -269,6 +272,7 @@ async function renameCat() {
   try {
     const b = F.writeBatch(db);
     for (const d of drafts().filter((x) => x.cat === old)) b.update(F.doc(db, "drafts", d.id), { cat: name, at: Date.now() });
+    note(b, { what: "category", title: name, json: { fields: [["التصنيف", old, name]] } });
     S.cat = name;
     await b.commit();
     toast("تم الحفظ");
@@ -299,7 +303,7 @@ function drawPane() {
   }
   const back = h("button.bare.back", { onclick: () => openText(null) }, "→ عرض كل النصوص");
   if (d?.deleted) return pane.replaceChildren(back, h("div.card", {}, h("h2", {}, d.title), h("p", {}, "هذا النص محذوف."),
-    h("div.row", {}, h("button.main", { onclick: () => put(d, { deleted: false }, "تمت استعادة النص") }, "استعادة"))));
+    h("div.row", {}, h("button.main", { onclick: () => put(d, "restore", { deleted: false }, "تمت استعادة النص") }, "استعادة"))));
 
   const base = d ?? { title: "", cat: S.cat && S.cat !== "*trash" ? S.cat : "", text: "", hidden: false };
   const props = { spellcheck: false, autocomplete: "off", autocapitalize: "off" };
@@ -340,7 +344,10 @@ function drawPane() {
         const last = kept().filter((x) => x.cat === n.cat && x.id !== id).at(-1);
         // A new text, or one moved to another category, goes after that category's last one.
         if (!d || d.cat !== n.cat) n.order = last ? between(last) : (drafts().at(-1)?.order ?? 0) + 1000;
-        await F.setDoc(F.doc(db, "drafts", id), { deleted: false, ...n, at: Date.now() }, { merge: true });
+        const b = F.writeBatch(db);
+        b.set(F.doc(db, "drafts", id), { deleted: false, ...n, at: Date.now() }, { merge: true });
+        note(b, { what: d ? "edit" : "new", id, title: n.title, json: changes(cur ?? { title: "", cat: "", text: "", hidden: false }, n) });
+        await b.commit();
         S.open = id; S.form = null; S.goto = null;
         drawPane(); drawList(); drawBar();
         toast("حُفظ التعديل. لن يصل إلى المستخدمين حتى تنشره.");
@@ -422,9 +429,12 @@ function mark(body, { seg, word }) {
   body.scrollIntoView({ block: "center" });
 }
 
-async function put(d, change, said) {
+async function put(d, what, change, said) {
   try {
-    await F.updateDoc(F.doc(db, "drafts", d.id), { ...change, at: Date.now() });
+    const b = F.writeBatch(db);
+    b.update(F.doc(db, "drafts", d.id), { ...change, at: Date.now() });
+    note(b, { what, id: d.id, title: d.title });
+    await b.commit();
     drawPane(); drawList(); drawBar();
     toast(said);
   } catch (e) { toast(explain(e)); }
@@ -434,7 +444,7 @@ async function remove(d) {
   const ok = await ask(`حذف «${d.title}»؟`, h("p", {}, "يُزال من التطبيق عند النشر التالي، ويمكنك استعادته من «المحذوفة»."), [["حذف", true, "bad"], ["إلغاء", null]]);
   if (!ok) return;
   S.form = null; S.open = null;
-  put(d, { deleted: true }, "حُذف النص");
+  put(d, "delete", { deleted: true }, "حُذف النص");
 }
 
 /** An order just after [d] and before whatever follows it. */
@@ -451,6 +461,7 @@ async function step(d, by) {
     const b = F.writeBatch(db);
     b.update(F.doc(db, "drafts", d.id), { order: other.order });
     b.update(F.doc(db, "drafts", other.id), { order: mine });
+    note(b, { what: by < 0 ? "up" : "down", id: d.id, title: d.title });
     await b.commit();
     toast("تغيّر الترتيب");
   } catch (e) { toast(explain(e)); }
@@ -510,13 +521,13 @@ async function publish() {
       return { id: d.id, title: d.title, cat: d.cat, hash: d.hash, ...(old.length ? { old } : {}) };
     });
     const have = new Set((base?.items ?? []).map((i) => i.hash));
-    await send(items, out.filter((d) => !have.has(d.hash)).map((d) => [d.hash, d.text]), base);
+    await send(items, out.filter((d) => !have.has(d.hash)).map((d) => [d.hash, d.text]), base, { what: "publish", json: { texts: base ? list.map(([d, s]) => [d.title, s]) : [] } });
     toast("تم النشر");
   } catch (e) { toast(explain(e)); }
 }
 
 /** Bodies first, then the list that names them, so the apps never see a list with a missing text. */
-async function send(items, bodies, base) {
+async function send(items, bodies, base, entry) {
   for (let i = 0; i < bodies.length; i += 50) {
     const b = F.writeBatch(db);
     for (const [hash, text] of new Map(bodies.slice(i, i + 50))) b.set(F.doc(db, "bodies", hash), { text });
@@ -529,6 +540,7 @@ async function send(items, bodies, base) {
     const json = JSON.stringify({ v: v + 1, at: Date.now(), items });
     t.set(F.doc(db, "published", "current"), { json });
     t.set(F.doc(db, "history", String(v + 1).padStart(6, "0")), { v: v + 1, json });
+    note(t, { ...entry, v: v + 1 });
   });
 }
 
@@ -543,8 +555,10 @@ async function drawHistory() {
   if (!v) return box.append(h("p.empty", {}, "لم يُنشر أي إصدار بعد."));
   try {
     const s = await F.getDocs(F.query(F.collection(db, "history"), F.orderBy("v", "desc"), F.limit(50)));
+    const by = new Map(!S.head ? [] : (await F.getDocs(F.query(F.collection(db, "log"), F.orderBy("v", "desc"), F.limit(50)))).docs.map((x) => [x.data().v, x.data()]));
     box.replaceChildren(...s.docs.map((x) => JSON.parse(x.data().json)).map((m) => h("div.card.row", {},
-      h("div.grow", {}, h("b", {}, `الإصدار ${num(m.v)}`), m.v === v ? h("span.tag.green", {}, "الحالي") : null, h("div.hint", {}, `${when(m.at)} · ${num(m.items.length)} نصاً`)),
+      h("div.grow", {}, h("b", {}, `الإصدار ${num(m.v)}`), m.v === v ? h("span.tag.green", {}, "الحالي") : null, h("div.hint", {}, `${when(m.at)} · ${num(m.items.length)} نصاً`),
+        by.has(m.v) ? h("div.hint", {}, "نشره ", person(by.get(m.v))) : null),
       m.v === v ? null : h("button", { onclick: () => goBack(m) }, "الرجوع إليه"))));
   } catch (e) { box.replaceChildren(h("p.err", {}, explain(e))); }
 }
@@ -562,7 +576,7 @@ async function goBack(m) {
       const old = [...new Set([...(i.old ?? []), ...(p?.old ?? []), ...(p ? [p.title] : [])])].filter((t) => !titles.has(t));
       return { id: i.id, title: i.title, cat: i.cat, hash: i.hash, ...(old.length ? { old } : {}) };
     });
-    await send(items, [], base);
+    await send(items, [], base, { what: "back", title: String(m.v) });
     const b = F.writeBatch(db), ids = new Set(m.items.map((i) => i.id));
     m.items.forEach((i, n) => b.set(F.doc(db, "drafts", i.id), { title: i.title, cat: i.cat, hash: i.hash, text: bodies[n], order: (n + 1) * 1000, hidden: false, deleted: false, at: Date.now() }));
     // Hidden drafts were never out, so going back leaves them as they are, after the rest.
@@ -591,8 +605,14 @@ function drawReports() {
         r.reason ? h("div", {}, r.reason) : null, r.note ? h("p", { style: "white-space:pre-wrap;margin:.4rem 0" }, r.note) : null,
         h("div.row", { style: "margin-top:.6rem" },
           d ? h("button.main", { onclick: () => { S.tab = "texts"; S.cat = ""; S.query = ""; S.open = null; draw(); openText(d.id, { seg: r.seg, word: r.word }); } }, "فتح النص عند الكلمة") : null,
-          h("button", { onclick: () => F.updateDoc(F.doc(db, "reports", r.id), { done: !r.done }).catch((e) => toast(explain(e))) }, r.done ? "إعادة فتحه" : "تمت المعالجة")));
+          h("button", { onclick: () => settle(r) }, r.done ? "إعادة فتحه" : "تمت المعالجة")));
     }) : [h("p.empty", {}, "لا توجد بلاغات جديدة")]));
+}
+function settle(r) {
+  const b = F.writeBatch(db);
+  b.update(F.doc(db, "reports", r.id), { done: !r.done });
+  note(b, { what: r.done ? "reopen" : "report", title: [r.kind, r.word, r.text].filter(Boolean).join(" · ") });
+  b.commit().catch((e) => toast(explain(e)));
 }
 const find = (title) => kept().find((d) => d.title === title) ?? (() => { const i = S.live?.items.find((x) => x.old?.includes(title)); return i && kept().find((d) => d.id === i.id); })();
 
@@ -676,4 +696,92 @@ async function invite(typed) {
 async function dismiss(email) {
   if (!(await ask("سحب الصلاحية؟", h("p", {}, "لن يتمكّن ", h("bdi", {}, email), " من استخدام لوحة التحكم. ما عدّله من قبل يبقى كما هو."), [["سحب الصلاحية", true, "bad"], ["إلغاء", null]]))) return;
   try { await F.deleteDoc(F.doc(db, "helpers", email)); toast("سُحبت الصلاحية"); } catch (e) { toast(explain(e)); }
+}
+
+// ---------- the log
+
+/** Records a change along with it: both are saved, or neither. [w] is a batch or a transaction. */
+function note(w, entry) {
+  const e = { ...entry, at: F.serverTimestamp(), by: S.user.email, name: S.user.displayName ?? "" };
+  if (e.json) e.json = JSON.stringify(e.json);
+  w.set(F.doc(F.collection(db, "log")), e);
+}
+
+/** What a save changed: whole fields, and the segments taken out and put in (as many as fit). */
+function changes(a, b) {
+  const fields = [];
+  if (a.title !== b.title) fields.push(["العنوان", a.title, b.title]);
+  if (a.cat !== b.cat) fields.push(["التصنيف", a.cat, b.cat]);
+  if (a.hidden !== b.hidden) fields.push(["الظهور في التطبيق", a.hidden ? "مخفي" : "ظاهر", b.hidden ? "مخفي" : "ظاهر"]);
+  if (!a.text) return { fields, count: b.text.split("\n").length };
+  const all = a.text === b.text ? [] : diff(a.text.split("\n"), b.text.split("\n")), lines = [];
+  let size = 0;
+  // Firestore rejects an array inside an array, and more than 1 MB: hence the JSON and the limit.
+  for (const l of all) { size += l[1].length; if (size > 100000) break; lines.push(l); }
+  return { fields, lines, more: all.length - lines.length };
+}
+
+const DID = {
+  new: ["أضاف", "green"], edit: ["عدّل", ""], delete: ["حذف", "red"], restore: ["استعاد", "green"], up: ["قدّم", "grey"], down: ["أخّر", "grey"],
+  report: ["عالج بلاغاً", "grey"], reopen: ["أعاد فتح بلاغ", "grey"],
+  category: ["غيّر اسم تصنيف إلى", ""], import: ["استورد نصوص التطبيق", "grey"], publish: ["نشر للمستخدمين", "green"], back: ["رجع إلى إصدار سابق ونشره", "red"],
+};
+const person = (e) => h("span", {}, e.name ? h("b", {}, e.name, " ") : null, h("bdi", {}, e.by));
+
+function logDetails(e) {
+  const j = e.json ? JSON.parse(e.json) : {}, out = [];
+  for (const [label, a, b] of j.fields ?? []) out.push(h("p.hint", {}, label), a ? h("p.del", {}, a) : null, h("p.add", {}, b));
+  if (j.lines?.length) out.push(h("p.hint", {}, "النص"), ...j.lines.map(([c, t]) => h("p." + c, {}, t)));
+  if (j.more) out.push(h("p.hint", {}, `و${num(j.more)} مقطعاً آخر`));
+  if (j.count) out.push(h("p.hint", {}, `عدد المقاطع: ${num(j.count)}`));
+  for (const [t, s] of j.texts ?? []) out.push(h("p", {}, t, h("span.tag" + (TAG[s][1] ? "." + TAG[s][1] : ""), {}, s === "gone" ? "أُزيل" : TAG[s][0])));
+  return out.filter(Boolean);
+}
+
+let stopLog;
+function watchLog() {
+  stopLog?.();
+  stopLog = F.onSnapshot(F.query(F.collection(db, "log"), F.orderBy("at", "desc"), F.limit(S.logMost)), (s) => {
+    S.log = s.docs.map((d) => { const e = d.data({ serverTimestamps: "estimate" }); return { ...e, key: d.id, at: e.at.toMillis() }; });
+    if (S.tab === "log") drawLog();
+  }, (e) => { stopLog = null; S.log = null; if (S.tab === "log") $("main").replaceChildren(h("p.empty.err", {}, explain(e))); });
+  stops.push(() => { stopLog?.(); stopLog = null; });
+}
+
+/** Read only once this tab is opened. */
+function drawLog() {
+  if (!S.log) {
+    $("main").replaceChildren(h("p.wait", {}, "جارٍ التحميل…"));
+    if (!stopLog) watchLog();
+    return;
+  }
+  if (!$("log")) $("main").replaceChildren(h("div.row", {},
+    h("div.grow", {}, h("select", { id: "logWho", "aria-label": "الشخص", onchange: (e) => { S.logWho = e.target.value; drawLog(); } })),
+    h("div.grow", {}, h("input", { type: "search", placeholder: "ابحث بعنوان النص", "aria-label": "بحث", value: S.logQuery, oninput: (e) => { S.logQuery = e.target.value; drawLog(); } }))),
+    h("div", { id: "log" }));
+  const people = new Map(S.log.map((e) => [e.by, e.name]).reverse());
+  if (S.logWho && !people.has(S.logWho)) people.set(S.logWho, "");
+  $("logWho").replaceChildren(h("option", { value: "" }, "كل الأشخاص"), ...[...people].map(([by, name]) => h("option", { value: by }, name ? `${name} (${by})` : by)));
+  $("logWho").value = S.logWho;
+  const q = plain(S.logQuery.trim());
+  const has = (e) => !q || plain(e.title ?? "").includes(q) || (e.what === "publish" && JSON.parse(e.json).texts.some(([t]) => plain(t).includes(q)));
+  const shown = S.log.filter((e) => (!S.logWho || e.by === S.logWho) && has(e));
+  const open = new Set([...document.querySelectorAll("#log details[open]")].map((d) => d.dataset.key));
+  const out = [];
+  let last = "";
+  for (const e of shown) {
+    const d = day(e.at);
+    if (d !== last) out.push(h("div.cat", {}, last = d));
+    const [did, cls] = DID[e.what] ?? [e.what, "grey"], more = logDetails(e), draft = e.id && S.drafts.get(e.id);
+    const box = more.length ? h("details", { open: open.has(e.key) }, h("summary", {}, "عرض التفاصيل"), h("div.diff", {}, more)) : null;
+    if (box) box.dataset.key = e.key;
+    out.push(h("div.card.entry", {},
+      h("div.row", {}, h("span.tag" + (cls ? "." + cls : ""), {}, did),
+        e.what === "back" ? h("b", {}, `الإصدار ${num(e.title)}`) : e.title ? h("b.name", {}, e.title) : null, e.v ? h("span.hint", {}, `صار الإصدار ${num(e.v)}`) : null,
+        draft && !draft.deleted ? h("button.bare", { onclick: () => { S.tab = "texts"; S.cat = ""; S.query = ""; S.open = null; draw(); openText(draft.id); } }, "فتح النص") : null),
+      h("div.hint", {}, person(e), " · ", new Date(e.at).toLocaleTimeString("ar-KW", { timeStyle: "short" })), box));
+  }
+  if (!out.length) out.push(h("p.empty", {}, S.log.length ? "لا توجد نتائج" : "لا توجد تعديلات مسجّلة بعد. يبدأ السجل من الآن، ولا يشمل ما قبله."));
+  if (S.log.length >= S.logMost) out.push(h("button", { onclick: () => { S.logMost += 300; watchLog(); } }, "عرض الأقدم"));
+  $("log").replaceChildren(...out);
 }
