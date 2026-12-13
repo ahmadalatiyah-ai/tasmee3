@@ -33,6 +33,14 @@ service cloud.firestore {
     match /drafts/{id} { allow read, write: if admin(); }
     match /history/{v} { allow read, create: if admin(); }
 
+    // Who did what in the panel, and when. Written once under one's own name; never changed.
+    match /log/{id} {
+      allow read: if head();
+      allow create: if admin() && request.resource.data.by == request.auth.token.email
+        && request.resource.data.at == request.time
+        && request.resource.data.keys().hasOnly(['at', 'by', 'name', 'what', 'id', 'title', 'v', 'json']);
+    }
+
     // What a signed-in reader keeps: progress, and the texts they added. Theirs alone.
     match /users/{uid}/data/{id} {
       function owner() { return request.auth != null && request.auth.uid == uid; }
