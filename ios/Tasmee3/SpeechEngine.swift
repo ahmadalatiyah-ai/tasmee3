@@ -16,6 +16,10 @@ final class SpeechEngine: NSObject, ObservableObject {
     /// Called at the start of every recognition task (reset the consumed-word counter here).
     var onTaskStart: (() -> Void)?
     var useHints = true
+    /// The microphone opened with this format / gave a buffer (on its own thread) / closed.
+    var onOpen: ((AVAudioFormat) -> Void)?
+    var onAudio: ((AVAudioPCMBuffer) -> Void)?
+    var onClose: (() -> Void)?
     var onDeviceOnly = false
     var localeID = "ar-SA"
 
@@ -75,12 +79,15 @@ final class SpeechEngine: NSObject, ObservableObject {
             try session.setActive(true, options: .notifyOthersOnDeactivation)
             let input = self.engine.inputNode
             let format = input.outputFormat(forBus: 0)
+            #if DEBUG
+            // `-micFile reading.wav`: reads from a file instead of the microphone, for testing.
+            if let path = UserDefaults.standard.string(forKey: "micFile") { try play(path); return }
+            #endif
+            self.onOpen?(format)
             input.removeTap(onBus: 0)
             input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
                 guard let self = self else { return }
-                self.lock.lock()
-                self.request?.append(buffer)
-                self.lock.unlock()
+                self.heard(buffer)
             }
             self.failStreak = 0
             self.engine.prepare()
@@ -93,6 +100,36 @@ final class SpeechEngine: NSObject, ObservableObject {
             self.stop()
         }
     }
+
+    private func heard(_ buffer: AVAudioPCMBuffer) {
+        lock.lock()
+        request?.append(buffer)
+        lock.unlock()
+        onAudio?(buffer)
+    }
+
+    #if DEBUG
+    private func play(_ path: String) throws {
+        let f = try AVAudioFile(forReading: URL(fileURLWithPath: path))
+        onOpen?(f.processingFormat)
+        failStreak = 0
+        listening = true
+        status = "اقرأ الآن…"
+        // `-micWords "…"`: what was heard, spread over the file; the simulator has no recogniser.
+        let words = UserDefaults.standard.string(forKey: "micWords")?.split(separator: " ").map(String.init) ?? []
+        if words.isEmpty { beginTask() } else { onTaskStart?() }
+        var fed = 0
+        let step = AVAudioFrameCount(f.processingFormat.sampleRate / 10)
+        Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] t in
+            guard let self, self.listening, let b = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: step) else { t.invalidate(); return }
+            if f.framePosition < f.length { try? f.read(into: b, frameCount: step) }
+            else { b.frameLength = step }   // silence
+            self.heard(b)
+            let due = min(words.count, Int(Double(f.framePosition) / Double(f.length) * Double(words.count + 1)))
+            if due > fed { fed = due; self.onWords?(Array(words.prefix(due)), false) }
+        }
+    }
+    #endif
 
     func stop() {
         generation += 1
@@ -109,6 +146,7 @@ final class SpeechEngine: NSObject, ObservableObject {
             engine.stop()
             engine.inputNode.removeTap(onBus: 0)
         }
+        onClose?()
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 

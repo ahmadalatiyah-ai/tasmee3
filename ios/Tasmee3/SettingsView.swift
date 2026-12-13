@@ -24,6 +24,7 @@ struct SettingsView: View {
     @AppStorage(Look.key) private var look = Look.auto.rawValue
     @AppStorage(Tone.key) private var tone = true
     @AppStorage(Tone.errorKey) private var errorTone = false
+    @AppStorage(Voice.key) private var keepVoice = true
     @ObservedObject private var outbox = Outbox.shared
     @State private var suggesting = false
     @State private var showAccount = false
@@ -98,6 +99,8 @@ struct SettingsView: View {
                             toggle("اهتزاز عند الخطأ", "يهتز الجهاز عندما تخطئ في كلمة", $haptics)
                             divider
                             toggle("صوت عند الخطأ", "نغمة قصيرة عندما تخطئ في كلمة. لا تُسمع إذا كان الجهاز صامتاً", $errorTone)
+                            divider
+                            toggle("تسجيل قراءتك للمراجعة", "يبقى التسجيل في جهازك، ويُمسح عند بدء تسميع جديد", $keepVoice)
                         }
                         .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
                     }
@@ -126,6 +129,8 @@ struct SettingsView: View {
                             help("كيف أقرأ والنص ظاهر؟", "اضغط «إظهار الكل» ثم الميكروفون. يظهر النص كله، وتُظلَّل الكلمة التي وصلت إليها وتتقدّم معك.")
                             divider
                             help("لماذا تظهر بعض الكلمات بالبرتقالي؟", "ربما نطقتها صحيحة ولم يتعرّف عليها الجهاز، خصوصاً الكلمات النادرة. راجعها في «مراجعة القراءة» وتأكد منها.")
+                            divider
+                            help("كيف أسمع قراءتي؟", "بعد التسميع افتح «مراجعة القراءة»، واضغط زر التشغيل عند الكلمة لتسمع ما قلته. إن كانت قراءتك صحيحة فاضغط «قرأتها صحيحة» ليُحذف الخطأ من نتيجتك.")
                             divider
                             help("ما هو «التسميع الدقيق»؟", "خيار في «متقدم». إذا شغّلته توقف التطبيق عند كل كلمة لم يسمعها صحيحة، ولم يتجاوزها حتى تعيدها أو تضغط «اكشف الكلمة». وقد يطلب منك إعادة كلمة قرأتها صحيحة إذا لم يتعرّف عليها الجهاز.")
                             divider

@@ -123,6 +123,7 @@ struct WordView: View, Equatable {
 struct ReadingView: View {
     @ObservedObject var session: Session
     @ObservedObject var speech: SpeechEngine
+    let voice: Voice
     let item: TextItem
     /// Bumped when a test is closed: it may have changed the weak words.
     let refresh: Int
@@ -204,7 +205,9 @@ struct ReadingView: View {
         // Following along with the open text, a word the recogniser missed mustn't hold it up.
         .onChange(of: peek) { session.autoSkip = autoSkip || $0; session.strict = strict && !$0 }
         .sheet(isPresented: $showResult) {
-            ResultView(session: session, title: item.title,
+            ResultView(session: session, voice: voice, title: item.title,
+                       onListen: { speech.stop() },
+                       onForgive: { saveWeak() },
                        onReview: { list in
                            saveWeak()
                            range = nil

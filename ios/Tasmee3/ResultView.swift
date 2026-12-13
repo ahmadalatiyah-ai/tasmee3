@@ -3,13 +3,27 @@ import SwiftUI
 /// «مراجعة»: how the reading went, the segments to look at again, and what to do next.
 struct ResultView: View {
     @ObservedObject var session: Session
+    @ObservedObject var voice: Voice
     let title: String
+    /// Before a clip is played: the microphone must be closed.
+    let onListen: () -> Void
+    let onForgive: () -> Void
     let onReview: ([Int]) -> Void
     let onAgain: () -> Void
     let onOther: () -> Void
     @Environment(\.dismiss) private var dismiss
 
     private var passed: [Word] { session.words.prefix(session.pos).filter { !$0.opt && !$0.prior } }
+    /// Also the word the reading is held up at, when it was marked wrong: it can be heard too.
+    private var weakIDs: [Int] {
+        let p = session.pos
+        return session.weakIDs + (p < session.words.count && session.words[p].state == .bad && !voice.runs([p]).isEmpty ? [p] : [])
+    }
+    private var weakSegs: [Int] {
+        var out: [Int] = []
+        for i in weakIDs where !out.contains(session.words[i].seg) { out.append(session.words[i].seg) }
+        return out
+    }
     private var good: Int { passed.filter { $0.state == .shown && !$0.revealed && !session.errAt.contains($0.id) }.count }
     private var revealed: Int { passed.filter(\.revealed).count }
 
@@ -43,14 +57,20 @@ struct ResultView: View {
                         stat(arNum(session.errs), "أخطاء", Theme.red)
                     }
 
-                    if session.weakSegs.isEmpty {
+                    if weakSegs.isEmpty {
                         Text(session.pos == 0 ? "ابدأ القراءة وستظهر هنا الكلمات التي تحتاج إلى مراجعة." : "لا توجد كلمات تحتاج إلى مراجعة حتى الآن.")
                             .font(.system(size: 14)).foregroundColor(Theme.sub)
                             .padding(.top, 10)
                     } else {
-                        Text("للمراجعة").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.sub)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("للمراجعة").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.sub)
+                            if !voice.runs(weakIDs).isEmpty {
+                                Text("استمع إلى قراءتك، وإن كانت صحيحة فاضغط «قرأتها صحيحة» ليُحذف الخطأ.")
+                                    .font(.system(size: 12.5)).foregroundColor(Theme.sub)
+                            }
+                        }
                         VStack(spacing: 0) {
-                            ForEach(session.weakSegs, id: \.self) { seg in segRow(seg) }
+                            ForEach(weakSegs, id: \.self) { seg in segRow(seg) }
                         }
                     }
                 }
@@ -80,6 +100,7 @@ struct ResultView: View {
         }
         .foregroundColor(Theme.ink)
         .background(Theme.bg.ignoresSafeArea())
+        .onDisappear { voice.stopPlaying() }
         .environment(\.layoutDirection, .rightToLeft)
     }
 
@@ -102,7 +123,7 @@ struct ResultView: View {
     /// One segment, with the words to look at coloured.
     private func segRow(_ seg: Int) -> some View {
         let ws = session.words.filter { $0.seg == seg }
-        let weak = Set(session.weakIDs)
+        let weak = Set(weakIDs)
         let line = ws.reduce(Text("")) { acc, w in
             let c: Color
             if session.errAt.contains(w.id) { c = Theme.red }
@@ -115,10 +136,41 @@ struct ResultView: View {
         return VStack(alignment: .leading, spacing: 4) {
             Text("مقطع \(arNum(seg + 1))").font(.system(size: 12)).foregroundColor(Theme.sub)
             line.font(Theme.text(20)).lineSpacing(2)
+            ForEach(voice.runs(ws.map(\.id).filter(weak.contains)), id: \.self) { runRow($0) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 12)
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+    }
+
+    /// Words to look at that share a recording: hear it, and take the mark off.
+    private func runRow(_ run: [Int]) -> some View {
+        let on = voice.playing == run.first
+        let text = run.map { session.words[$0].txt }.joined(separator: " ")
+        return HStack(spacing: 10) {
+            Button { onListen(); voice.toggle(run) } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: on ? "stop.fill" : "play.fill")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(on ? Theme.bg : Theme.teal)
+                        .frame(width: 36, height: 36)
+                        .background(Circle().fill(on ? Theme.teal : Theme.tealBg))
+                        .environment(\.layoutDirection, .leftToRight)
+                    Text(text).font(Theme.text(18)).foregroundColor(Theme.ink).lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .accessibilityLabel(on ? "إيقاف" : "استمع إلى قراءتك: \(text)")
+            Button { voice.stopPlaying(); withAnimation { session.forgive(run) }; onForgive() } label: {
+                Text("قرأتها صحيحة").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.tealSoft)
+                    .padding(.horizontal, 12).frame(minHeight: 36)
+                    .background(Capsule().stroke(Theme.line))
+                    .contentShape(Capsule())
+            }
+        }
+        .buttonStyle(.plain)
+        .frame(minHeight: 44)
     }
 
     private func outline(_ t: String, action: @escaping () -> Void) -> some View {
