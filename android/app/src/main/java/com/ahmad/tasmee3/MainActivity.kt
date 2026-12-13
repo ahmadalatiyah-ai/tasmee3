@@ -85,6 +85,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         model.outbox.flush()
+        model.checkCatalog()
     }
 
     override fun onStop() {

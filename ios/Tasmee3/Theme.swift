@@ -129,14 +129,17 @@ enum Renames {
     static func cat(_ c: String) -> String { file?.cats[c] ?? c }
 
     static func migrate() {
+        for (old, new) in file?.titles ?? [:] { carry(old, to: new) }
+    }
+
+    /// Progress saved under a title the text no longer has.
+    static func carry(_ old: String, to new: String) {
         let d = UserDefaults.standard
-        for (old, new) in file?.titles ?? [:] {
-            for k in ["pos.", "done.", "weak."] {
-                guard let v = d.object(forKey: k + old) else { continue }
-                if d.object(forKey: k + new) == nil { d.set(v, forKey: k + new) }
-                d.removeObject(forKey: k + old)
-            }
-            if d.string(forKey: "lastTitle") == old { d.set(new, forKey: "lastTitle") }
+        for k in ["pos.", "done.", "weak."] {
+            guard let v = d.object(forKey: k + old) else { continue }
+            if d.object(forKey: k + new) == nil { d.set(v, forKey: k + new) }
+            d.removeObject(forKey: k + old)
         }
+        if d.string(forKey: "lastTitle") == old { d.set(new, forKey: "lastTitle") }
     }
 }

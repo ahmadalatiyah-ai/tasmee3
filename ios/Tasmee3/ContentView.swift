@@ -23,6 +23,9 @@ struct ContentView: View {
     @State private var cat = "الكل"
     /// Bumped when coming back from reading, so saved progress shows on the list.
     @State private var refresh = 0
+    /// A newer list was downloaded while reading; it shows once the reader is back.
+    @State private var newList = false
+    @Environment(\.scenePhase) private var phase
 
     var body: some View {
         ZStack {
@@ -39,6 +42,8 @@ struct ContentView: View {
         }
         .foregroundColor(Theme.ink)
         .onAppear(perform: setup)
+        .onChange(of: phase) { now in if now == .active { checkCatalog() } }
+        .onChange(of: reading) { _ in showNewList() }
         .sheet(isPresented: $showSettings, onDismiss: applySettings) {
             SettingsView(useHints: $useHints, onDevice: $onDevice, autoSkip: $autoSkip, session: session)
         }
@@ -46,6 +51,7 @@ struct ContentView: View {
             heardBy?.session = session
             heardBy?.prompt = nil
             refresh += 1
+            showNewList()
         }) { q in
             if let h = heardBy { QuizView(start: q, texts: texts, speech: speech, heardBy: h) }
         }
@@ -276,17 +282,9 @@ struct ContentView: View {
 
     private func setup() {
         guard texts.isEmpty else { return }
-        if let url = Bundle.main.url(forResource: "texts", withExtension: "json"),
-           let data = try? Data(contentsOf: url),
-           let arr = try? JSONDecoder().decode([TextItem].self, from: data) {
-            // Hidden for now at the owner's request; the texts stay in texts.json.
-            let hidden: Set<String> = ["دعاء الجوشن الكبير", "دعاء أبي حمزة الثمالي"]
-            bundled = arr.filter { !hidden.contains($0.title) }
-            userTexts = UserTexts.load()
-            rebuild()
-        } else {
-            speech.status = "ملف texts.json غير موجود في المشروع"
-        }
+        userTexts = UserTexts.load()
+        loadCatalog()
+        checkCatalog()
         let heard = HeardBy(session)
         heardBy = heard
         speech.onTaskStart = { heard.taskStarted() }
@@ -303,9 +301,39 @@ struct ContentView: View {
         applySettings()
     }
 
-    /// The list: your own texts first, then the app's.
+    /// The published list, or the texts the app came with.
+    private func loadCatalog() {
+        if let s = Catalog.saved() {
+            let mine = Set(userTexts.map(\.title))
+            for i in s.items { for old in i.old where !mine.contains(old) { Renames.carry(old, to: i.title) } }
+            bundled = s.items.map { TextItem(cat: $0.cat, title: $0.title, lines: $0.lines) }
+        } else if let arr = Catalog.shipped() {
+            // Hidden for now at the owner's request; the texts stay in texts.json.
+            let hidden: Set<String> = ["دعاء الجوشن الكبير", "دعاء أبي حمزة الثمالي"]
+            bundled = arr.filter { !hidden.contains($0.title) }
+        } else {
+            speech.status = "ملف texts.json غير موجود في المشروع"
+        }
+        rebuild()
+    }
+
+    private func checkCatalog() {
+        Task { @MainActor in
+            if await Catalog.update() { newList = true; showNewList() }
+        }
+    }
+
+    private func showNewList() {
+        guard newList, !reading, quiz == nil else { return }
+        newList = false
+        loadCatalog()
+        if cat != "نصوصي", !cats.contains(cat) { cat = "الكل" }
+    }
+
+    /// The list: your own texts first, then the app's (a text of yours hides one of the same name).
     private func rebuild() {
-        texts = userTexts + bundled
+        let mine = Set(userTexts.map(\.title))
+        texts = userTexts + bundled.filter { !mine.contains($0.title) }
         // Counting every text's words takes a moment: do it off the main thread so the
         // list answers taps straight away.
         let all = texts
@@ -318,7 +346,7 @@ struct ContentView: View {
 
     private func open(_ t: TextItem) {
         speech.stop()
-        if current?.title != t.title || session.words.isEmpty {
+        if current?.title != t.title || current?.lines != t.lines || session.words.isEmpty {
             current = t
             session.load(t)
             session.restore(Progress.done(t.title) ? 0 : Progress.pos(t.title))

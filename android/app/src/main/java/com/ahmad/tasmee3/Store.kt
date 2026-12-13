@@ -100,10 +100,15 @@ class Renames(context: Context) {
 
     fun migrate(d: SharedPreferences) {
         val titles = file?.optJSONObject("titles") ?: return
+        carry(d, titles.keys().asSequence().map { it to titles.getString(it) }.toList())
+    }
+
+    /** Progress saved under titles the texts no longer have: old to new. */
+    fun carry(d: SharedPreferences, titles: List<Pair<String, String>>) {
+        if (titles.isEmpty()) return
         val all = d.all
         d.edit().apply {
-            for (old in titles.keys()) {
-                val new = titles.getString(old)
+            for ((old, new) in titles) {
                 if (all["lastTitle"] == old) putString("lastTitle", new)
                 for (k in listOf("pos.", "done.", "weak.")) {
                     val v = all[k + old] ?: continue
@@ -140,8 +145,10 @@ object Texts {
     // Hidden for now at the owner's request, as on iOS; the texts stay in texts.json.
     private val hidden = setOf("دعاء الجوشن الكبير", "دعاء أبي حمزة الثمالي")
 
-    fun bundled(context: Context): List<TextItem> =
-        parse(context.assets.open("texts.json").bufferedReader().use { it.readText() }).filter { it.title !in hidden }
+    /** Every text in the app's own file. */
+    fun shipped(context: Context) = parse(context.assets.open("texts.json").bufferedReader().use { it.readText() })
+
+    fun bundled(context: Context): List<TextItem> = shipped(context).filter { it.title !in hidden }
 
     fun parse(json: String): List<TextItem> {
         val a = JSONArray(json)

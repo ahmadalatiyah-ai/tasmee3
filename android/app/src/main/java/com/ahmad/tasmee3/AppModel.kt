@@ -46,12 +46,15 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val speech = SpeechEngine(app)
     val live = LiveSession()
     private val store = UserTexts(app, renames)
+    private val catalog = Catalog(app)
+    /** A newer list was downloaded while reading; it shows once the reader is back. */
+    private var newList = false
 
     private var bundled by mutableStateOf(emptyList<TextItem>())
     var userTexts by mutableStateOf(emptyList<TextItem>())
         private set
-    /** The list: the reader's own texts first, then the app's. */
-    val texts get() = userTexts + bundled
+    /** The list: the reader's own texts first, then the app's (one of yours hides one of the same name). */
+    val texts: List<TextItem> get() { val mine = userTexts.map { it.title }.toSet(); return userTexts + bundled.filter { it.title !in mine } }
     val wordCounts = mutableStateMapOf<String, Int>()
 
     // Kept here so the list is as it was left after a reading.
@@ -85,15 +88,37 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     init {
         Theme.loadFonts(app.assets)
         viewModelScope.launch {
-            val (mine, all) = withContext(Dispatchers.IO) { store.load() to Texts.bundled(app) }
+            val (mine, all) = withContext(Dispatchers.IO) { store.load() to catalog.load() }
             userTexts = mine
-            bundled = all
-            count(mine + all)
+            show(all)
+            count(mine)
         }
         speech.onTaskStart = { quiz?.taskStarted() ?: live.act { taskStarted() } }
         speech.onWords = { words, final -> quiz?.heard(words, final) ?: heard(words, final) }
         speech.hints = { hintStrings((quiz?.live ?: live).now) }
         applySettings()
+    }
+
+    private suspend fun show(all: List<Catalog.Entry>) {
+        val mine = userTexts.map { it.title }.toSet()
+        renames.carry(getApplication<Application>().getSharedPreferences("progress", Application.MODE_PRIVATE),
+            all.flatMap { e -> e.old.filter { it !in mine }.map { it to e.text.title } })
+        bundled = all.map { it.text }
+        if (cat != ALL && cat != MINE && texts.none { it.cat == cat }) cat = ALL
+        count(bundled)
+    }
+
+    /** Looks for texts newly published from the control panel. */
+    fun checkCatalog() {
+        viewModelScope.launch {
+            if (withContext(Dispatchers.IO) { catalog.update() }) { newList = true; showNewList() }
+        }
+    }
+
+    private fun showNewList() {
+        if (!newList || screen != Screen.HOME) return
+        newList = false
+        viewModelScope.launch { show(withContext(Dispatchers.IO) { catalog.load() }) }
     }
 
     private suspend fun count(items: List<TextItem>) {
@@ -116,6 +141,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (over == Screen.SETTINGS) applySettings()
         if (over == Screen.QUIZ) { speech.stop(); quiz = null }
         over = null
+        showNewList()
     }
 
     // region the reader's own texts
@@ -209,6 +235,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         progress.recordWeak(live.now)
         over = null
         reading = false
+        showNewList()
     }
 
     fun revealWord() { live.act { revealWord() }; afterChange() }
