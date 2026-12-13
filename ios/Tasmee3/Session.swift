@@ -224,6 +224,7 @@ final class Session: ObservableObject {
         return false
     }
 
+    private static let farthest = 10
     private static let ibn: Set<String> = ["ابن", "بن"]
     private static let ibnHeard: Set<String> = ["ابناء", "ابنا", "ابن", "بن"]
     private func dropWaw(_ w: String) -> String { w.hasPrefix("و") && w.count > 2 ? String(w.dropFirst()) : w }
@@ -411,7 +412,7 @@ final class Session: ObservableObject {
     /// words in between were not caught: show them in grey and continue from there.
     /// If the word at `pos` had already been marked wrong, that one error stays.
     /// The more words passed over ("من قتالكم برئت" heard as "من قال لكم بارتي"), the more
-    /// heard words must fit after them; up to forty words can be passed over (the recogniser
+    /// heard words must fit after them; up to ten words can be passed over (the recogniser
     /// sometimes drops a whole phrase when it restarts after a pause). Words that already
     /// matched before `pos` are not enough (six new ones for a long jump, two for a short):
     /// in «وسعت كل شيء وبسلطانك الذي» the first three were read in their own place, and say nothing about a later «ملأت كل شيء وبسلطانك الذي».
@@ -431,7 +432,9 @@ final class Session: ObservableObject {
             pos += 3
             return true
         }
-        for skip in 1...40 where pos + skip < words.count {
+        // A reader who left out whole lines is held at the first of them; only following along
+        // («تجاوز الكلمات غير المسموعة», or the open text) goes further.
+        for skip in 1...(autoSkip ? 40 : Session.farthest) where pos + skip < words.count {
             // One missed word needs two long heard words after it ("اشهم" then
             // "وأتباعهم أولياءهم"); more missed words need more.
             // Past three words the reader (or the recogniser) dropped a whole phrase: six heard
