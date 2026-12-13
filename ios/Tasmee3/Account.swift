@@ -78,6 +78,7 @@ final class Account: ObservableObject {
         for name in [ProgressDoc.name, TextsDoc.name] {
             guard let (_, code) = await Cloud.send("DELETE", "users/\(u.uid)/data/\(name)", token: id), code == 200 else { throw Self.offline }
         }
+        guard let (_, code) = await Cloud.send("DELETE", "accounts/\(u.uid)", token: id), code == 200 else { throw Self.offline }
         _ = try await ask("accounts:delete", ["idToken": id])
         leave()
         SyncState.forget()
@@ -86,6 +87,7 @@ final class Account: ObservableObject {
     private func leave() {
         user = nil; token = ""; tokenEnds = .distantPast; syncFailed = false
         Keychain.write(nil)
+        UserDefaults.standard.removeObject(forKey: Self.seenKey)
     }
 
     private func keep(_ u: User) {
@@ -194,7 +196,22 @@ final class Account: ObservableObject {
         if let s = SyncState.load(), s.uid != uid { s.removeFromPhone(); SyncState.forget(); arrived += 1 }
         let a = await step(ProgressDoc.self, uid, \.progress)
         let b = await step(TextsDoc.self, uid, \.texts)
+        await tellSeen(uid)
         return a && b
+    }
+
+    private static let seenKey = "accountSeen"
+
+    /// Lets the control panel (admin/) list the accounts and when each was last used; at most every 6 hours.
+    private func tellSeen(_ uid: String) async {
+        let now = Self.now
+        guard user?.uid == uid, abs(now - UserDefaults.standard.integer(forKey: Self.seenKey)) > 6 * 3_600_000,
+              let id = try? await idToken(),
+              let u = (try? await ask("accounts:lookup", ["idToken": id]))?["users"] as? [[String: Any]], let me = u.first,
+              let email = me["email"] as? String, let created = Int("\(me["createdAt"] ?? "")") else { return }
+        let by = ((me["providerUserInfo"] as? [[String: Any]]) ?? []).compactMap { $0["providerId"] as? String }.sorted().joined(separator: " ")
+        guard await Cloud.put("accounts/\(uid)", ["email": email, "by": by, "app": "iOS", "created": created, "seen": now], token: id), user?.uid == uid else { return }
+        UserDefaults.standard.set(now, forKey: Self.seenKey)
     }
 
     private func step<D: SyncDoc>(_: D.Type, _ uid: String, _ at: WritableKeyPath<SyncState, D?>) async -> Bool {

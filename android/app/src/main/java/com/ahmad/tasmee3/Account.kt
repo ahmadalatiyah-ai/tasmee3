@@ -21,6 +21,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import kotlin.math.abs
 
 /** The phone's side of the account: what there is to keep, and how to change it. */
 interface Kept {
@@ -110,8 +111,8 @@ class Account(context: Context, private val scope: CoroutineScope, private val k
         // Firebase deletes an account only shortly after signing in: checked before anything goes.
         if (System.currentTimeMillis() / 1000 - signedInAt(id) >= 240) throw Problem("لحماية حسابك، سجّل الخروج ثم ادخل من جديد، وبعدها احذف الحساب مباشرةً.")
         settle()
-        for (name in listOf("progress", "texts"))
-            if (withContext(Dispatchers.IO) { Cloud.send("DELETE", "users/$u/data/$name", token = id) }?.first != 200) throw OFFLINE
+        for (path in listOf("users/$u/data/progress", "users/$u/data/texts", "accounts/$u"))
+            if (withContext(Dispatchers.IO) { Cloud.send("DELETE", path, token = id) }?.first != 200) throw OFFLINE
         ask("accounts:delete", JSONObject().put("idToken", id))
         leave()
         file.delete()
@@ -221,7 +222,20 @@ class Account(context: Context, private val scope: CoroutineScope, private val k
             { known, now -> ProgressDoc.local(kept.marks(), kept.lastTitle, known, now) }, ProgressDoc::merged) { r -> kept.put(r.p, r.last?.title) }
         val b = step(u, "texts", TextsDoc(), TextsDoc::parse, TextsDoc::toJson, { it.texts }, { s, x -> s.texts = x },
             { known, now -> TextsDoc.local(kept.texts, known, now) }, TextsDoc::merged) { r -> kept.texts = r.items(kept.texts) }
+        runCatching { tellSeen(u) }
         return a && b
+    }
+
+    /** Lets the control panel (admin/) list the accounts and when each was last used; at most every 6 hours. */
+    private suspend fun tellSeen(u: String) {
+        val now = System.currentTimeMillis()
+        if (uid != u || abs(now - d.getLong("seen", 0)) <= 6 * 3_600_000L) return
+        val id = idToken()
+        val me = ask("accounts:lookup", JSONObject().put("idToken", id)).getJSONArray("users").getJSONObject(0)
+        val p = me.optJSONArray("providerUserInfo")
+        val by = List(p?.length() ?: 0) { p!!.getJSONObject(it).optString("providerId") }.sorted().joinToString(" ")
+        val fields = mapOf("email" to me.getString("email"), "by" to by, "app" to "Android", "created" to me.getString("createdAt").toLong(), "seen" to now)
+        if (withContext(Dispatchers.IO) { Cloud.put("accounts/$u", fields, id) } && uid == u) d.edit().putLong("seen", now).apply()
     }
 
     /**

@@ -42,6 +42,14 @@ enum Cloud {
         return await request("POST", URL(string: "\(base)/\(docs):commit?key=\(key)"), token, body)?.1
     }
 
+    /// Writes the whole document, whatever was there. Text and whole numbers only.
+    static func put(_ path: String, _ fields: [String: Any], token: String) async -> Bool {
+        let name = (base.components(separatedBy: "/v1/").last ?? "") + "/\(docs)/\(path)"
+        let values = fields.mapValues { v in (v as? Int).map { ["integerValue": String($0)] } ?? ["stringValue": "\(v)"] }
+        guard let body = try? JSONSerialization.data(withJSONObject: ["writes": [["update": ["name": name, "fields": values] as [String: Any]]]]) else { return false }
+        return await request("POST", URL(string: "\(base)/\(docs):commit?key=\(key)"), token, body)?.1 == 200
+    }
+
     private static func request(_ method: String, _ u: URL?, _ token: String, _ body: Data?) async -> (Data, Int)? {
         guard let u else { return nil }
         var q = URLRequest(url: u, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
