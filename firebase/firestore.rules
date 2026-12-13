@@ -21,6 +21,14 @@ service cloud.firestore {
     match /drafts/{id} { allow read, write: if admin(); }
     match /history/{v} { allow read, create: if admin(); }
 
+    // What a signed-in reader keeps: progress, and the texts they added. Theirs alone.
+    match /users/{uid}/data/{id} {
+      function owner() { return request.auth != null && request.auth.uid == uid; }
+      allow get, delete: if owner();
+      allow create, update: if owner() && id in ['progress', 'texts']
+        && request.resource.data.keys().hasOnly(['json']) && request.resource.data.json is string;
+    }
+
     // Anyone using the app can send a report; only an admin can see them.
     match /reports/{id} {
       allow read, update, delete: if admin();

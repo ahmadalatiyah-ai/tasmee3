@@ -25,6 +25,7 @@ struct ContentView: View {
     @State private var refresh = 0
     /// A newer list was downloaded while reading; it shows once the reader is back.
     @State private var newList = false
+    @ObservedObject private var account = Account.shared
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
@@ -42,8 +43,20 @@ struct ContentView: View {
         }
         .foregroundColor(Theme.ink)
         .onAppear(perform: setup)
-        .onChange(of: phase) { now in if now == .active { checkCatalog() } }
-        .onChange(of: reading) { _ in showNewList() }
+        .onChange(of: phase) { now in 
+            if now == .active { checkCatalog() }
+            if now != .inactive { account.sync() }
+        }
+        .onChange(of: reading) { on in
+            if !on { showNewList(); account.sync() }
+        }
+        .onChange(of: account.arrived) { _ in
+            // Your own texts at once, so adding one now can't undo what came.
+            userTexts = UserTexts.load()
+            rebuild()
+            newList = true
+            showNewList()
+        }
         .sheet(isPresented: $showSettings, onDismiss: applySettings) {
             SettingsView(useHints: $useHints, onDevice: $onDevice, autoSkip: $autoSkip, session: session)
         }
@@ -59,6 +72,7 @@ struct ContentView: View {
             AddTextView(cats: addCats, taken: Set(texts.map(\.title))) { t in
                 userTexts.append(t)
                 UserTexts.save(userTexts)
+                account.sync()
                 rebuild()
                 cat = "نصوصي"
                 open(t)
@@ -71,6 +85,7 @@ struct ContentView: View {
                     UserTexts.save(userTexts)
                     Progress.clear(d.title)
                     if current?.title == d.title { current = nil; session.words = [] }
+                    account.sync()
                     rebuild()
                     if userTexts.isEmpty && cat == "نصوصي" { cat = "الكل" }
                 }
@@ -275,6 +290,7 @@ struct ContentView: View {
         guard let i = userTexts.firstIndex(where: { $0.title == t.title }) else { return }
         userTexts[i] = TextItem(cat: c, title: t.title, lines: t.lines)
         UserTexts.save(userTexts)
+        account.sync()
         rebuild()
     }
 
@@ -326,7 +342,11 @@ struct ContentView: View {
     private func showNewList() {
         guard newList, !reading, quiz == nil else { return }
         newList = false
+        // Opened again from what is saved, which may have come from another phone.
+        current = nil; session.words = []
         loadCatalog()
+        if userTexts.isEmpty, cat == "نصوصي" { cat = "الكل" }
+        refresh += 1
         if cat != "نصوصي", !cats.contains(cat) { cat = "الكل" }
     }
 

@@ -37,6 +37,35 @@ class Progress(context: Context) {
     fun weak(title: String): Set<Int> =
         d.getStringSet("weak.$title", null).orEmpty().mapNotNull { it.toIntOrNull() }.toSet()
 
+    // For the account (Sync.kt).
+
+    fun marks(): Map<String, Mark> = d.all.keys
+        .mapNotNull { k -> PARTS.firstOrNull { k.startsWith(it) }?.let { k.removePrefix(it) } }.distinct()
+        .associateWith { Mark(0, pos(it), done(it), weak(it).sorted()) }
+
+    fun put(marks: Map<String, Mark>, last: String?) {
+        val here = marks()
+        d.edit().apply {
+            for ((title, m) in marks) if (here[title]?.same(m) != true) {
+                putInt("pos.$title", m.pos)
+                putBoolean("done.$title", m.done)
+                putStringSet("weak.$title", m.weak.map { it.toString() }.toSet())
+            }
+            if (last != null) putString("lastTitle", last)
+        }.apply()
+        weakVersion += 1
+    }
+
+    fun remove(titles: Set<String>, last: Boolean) {
+        d.edit().apply {
+            for (t in titles) for (p in PARTS) remove(p + t)
+            if (last) remove("lastTitle")
+        }.apply()
+        weakVersion += 1
+    }
+
+    private companion object { val PARTS = listOf("pos.", "done.", "weak.") }
+
     /** Grows whenever weak words are saved, so screens showing them can look again. */
     var weakVersion by mutableIntStateOf(0)
         private set

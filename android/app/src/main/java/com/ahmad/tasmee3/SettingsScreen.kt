@@ -52,6 +52,9 @@ fun SettingsScreen(model: AppModel) {
     Column(Modifier.fillMaxSize().background(Theme.bg).statusBarsPadding().navigationBarsPadding()) {
         ScreenTitle("الإعدادات") { model.close() }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(22.dp)) {
+            Section("الحساب") {
+                Card { LinkRow(model.account.email ?: "سجّل الدخول لحفظ تقدّمك على كل أجهزتك", Theme.ink) { model.show(Screen.ACCOUNT) } }
+            }
             Section("المظهر") {
                 Segments(listOf(0 to "حسب الجهاز", 1 to "فاتح", 2 to "داكن"), set.look) { set.look = it }
             }

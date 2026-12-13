@@ -34,7 +34,7 @@ class LiveSession {
     }
 }
 
-enum class Screen { HOME, READING, RESULT, SETTINGS, ADD, QUIZ }
+enum class Screen { HOME, READING, RESULT, SETTINGS, ADD, QUIZ, ACCOUNT }
 
 class AppModel(app: Application) : AndroidViewModel(app) {
     private val renames = Renames(app).also { it.migrate(app.getSharedPreferences("progress", Application.MODE_PRIVATE)) }
@@ -47,6 +47,22 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val live = LiveSession()
     private val store = UserTexts(app, renames)
     private val catalog = Catalog(app)
+    val account = Account(app, viewModelScope, object : Kept {
+        override fun marks() = progress.marks()
+        override val lastTitle get() = progress.last
+        override var texts
+            get() = store.load()
+            set(items) = store.save(items)
+        override fun put(marks: Map<String, Mark>, last: String?) = progress.put(marks, last)
+        override fun remove(titles: Set<String>, last: Boolean) = progress.remove(titles, last)
+        override fun arrived() {
+            // Your own texts at once, so adding one now can't undo what came.
+            userTexts = store.load()
+            viewModelScope.launch { count(userTexts) }
+            newList = true
+            showNewList()
+        }
+    })
     /** A newer list was downloaded while reading; it shows once the reader is back. */
     private var newList = false
 
@@ -154,6 +170,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun add(t: TextItem) {
         userTexts = userTexts + t
         store.save(userTexts)
+        account.sync()
         viewModelScope.launch { count(listOf(t)) }
         cat = MINE
         over = null
@@ -163,6 +180,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun move(t: TextItem, to: String) {
         userTexts = userTexts.map { if (it.title == t.title) it.copy(cat = to) else it }
         store.save(userTexts)
+        account.sync()
     }
 
     fun delete(t: TextItem) {
@@ -170,6 +188,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         store.save(userTexts)
         progress.clear(t.title)
         wordCounts.remove(t.title)
+        account.sync()
         if (userTexts.isEmpty() && cat == MINE) cat = ALL
     }
 
@@ -236,6 +255,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         over = null
         reading = false
         showNewList()
+        account.sync()
     }
 
     fun revealWord() { live.act { revealWord() }; afterChange() }
