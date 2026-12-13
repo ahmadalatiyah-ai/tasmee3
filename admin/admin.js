@@ -5,6 +5,7 @@
 // published/current   { json }: the list the apps read — {v, at, items:[{id,title,cat,hash,old}]}
 // history/{v}         { v, json }: a copy of each published list, to go back to
 // reports/{id}        sent by the apps
+// helpers/{email}     who the head let in: everything here but the accounts and the helpers
 // accounts/{uid}      { email, by, app, created, seen }: written by the apps when a signed-in reader uses them
 import { config, SDK } from "./config.js";
 
@@ -80,7 +81,7 @@ function ask(title, content, buttons) {
 const S = {
   user: null, tab: "texts", drafts: new Map(), live: null, reports: [], open: null, goto: null,
   query: "", cat: "", form: null, loaded: false, showDone: false,
-  accounts: null, who: "all", whoQuery: "", listY: 0,
+  head: false, helpers: [], accounts: null, who: "all", whoQuery: "", listY: 0,
 };
 let stops = [];
 const dirty = () => !!S.form && !S.form.same();
@@ -118,13 +119,13 @@ function pending() {
 A.onAuthStateChanged(auth, async (u) => {
   stops.forEach((f) => f());
   stops = [];
-  Object.assign(S, { user: u, loaded: false, open: null, form: null, live: null, reports: [], accounts: null });
+  Object.assign(S, { user: u, loaded: false, open: null, form: null, live: null, reports: [], accounts: null, helpers: [], head: false, tab: "texts" });
   S.drafts.clear();
   if (!u) return drawLogin();
   $("app").replaceChildren(h("p.wait", {}, "جارٍ التحميل…"));
   try {
-    const me = await F.getDoc(F.doc(db, "admins", u.uid));
-    if (!me.exists()) return drawDenied(u);
+    S.head = (await F.getDoc(F.doc(db, "admins", u.uid))).exists();
+    if (!S.head && !(u.email && u.emailVerified && (await F.getDoc(F.doc(db, "helpers", u.email))).exists())) return drawDenied(u);
   } catch (e) { return drawFailed(e); }
   let first = 0;
   const ready = () => { first += 1; if (first >= 3) { S.loaded = true; draw(); } };
@@ -149,7 +150,7 @@ function drawLogin(msg) {
 }
 const signOut = () => A.signOut(auth);
 function drawDenied(u) {
-  $("app").replaceChildren(h("div.login", {}, h("h1", {}, "تسميع"), h("p", {}, "هذا الحساب غير مصرّح له بدخول لوحة التحكم."),
+  $("app").replaceChildren(h("div.login", {}, h("h1", {}, "تسميع"), h("p", {}, "هذا الحساب غير مصرّح له بدخول لوحة التحكم. اطلب من مدير التطبيق إضافة بريدك ثم أعد تحميل الصفحة."),
     h("p.hint", {}, u.email ?? "", h("br"), "رقم الحساب: ", h("code", { dir: "ltr" }, u.uid)), h("button", { onclick: signOut }, "الدخول بحساب آخر")));
 }
 function drawFailed(e) {
@@ -169,7 +170,7 @@ function draw() {
   } }, label, count ? h("span.count", {}, num(count)) : null);
   $("app").replaceChildren(
     h("header", {}, h("span.brand", {}, "تسميع"),
-      h("nav", {}, tab("texts", "النصوص"), tab("reports", "البلاغات", n), tab("accounts", "الحسابات"), tab("history", "الإصدارات")),
+      h("nav", {}, tab("texts", "النصوص"), tab("reports", "البلاغات", n), S.head ? tab("accounts", "الحسابات") : null, tab("history", "الإصدارات")),
       h("button.bare.who", { onclick: async () => { if (await leaveForm()) { S.form = null; signOut(); } } }, "خروج")),
     h("main", { id: "main" }));
   refresh();
@@ -324,6 +325,14 @@ function drawPane() {
       const clash = kept().find((x) => x.title === n.title && x.id !== d?.id);
       err.textContent = !n.title ? "اكتب عنوان النص." : !n.cat ? "اكتب التصنيف." : !n.text ? "النص فارغ." : clash ? "يوجد نص آخر بهذا العنوان." : new Blob([n.text]).size > 900000 ? "النص طويل جداً." : "";
       if (err.textContent) return false;
+      // Someone else saved this text while it was open here.
+      const cur = d && S.drafts.get(d.id);
+      if (d && (!cur || cur.deleted || ["title", "cat", "text", "hidden"].some((k) => cur[k] !== base[k]))) {
+        const a = await ask("تغيّر هذا النص أثناء تعديلك", h("p", {}, "حفظه شخص آخر بعد أن فتحته. إذا حفظت الآن فسيحلّ تعديلك محلّ تعديله."),
+          [["حفظ تعديلي", "mine", "bad"], ["فتح النسخة الأحدث وترك تعديلي", "theirs"], ["متابعة التحرير", null]]);
+        if (a === "theirs") { S.form = null; drawPane(); return false; }
+        if (a !== "mine") return false;
+      }
       save.disabled = true;
       try {
         n.hash = await hashOf(n.text);
@@ -606,15 +615,19 @@ function drawAccounts() {
     main.replaceChildren(h("p.wait", {}, "جارٍ التحميل…"));
     if (S.accounts === null) {
       S.accounts = undefined;
+      stops.push(F.onSnapshot(F.collection(db, "helpers"),
+        (s) => { S.helpers = s.docs.map((d) => d.id); if (S.tab === "accounts" && S.accounts) drawAccounts(); }, (e) => toast(explain(e))));
       stops.push(F.onSnapshot(F.query(F.collection(db, "accounts"), F.orderBy("seen", "desc"), F.limit(MOST)),
         (s) => { S.accounts = s.docs.map((d) => ({ ...d.data(), id: d.id })); if (S.tab === "accounts") drawAccounts(); },
         (e) => { S.accounts = null; if (S.tab === "accounts") main.replaceChildren(h("p.empty.err", {}, explain(e))); }));
     }
     return;
   }
-  if (!$("people")) main.replaceChildren(h("div.tiles", { id: "tiles" }),
+  if (!$("people")) main.replaceChildren(h("div.tiles", { id: "tiles" }), helpersCard(),
     h("input", { type: "search", placeholder: "ابحث بالبريد الإلكتروني", "aria-label": "بحث", value: S.whoQuery, oninput: (e) => { S.whoQuery = e.target.value; drawAccounts(); } }),
     h("div", { id: "people" }), h("p.hint", {}, "يظهر هنا من سجّل الدخول من الإصدار الأخير للتطبيق. من يستخدم التطبيق من دون حساب لا يُحسب."));
+  $("helpers").replaceChildren(...(S.helpers.length ? S.helpers.map((e) => h("div.row.helper", {}, h("bdi.grow", {}, e), h("button.bad", { onclick: () => dismiss(e) }, "سحب الصلاحية")))
+    : [h("p.hint", {}, "لم تُضف أحداً بعد.")]));
   const held = document.activeElement?.dataset?.who;
   $("tiles").replaceChildren(...Object.entries(GROUPS).map(([k, [label, about, has]]) => {
     const n = S.accounts.filter(has).length;
@@ -627,9 +640,40 @@ function drawAccounts() {
   const q = S.whoQuery.trim().toLowerCase();
   const shown = S.accounts.filter(GROUPS[S.who][2]).filter((a) => !q || a.email.toLowerCase().includes(q));
   $("people").replaceChildren(shown.length ? h("div.scroll", {}, h("table", {},
-    h("thead", {}, h("tr", {}, ["البريد الإلكتروني", "الحالة", "آخر استخدام", "تاريخ التسجيل", "طريقة الدخول", "الجهاز"].map((t) => h("th", { scope: "col" }, t)))),
+    h("thead", {}, h("tr", {}, ["البريد الإلكتروني", "الحالة", "آخر استخدام", "تاريخ التسجيل", "طريقة الدخول", "الجهاز", "لوحة التحكم"].map((t) => h("th", { scope: "col" }, t)))),
     h("tbody", {}, shown.map((a) => h("tr", {}, h("td", {}, h("bdi", {}, a.email)),
       h("td", {}, GROUPS.active[2](a) ? h("span.tag.green", {}, "نشط") : GROUPS.live[2](a) ? h("span.tag", {}, "فعّال") : h("span.tag.grey", {}, "غير فعّال")),
-      h("td", {}, when(a.seen)), h("td", {}, day(a.created)), h("td", {}, a.by.split(" ").map((b) => BY[b] ?? b).join("، ")), h("td", {}, a.app === "iOS" ? "آيفون" : "أندرويد")))))) :
+      h("td", {}, when(a.seen)), h("td", {}, day(a.created)), h("td", {}, a.by.split(" ").map((b) => BY[b] ?? b).join("، ")), h("td", {}, a.app === "iOS" ? "آيفون" : "أندرويد"),
+      h("td", {}, a.id === S.user.uid ? "المدير" : S.helpers.includes(a.email) ? h("span.tag.green", {}, "مساعد") : h("button.bare", { onclick: () => invite(a.email) }, "إعطاء الصلاحية"))))))) :
     h("p.empty", {}, S.accounts.length ? "لا توجد نتائج" : "لا توجد حسابات بعد."));
+}
+
+// ---------- helpers
+
+function helpersCard() {
+  const input = h("input", { type: "email", dir: "ltr", placeholder: "name@gmail.com", "aria-label": "بريد المساعد", autocomplete: "off" });
+  return h("form.card", { onsubmit: async (e) => { e.preventDefault(); if (await invite(input.value)) input.value = ""; }, noValidate: true },
+    h("h2", {}, "المساعدون في لوحة التحكم"), h("div", { id: "helpers" }),
+    h("div.row", { style: "margin-top:.8rem" }, h("div.grow", {}, input), h("button.main", { type: "submit" }, "إضافة مساعد")),
+    h("p.hint", {}, "يعدّل المساعد النصوص وينشرها ويعالج البلاغات. لا يرى الحسابات، ولا يضيف مساعدين."));
+}
+
+async function invite(typed) {
+  const email = typed.trim().toLowerCase();
+  if (!/^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/.test(email)) { toast("تأكد من كتابة البريد الإلكتروني."); return false; }
+  if (email === S.user.email) { toast("هذا بريدك، وأنت مدير اللوحة."); return false; }
+  if (S.helpers.includes(email)) { toast("هذا البريد مضاف من قبل."); return true; }
+  const ok = await ask("إعطاء صلاحية لوحة التحكم؟", [h("p", {}, h("bdi", {}, email)), h("p", {}, "سيتمكّن من تعديل النصوص وحذفها ونشرها لكل المستخدمين، ومن معالجة البلاغات.")],
+    [["إعطاء الصلاحية", true, "go"], ["إلغاء", null]]);
+  if (!ok) return false;
+  try { await F.setDoc(F.doc(db, "helpers", email), { at: Date.now() }); } catch (e) { toast(explain(e)); return false; }
+  const link = location.origin + location.pathname;
+  if (await ask("أُضيف المساعد", [h("p", {}, "أرسل إليه رابط اللوحة، ويدخل بزر Google مستخدماً هذا البريد نفسه."), h("p", { dir: "ltr" }, link)], [["نسخ الرابط", true, "main"], ["إغلاق", null]]))
+    navigator.clipboard.writeText(link).then(() => toast("نُسخ الرابط"), () => toast("تعذّر النسخ. انسخ الرابط من شريط العنوان."));
+  return true;
+}
+
+async function dismiss(email) {
+  if (!(await ask("سحب الصلاحية؟", h("p", {}, "لن يتمكّن ", h("bdi", {}, email), " من استخدام لوحة التحكم. ما عدّله من قبل يبقى كما هو."), [["سحب الصلاحية", true, "bad"], ["إلغاء", null]]))) return;
+  try { await F.deleteDoc(F.doc(db, "helpers", email)); toast("سُحبت الصلاحية"); } catch (e) { toast(explain(e)); }
 }

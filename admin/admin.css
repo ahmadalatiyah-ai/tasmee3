@@ -69,6 +69,8 @@ dialog h2{margin:0 0 .6rem;font-size:20px}
 .tile strong{font-size:34px;line-height:1.4}
 .tile small{font-weight:400;color:var(--sub)}
 .tile[aria-pressed=true]{background:var(--soft);border-color:var(--teal)}
+.card h2{margin:0 0 .4rem;font-size:18px}
+.helper{border-bottom:1px solid var(--line);padding:.4rem 0}
 .scroll{overflow-x:auto}
 table{width:100%;border-collapse:collapse;margin-top:.8rem}
 th,td{text-align:start;padding:.6rem .5rem;border-bottom:1px solid var(--line);white-space:nowrap}
