@@ -72,6 +72,9 @@ class Session {
     private var fresh = 0
     private var freshPos = 0
 
+    /** The recital starts over, or another text is loaded. */
+    var onReset: (() -> Unit)? = null
+
     /** Told about every event kept in [log]. */
     var onLog: ((String) -> Unit)? = null
 
@@ -108,6 +111,7 @@ class Session {
         fresh = 0; freshPos = 0
         message = START
         heardNow = ""
+        onReset?.invoke()
     }
 
     // region buttons
@@ -130,6 +134,26 @@ class Session {
             pos += 1
         }
         freshPos = pos
+        skipTrailingOptional()
+        checkFinish()
+    }
+
+    /** The reader listened and says these words were read right: the recogniser's slip, not theirs. */
+    fun forgive(ids: List<Int>) {
+        for (i in ids) {
+            if (i > pos || i >= words.size) continue
+            if (errAt.remove(i)) {
+                errs = maxOf(0, errs - 1)
+                errsBeforeBad = maxOf(0, errsBeforeBad - 1)
+            }
+            words[i] = words[i].copy(state = WState.SHOWN, revealed = false)
+            if (i == pos) {   // the word the reading is held up at: go on after it
+                pos += 1
+                badAt = null; rp = null
+                message = "أكمل من حيث توقّفت"
+            }
+        }
+        logEvent("قال القارئ إنها صحيحة: ${ids.joinToString(" ") { words[it].txt }}")
         skipTrailingOptional()
         checkFinish()
     }

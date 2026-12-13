@@ -2,6 +2,7 @@ package com.ahmad.tasmee3
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioFormat
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -30,6 +31,27 @@ class SpeechEngine(private val context: Context) {
     var onTaskStart: (() -> Unit)? = null
     /** Expected words, offered to the recogniser at the start of every task. */
     var hints: (() -> List<String>)? = null
+
+    /** Whether the reading should be kept this time, and who keeps it. */
+    var keep: (() -> Boolean)? = null
+    var onOpen: (() -> Unit)? = null
+    var onAudio: ((ByteArray, Int) -> Unit)? = null
+    var onClose: (() -> Unit)? = null
+    /** The app holds the microphone and passes the sound on; null when the recogniser holds it. */
+    private var mic: Mic? = null
+    private val prefs = context.getSharedPreferences("speech", Context.MODE_PRIVATE)
+    /** This phone's recogniser has heard sound passed on by the app. */
+    private var takesSound
+        get() = prefs.getBoolean(TAKES, false)
+        set(v) = prefs.edit().putBoolean(TAKES, v).apply()
+    /** Readings in which it didn't. One may be a noisy room, so it takes three to give up. */
+    private var refused
+        get() = prefs.getInt(REFUSED, 0)
+        set(v) = prefs.edit().putInt(REFUSED, v).apply()
+    /** The reading can't be kept on this phone. */
+    val cantKeep get() = Build.VERSION.SDK_INT < 33 || (!takesSound && refused >= 3)
+    /** Tasks in a row that heard nothing although someone was reading. */
+    private var deaf = 0
 
     private val main = Handler(Looper.getMainLooper())
     var useHints = true
@@ -60,8 +82,36 @@ class SpeechEngine(private val context: Context) {
         failStreak = 0
         // The notes end before the recogniser opens, so it never hears them.
         val asked = ++generation
-        if (tone && Tone.play(context)) main.postDelayed({ if (listening && asked == generation) beginTask() }, Tone.LENGTH_MS)
-        else beginTask()
+        if (tone && Tone.play(context)) main.postDelayed({ if (listening && asked == generation) open() }, Tone.LENGTH_MS)
+        else open()
+    }
+
+    private fun open() {
+        deaf = 0
+        if (!cantKeep && keep?.invoke() == true) {
+            onOpen?.invoke()
+            mic = Mic { b, n -> onAudio?.invoke(b, n) }.takeIf { it.open() }
+            if (mic == null) onClose?.invoke()
+        }
+        beginTask()
+    }
+
+    private fun closeMic() {
+        mic?.let { it.close(); onClose?.invoke() }
+        mic = null
+    }
+
+    /** A task is over. If the recogniser doesn't hear what the app passes on, let it have the microphone. */
+    private fun checkHearing(heard: Boolean) {
+        val m = mic ?: return
+        if (heard) { deaf = 0; if (!takesSound) takesSound = true; m.quiet(); return }
+        if (m.voiced > 2) deaf += 1
+        m.quiet()
+        if (deaf >= 2) {
+            Log.w("Tasmee3", "the recogniser doesn't hear the app's sound")
+            if (!takesSound) refused += 1
+            closeMic()
+        }
     }
 
     fun stop() {
@@ -69,6 +119,7 @@ class SpeechEngine(private val context: Context) {
         listening = false
         if (status == LISTENING) status = ""
         recognizer?.cancel()
+        closeMic()
         lastWords = emptyList()
     }
 
@@ -109,6 +160,12 @@ class SpeechEngine(private val context: Context) {
             // Recognisers that support it give one result after another without stopping.
             putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION,
                 RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS)
+            mic?.let {
+                putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, it.begin())
+                putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
+                putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
+                putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, Mic.RATE)
+            }
             if (useHints) putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, ArrayList(hints?.invoke().orEmpty()))
         }
     }
@@ -131,12 +188,14 @@ class SpeechEngine(private val context: Context) {
             if (w.isEmpty()) return
             failStreak = 0
             lastWords = w
+            checkHearing(true)
             onWords?.invoke(w, false)
         }
 
         private fun finished(b: Bundle?) {
             val w = words(b).ifEmpty { lastWords }
             lastWords = emptyList()
+            checkHearing(w.isNotEmpty())
             if (w.isNotEmpty()) { failStreak = 0; onWords?.invoke(w, true) }
         }
 
@@ -176,6 +235,8 @@ class SpeechEngine(private val context: Context) {
     }
 
     companion object {
+        private const val TAKES = "takesSound"
+        private const val REFUSED = "refusedSound"
         private const val LISTENING = "اقرأ الآن…"
         /** The engine in use, for the debug build's stand-in recogniser. */
         var current: SpeechEngine? = null
