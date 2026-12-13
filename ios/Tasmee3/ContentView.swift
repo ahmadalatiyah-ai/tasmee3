@@ -19,6 +19,7 @@ struct ContentView: View {
     @AppStorage("useHints") private var useHints = true
     @AppStorage("onDevice") private var onDevice = false
     @AppStorage("autoSkip") private var autoSkip = false
+    @AppStorage("strict") private var strict = false
     @State private var query = ""
     @State private var cat = "الكل"
     /// Bumped when coming back from reading, so saved progress shows on the list.
@@ -58,7 +59,7 @@ struct ContentView: View {
             showNewList()
         }
         .sheet(isPresented: $showSettings, onDismiss: applySettings) {
-            SettingsView(useHints: $useHints, onDevice: $onDevice, autoSkip: $autoSkip, session: session)
+            SettingsView(useHints: $useHints, onDevice: $onDevice, autoSkip: $autoSkip, strict: $strict, session: session)
         }
         .fullScreenCover(item: $quiz, onDismiss: {
             heardBy?.session = session
@@ -366,6 +367,7 @@ struct ContentView: View {
 
     private func open(_ t: TextItem) {
         speech.stop()
+        applySettings()
         if current?.title != t.title || current?.lines != t.lines || session.words.isEmpty {
             current = t
             session.load(t)
@@ -378,6 +380,7 @@ struct ContentView: View {
         speech.useHints = useHints
         speech.onDeviceOnly = onDevice
         session.autoSkip = autoSkip
+        session.strict = strict
     }
 
     /// Next words of the expected text, as hints for Apple's recogniser.

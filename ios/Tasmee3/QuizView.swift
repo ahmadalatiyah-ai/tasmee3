@@ -42,6 +42,7 @@ struct QuizView: View {
     private enum Source: String { case done, one, weak }
 
     @StateObject private var session = Session()
+    @AppStorage("strict") private var strict = false
     @State private var phase = Phase.setup
     @State private var cards: [QuizCard] = []
     @State private var at = 0
@@ -278,6 +279,7 @@ struct QuizView: View {
         let c = cards[i]
         at = i
         answered = false
+        session.strict = strict
         session.load(c.item, segs: Set(c.segs))
         session.restore(c.prompt)
         heardBy.prompt = c.prompt

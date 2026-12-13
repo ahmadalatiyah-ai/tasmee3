@@ -117,6 +117,7 @@ class QuizModel(private val app: AppModel, text: TextItem?, range: IntRange?) {
         val c = cards[i]
         live.act {
             autoSkip = app.settings.autoSkip
+            strict = app.settings.strict
             load(c.item, c.segs.toSet())
             restore(c.prompt)
         }

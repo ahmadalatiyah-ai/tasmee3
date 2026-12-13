@@ -50,6 +50,8 @@ class Session {
     var heardNow = ""
     val log = mutableListOf<String>()
     var autoSkip = false
+    /** Never move past a word that wasn't heard right or revealed (only optional [ ] text). */
+    var strict = false
     /** Title of the loaded text, so progress is only ever saved under the text it belongs to. */
     var title = ""
         private set
@@ -307,7 +309,7 @@ class Session {
     private fun align(hs: List<String>, from: Int): Aligned? {
         var e = from
         var i = 0
-        var subs = 1
+        var subs = if (strict) 0 else 1
         val passed = mutableListOf<Int>()
         while (i < hs.size) {
             val h = hs[i]
@@ -322,7 +324,7 @@ class Session {
             }
             // passed-over short or optional words
             var f = e
-            while (f < words.size && f - e < 2 && (words[f].n.length <= 2 || words[f].opt) && !same(h, f)) f += 1
+            while (f < words.size && f - e < 2 && ((words[f].n.length <= 2 && !strict) || words[f].opt) && !same(h, f)) f += 1
             if (f > e && f < words.size && same(h, f)) {
                 passed.addAll(e until f); e = f + 1; i += 1; continue
             }
@@ -356,7 +358,7 @@ class Session {
      * first three were read in their own place.
      */
     private fun resyncPastMissedWord(list: List<String>, k: Int, final: Boolean): Boolean {
-        if (k >= list.size) return false
+        if (strict || k >= list.size) return false
         // One word misheard in its place ("ومن" for "وابن") and the next two heard right
         // ("سيد الوصي…"): move on now. The reader sees the red word and may stop, so waiting
         // for more words would leave both waiting.
@@ -570,7 +572,7 @@ class Session {
                 } else if (same(heard, pos + 1) && h1.isNotEmpty() && same(h1, pos + 2)) {
                     rs = 2
                 }
-                if ((autoSkip || words[pos].n.length <= 2) && rs != 0 && !words[pos].opt) {
+                if (!strict && (autoSkip || words[pos].n.length <= 2) && rs != 0 && !words[pos].opt) {
                     logEvent("لم يُلتقط: ${words[pos].txt}")
                     badAt = null
                     markMissed(pos)
