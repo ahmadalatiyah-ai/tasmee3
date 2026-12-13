@@ -63,6 +63,12 @@ class Session {
     /** Words that got an error that wasn't later undone as a recognition slip. */
     val errAt = mutableSetOf<Int>()
     private var errPos = -1
+    /**
+     * Index in the task's word list after the last word that moved `pos`: only words from
+     * here on say where the reader is now. `freshPos` is the `pos` it belongs to.
+     */
+    private var fresh = 0
+    private var freshPos = 0
 
     /** Told about every event kept in [log]. */
     var onLog: ((String) -> Unit)? = null
@@ -71,6 +77,7 @@ class Session {
     fun taskStarted() {
         consumed = 0
         badAt = null
+        fresh = 0; freshPos = pos
     }
 
     val cursor: Int
@@ -96,6 +103,7 @@ class Session {
         for (i in words.indices) words[i] = words[i].copy(state = WState.HIDDEN, revealed = false, prior = false)
         errAt.clear(); errPos = -1
         pos = 0; errs = 0; rp = null; consumed = 0; finished = false; badAt = null
+        fresh = 0; freshPos = 0
         message = START
         heardNow = ""
     }
@@ -107,6 +115,7 @@ class Session {
         words[pos] = words[pos].copy(state = WState.SHOWN, revealed = true)
         logEvent("كشف يدوي: ${words[pos].txt}")
         pos += 1
+        freshPos = pos
         skipTrailingOptional()
         checkFinish()
     }
@@ -118,6 +127,7 @@ class Session {
             words[pos] = words[pos].copy(state = WState.SHOWN, revealed = true)
             pos += 1
         }
+        freshPos = pos
         skipTrailingOptional()
         checkFinish()
     }
@@ -260,6 +270,7 @@ class Session {
                 logEvent("تصحيح: «${words[pos].txt}» — تغيّر ترتيب ما سُمع")
             }
             consumed = base + d
+            fresh = consumed; freshPos = pos
             return
         }
     }
@@ -340,6 +351,9 @@ class Session {
      * words in between were not caught: mark them and continue from there.
      * The more words passed over, the more heard words must fit after them; up to forty words
      * can be passed over (the recogniser sometimes drops a whole phrase when it restarts).
+     * Words that already matched before `pos` are not enough (six new ones for a long jump,
+     * two for a short): in «وسعت كل شيء وبسلطانك الذي» the
+     * first three were read in their own place.
      */
     private fun resyncPastMissedWord(list: List<String>, k: Int, final: Boolean): Boolean {
         if (k >= list.size) return false
@@ -363,8 +377,8 @@ class Session {
             // One missed word needs two long heard words after it; more missed words need
             // more. Past three words a whole phrase was dropped: six heard words must fit.
             val need = if (skip <= 3) (if (final) 1 else 2) + skip else 6
-            for (st in maxOf(0, k - 12)..maxOf(0, k - need + 1)) {
-                if (k - st + 1 < need) continue
+            if (k - fresh + 1 < (if (skip <= 3) 2 else 6)) continue
+            for (st in maxOf(0, k - 12)..(k - need + 1)) {
                 val hs = normed(list, st, k)
                 if (hs.size < need) continue
                 if (!(hs.size >= 3 || (hs.all { it.length >= 4 } && (final || k < list.size - 1)))) continue
@@ -461,6 +475,7 @@ class Session {
         var k = consumed
         while (k < list.size) {
             if (pos >= words.size) return
+            if (pos != freshPos) { fresh = k; freshPos = pos }
             val heard = AR.norm(list[k])
             if (heard.isEmpty()) { consumed = k + 1; k += 1; continue }
             val isLast = k == list.size - 1 && !final
