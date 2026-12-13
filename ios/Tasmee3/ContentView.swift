@@ -4,6 +4,7 @@ import UIKit
 /// Root: the list of texts, and the reading screen on top of it.
 struct ContentView: View {
     @StateObject private var session = Session()
+    @StateObject private var voice = Voice()
     @StateObject private var speech = SpeechEngine()
     @State private var texts: [TextItem] = []
     @State private var bundled: [TextItem] = []
@@ -33,7 +34,7 @@ struct ContentView: View {
         ZStack {
             Theme.bg.ignoresSafeArea()
             if reading, let t = current {
-                ReadingView(session: session, speech: speech, item: t, refresh: refresh,
+                ReadingView(session: session, speech: speech, voice: voice, item: t, refresh: refresh,
                             onTest: { quiz = QuizStart(text: t, range: $0) }) {
                     withAnimation(.easeInOut(duration: 0.25)) { reading = false; refresh += 1 }
                 }
@@ -305,10 +306,17 @@ struct ContentView: View {
         let heard = HeardBy(session)
         heardBy = heard
         speech.onTaskStart = { heard.taskStarted() }
+        let main = session, voice = voice
+        main.onReset = { voice.clear() }
+        // Only a recital is kept, not a test.
+        speech.onOpen = { if heard.session === main { voice.begin($0, main) } }
+        speech.onAudio = { voice.add($0) }
+        speech.onClose = { voice.note(main); voice.end() }
         speech.onWords = { words, final in
             let session = heard.session
             session.heardNow = words.suffix(8).joined(separator: " ")
             heard.feed(words, final: final)
+            if session === main { voice.note(session) }
             if final {
                 LogFile.write("سُمع (نهائي): \(words.joined(separator: " ")) — الموضع \(session.pos)")
                 heard.taskStarted()
@@ -381,6 +389,7 @@ struct ContentView: View {
         speech.onDeviceOnly = onDevice
         session.autoSkip = autoSkip
         session.strict = strict
+        if !Voice.on { voice.clear() }
     }
 
     /// Next words of the expected text, as hints for Apple's recogniser.

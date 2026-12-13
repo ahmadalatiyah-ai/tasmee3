@@ -82,6 +82,8 @@ final class Session: ObservableObject {
     @Published var finished = false
     @Published var heardNow = ""            // raw text the recogniser last returned
     var log: [String] = []
+    /// The recital starts over, or another text is loaded.
+    var onReset: (() -> Void)?
     var autoSkip = false
     /// Never move past a word that wasn't heard right or revealed (only optional [ ] text).
     var strict = false
@@ -160,6 +162,7 @@ final class Session: ObservableObject {
         fresh = 0; freshPos = 0
         message = "اضغط الميكروفون وابدأ القراءة"
         heardNow = ""
+        onReset?()
     }
 
     // MARK: buttons
@@ -184,6 +187,26 @@ final class Session: ObservableObject {
             pos += 1
         }
         freshPos = pos
+        skipTrailingOptional()
+        checkFinish()
+    }
+
+    /// The reader listened and says these words were read right: the recogniser's slip, not theirs.
+    func forgive(_ ids: [Int]) {
+        for i in ids where i <= pos && i < words.count {
+            if errAt.remove(i) != nil {
+                errs = max(0, errs - 1)
+                errsBeforeBad = max(0, errsBeforeBad - 1)
+            }
+            words[i].state = .shown
+            words[i].revealed = false
+            if i == pos {   // the word the reading is held up at: go on after it
+                pos += 1
+                badAt = nil; rp = nil
+                message = "أكمل من حيث توقّفت"
+            }
+        }
+        logEvent("قال القارئ إنها صحيحة: \(ids.map { words[$0].txt }.joined(separator: " "))")
         skipTrailingOptional()
         checkFinish()
     }
