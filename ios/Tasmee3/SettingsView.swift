@@ -13,6 +13,7 @@ struct SettingsView: View {
     @Binding var useHints: Bool
     @Binding var onDevice: Bool
     @Binding var autoSkip: Bool
+    @Binding var strict: Bool
     @ObservedObject var session: Session
     @Environment(\.dismiss) private var dismiss
 
@@ -126,6 +127,8 @@ struct SettingsView: View {
                             divider
                             help("لماذا تظهر بعض الكلمات بالبرتقالي؟", "ربما نطقتها صحيحة ولم يتعرّف عليها الجهاز، خصوصاً الكلمات النادرة. راجعها في «مراجعة القراءة» وتأكد منها.")
                             divider
+                            help("ما هو «التسميع الدقيق»؟", "خيار في «متقدم». إذا شغّلته توقف التطبيق عند كل كلمة لم يسمعها صحيحة، ولم يتجاوزها حتى تعيدها أو تضغط «اكشف الكلمة». وقد يطلب منك إعادة كلمة قرأتها صحيحة إذا لم يتعرّف عليها الجهاز.")
+                            divider
                             help("ما هو «اختبرني»؟", "تظهر لك بداية مقطع من موضع عشوائي، وتكمله أنت من حفظك. كل كلمة تكشفها تُحسب خطأً، وفي النهاية ترى نتيجتك وتعيد الأسئلة التي أخطأت فيها.")
                             divider
                             help("النطاق والمراجعة", "من «النطاق» يمكنك تسميع مقاطع محددة فقط. وبعد الانتهاء، يعيد لك «راجع الأخطاء» المقاطع التي أخطأت فيها.")
@@ -140,6 +143,9 @@ struct SettingsView: View {
                             toggle("المعالجة على الجهاز فقط", "من دون إنترنت، ودقتها أقل غالباً", $onDevice)
                             divider
                             toggle("تجاوز الكلمات غير المسموعة تلقائياً", nil, $autoSkip)
+                                .disabled(strict).opacity(strict ? 0.4 : 1)
+                            divider
+                            toggle("التسميع الدقيق", "يتوقف عند كل كلمة حتى تقرأها صحيحة أو تكشفها، ولا يتجاوز شيئاً", $strict)
                             divider
                             Button {
                                 UIPasteboard.general.string = session.log.joined(separator: "\n")

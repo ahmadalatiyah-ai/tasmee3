@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
@@ -109,6 +110,8 @@ fun SettingsScreen(model: AppModel) {
                     HairLine()
                     Help("لماذا تظهر بعض الكلمات بالبرتقالي؟", "ربما نطقتها صحيحة ولم يتعرّف عليها الجهاز، خصوصاً الكلمات النادرة. راجعها في «مراجعة القراءة» وتأكد منها.")
                     HairLine()
+                    Help("ما هو «التسميع الدقيق»؟", "خيار في «متقدم». إذا شغّلته توقف التطبيق عند كل كلمة لم يسمعها صحيحة، ولم يتجاوزها حتى تعيدها أو تضغط «اكشف الكلمة». وقد يطلب منك إعادة كلمة قرأتها صحيحة إذا لم يتعرّف عليها الجهاز.")
+                    HairLine()
                     Help("ما هو «اختبرني»؟", "تظهر لك بداية مقطع من موضع عشوائي، وتكمله أنت من حفظك. كل كلمة تكشفها تُحسب خطأً، وفي النهاية ترى نتيجتك وتعيد الأسئلة التي أخطأت فيها.")
                     HairLine()
                     Help("النطاق والمراجعة", "من «النطاق» يمكنك تسميع مقاطع محددة فقط. وبعد الانتهاء، يعيد لك «راجع الأخطاء» المقاطع التي أخطأت فيها.")
@@ -120,7 +123,9 @@ fun SettingsScreen(model: AppModel) {
                     HairLine()
                     ToggleRow("التعرّف من دون إنترنت", "إذا كانت العربية محمّلة على الجهاز، ودقته أقل غالباً", set.offline) { set.offline = it }
                     HairLine()
-                    ToggleRow("تجاوز الكلمات غير المسموعة تلقائياً", null, set.autoSkip) { set.autoSkip = it }
+                    ToggleRow("تجاوز الكلمات غير المسموعة تلقائياً", null, set.autoSkip, enabled = !set.strict) { set.autoSkip = it }
+                    HairLine()
+                    ToggleRow("التسميع الدقيق", "يتوقف عند كل كلمة حتى تقرأها صحيحة أو تكشفها، ولا يتجاوز شيئاً", set.strict) { set.strict = it }
                     HairLine()
                     val log = model.live.now.log
                     Row(Modifier.fillMaxWidth().clickable { clipboard.setText(AnnotatedString(log.joinToString("\n"))); copied = true }
@@ -147,13 +152,13 @@ private fun LinkRow(text: String, color: androidx.compose.ui.graphics.Color, onC
 }
 
 @Composable
-private fun ToggleRow(title: String, sub: String?, on: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable { onChange(!on) }.padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 44.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+private fun ToggleRow(title: String, sub: String?, on: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.4f).clickable(enabled) { onChange(!on) }.padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 44.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 15.sp)
             if (sub != null) Text(sub, color = Theme.sub, fontSize = 12.sp, lineHeight = 17.sp)
         }
-        Toggle(on, onChange = onChange)
+        Toggle(on) { if (enabled) onChange(it) }
     }
 }
 

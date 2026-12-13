@@ -31,6 +31,7 @@ class ParityTest {
             val c = JSONObject(line)
             val s = Session()
             s.autoSkip = c.getBoolean("autoSkip")
+            s.strict = c.getBoolean("strict")
             s.load(texts.getValue(c.getString("title")), (c.getInt("from")..c.getInt("to")).toSet())
             val trace = c.getJSONArray("trace")
             c.getJSONArray("ops").forEachIndexed { i, o ->

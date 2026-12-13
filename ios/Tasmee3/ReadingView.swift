@@ -144,6 +144,7 @@ struct ReadingView: View {
     @State private var reporting: ReportTarget?
     @State private var suggesting = false
     @AppStorage("autoSkip") private var autoSkip = false
+    @AppStorage("strict") private var strict = false
     @State private var highlightWeak = Progress.highlightWeak
     @State private var weakSet: Set<Int> = []
     @State private var fullCount = 0
@@ -201,7 +202,7 @@ struct ReadingView: View {
         .sheet(item: $reporting) { ReportView(target: $0) }
         .sheet(isPresented: $suggesting) { SuggestView() }
         // Following along with the open text, a word the recogniser missed mustn't hold it up.
-        .onChange(of: peek) { session.autoSkip = autoSkip || $0 }
+        .onChange(of: peek) { session.autoSkip = autoSkip || $0; session.strict = strict && !$0 }
         .sheet(isPresented: $showResult) {
             ResultView(session: session, title: item.title,
                        onReview: { list in

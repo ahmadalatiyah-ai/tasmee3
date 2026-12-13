@@ -83,6 +83,8 @@ final class Session: ObservableObject {
     @Published var heardNow = ""            // raw text the recogniser last returned
     var log: [String] = []
     var autoSkip = false
+    /// Never move past a word that wasn't heard right or revealed (only optional [ ] text).
+    var strict = false
     /// Title of the loaded text, so progress is only ever saved under the text it belongs to.
     private(set) var title = ""
     var consumed = 0
@@ -348,7 +350,7 @@ final class Session: ObservableObject {
     }
 
     private func align(_ hs: [String], from: Int) -> (next: Int, passed: [Int])? {
-        var e = from, i = 0, subs = 1
+        var e = from, i = 0, subs = strict ? 0 : 1
         var passed: [Int] = []
         while i < hs.count {
             let h = hs[i]
@@ -363,7 +365,7 @@ final class Session: ObservableObject {
             }
             // passed-over short or optional words
             var f = e
-            while f < words.count && f - e < 2 && (words[f].n.count <= 2 || words[f].opt) && !same(h, f) { f += 1 }
+            while f < words.count && f - e < 2 && ((words[f].n.count <= 2 && !strict) || words[f].opt) && !same(h, f) { f += 1 }
             if f > e && f < words.count && same(h, f) {
                 passed += Array(e..<f); e = f + 1; i += 1; continue
             }
@@ -391,7 +393,7 @@ final class Session: ObservableObject {
     /// matched before `pos` are not enough (six new ones for a long jump, two for a short):
     /// in «وسعت كل شيء وبسلطانك الذي» the first three were read in their own place, and say nothing about a later «ملأت كل شيء وبسلطانك الذي».
     private func resyncPastMissedWord(_ list: [String], _ k: Int, final: Bool) -> Bool {
-        guard k < list.count else { return false }
+        guard !strict, k < list.count else { return false }
         // One word misheard in its place ("ومن" for "وابن") and the next two heard right
         // ("سيد الوصي…"): move on now. The reader sees the red word and may stop, so waiting
         // for more words would leave both waiting.
@@ -603,7 +605,7 @@ final class Session: ObservableObject {
                 } else if same(heard, pos + 1) && !h1.isEmpty && same(h1, pos + 2) {
                     rs = 2
                 }
-                if (autoSkip || words[pos].n.count <= 2) && rs != 0 && !words[pos].opt {
+                if !strict && (autoSkip || words[pos].n.count <= 2) && rs != 0 && !words[pos].opt {
                     logEvent("لم يُلتقط: \(words[pos].txt)")
                     badAt = nil
                     markMissed(pos)

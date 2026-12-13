@@ -89,7 +89,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** The whole text shows, to read along with. A word the recogniser missed mustn't hold that up. */
     var peek
         get() = peekNow
-        set(on) { peekNow = on; live.act { autoSkip = settings.autoSkip || on } }
+        set(on) { peekNow = on; live.act { autoSkip = settings.autoSkip || on; strict = settings.strict && !on } }
     /** Segments being read for a range or a review; null = the whole text. */
     var segs by mutableStateOf<Set<Int>?>(null)
         private set
@@ -145,7 +145,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         speech.useHints = settings.useHints
         speech.offline = settings.offline
         speech.tone = settings.tone
-        live.act { autoSkip = settings.autoSkip || peek }
+        live.act { autoSkip = settings.autoSkip || peek; strict = settings.strict && !peek }
     }
 
     fun show(s: Screen) {

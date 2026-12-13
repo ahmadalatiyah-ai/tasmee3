@@ -40,6 +40,7 @@ for _ in 0..<count {
     let a = pick(t.lines.count), b = min(t.lines.count - 1, a + pick(4))
     let s = Session()
     s.autoSkip = chance(0.3)
+    s.strict = chance(0.25)
     s.load(t, segs: Set(a...b))
     guard s.words.count > 3 else { continue }
     var ops: [[String: Any]] = [], trace: [[Int]] = []
@@ -88,7 +89,7 @@ for _ in 0..<count {
     }
     let code: [WState: String] = [.hidden: "h", .shown: "s", .bad: "b", .skipped: "k", .missed: "m"]
     let out: [String: Any] = [
-        "title": t.title, "from": a, "to": b, "autoSkip": s.autoSkip, "ops": ops, "trace": trace,
+        "title": t.title, "from": a, "to": b, "autoSkip": s.autoSkip, "strict": s.strict, "ops": ops, "trace": trace,
         "states": s.words.map { code[$0.state]! }.joined(), "errAt": s.errAt.sorted(), "weak": s.weakIDs,
         "weakSegs": s.weakSegs, "accuracy": s.accuracy ?? -1, "message": s.message, "log": s.log,
         "gids": s.words.map(\.gid), "norms": s.words.map(\.n).joined(separator: " "), "finished": s.finished,
