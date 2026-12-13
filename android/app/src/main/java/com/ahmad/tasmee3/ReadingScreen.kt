@@ -95,7 +95,7 @@ fun ReadingScreen(model: AppModel, item: TextItem) {
     var reporting by remember { mutableStateOf<Word?>(null) }
     val view = LocalView.current
 
-    ErrorBuzz(s.errs, set.haptics)
+    ErrorBuzz(s.errs, set.haptics, set.errorTone)
     DisposableEffect(model.speech.listening) {
         view.keepScreenOn = model.speech.listening
         onDispose { view.keepScreenOn = false }
@@ -151,14 +151,15 @@ fun ReadingScreen(model: AppModel, item: TextItem) {
     reporting?.let { ReportSheet(model.outbox, item.title, it) { reporting = null } }
 }
 
-/** A buzz when the number of errors grows. */
+/** A buzz and a sound, each if wanted, when the number of errors grows. */
 @Composable
-fun ErrorBuzz(errs: Int, on: Boolean) {
+fun ErrorBuzz(errs: Int, on: Boolean, sound: Boolean) {
     val view = LocalView.current
     var seen by remember { mutableIntStateOf(errs) }
     LaunchedEffect(errs) {
         if (on && errs > seen) view.performHapticFeedback(
             if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
+        if (sound && errs > seen) Tone.error(view.context)
         seen = errs
     }
 }

@@ -119,7 +119,7 @@ class Outbox(context: Context, private val scope: CoroutineScope) {
     }
 }
 
-private val reasons = listOf("أقولها صح وما يلقطها الميكروفون", "تنحسب غلط وأنا قايلها صح", "الكلمة أو التشكيل مكتوب غلط", "كلمة ناقصة أو زايدة", "شي ثاني")
+private val reasons = listOf("أنطقها صحيحة ولا يلتقطها الميكروفون", "تُحسب خطأً مع أنني نطقتها صحيحة", "خطأ في كتابة الكلمة أو تشكيلها", "كلمة ناقصة أو زائدة", "سبب آخر")
 
 /** «إبلاغ عن كلمة»: what is wrong with this word? */
 @Composable
@@ -141,7 +141,7 @@ fun ReportSheet(outbox: Outbox, text: String, word: Word, onDismiss: () -> Unit)
                 Box(Modifier.size(20.dp).border(if (on) 6.dp else 2.dp, if (on) Theme.teal else Theme.faint, CircleShape))
             }
         }
-        Field(note, "اكتب تفاصيل إذا تبي (اختياري)", { note = it }, singleLine = false, minHeight = 48)
+        Field(note, "اكتب التفاصيل إن أردت (اختياري)", { note = it }, singleLine = false, minHeight = 48)
     }
 }
 
@@ -152,7 +152,7 @@ fun SuggestSheet(outbox: Outbox, onDismiss: () -> Unit) {
     var note by remember { mutableStateOf("") }
     NoteSheet(outbox, "تواصل معنا", note.isNotBlank(), { outbox.addNote(kind, note.trim()) }, onDismiss) {
         Segments(listOf("اقتراح", "مشكلة", "شكوى").map { it to it }, kind) { kind = it }
-        Field(note, "اكتب لنا اللي ببالك…", { note = it }, singleLine = false, minHeight = 150)
+        Field(note, "اكتب لنا ما لديك…", { note = it }, singleLine = false, minHeight = 150)
     }
 }
 
@@ -168,19 +168,19 @@ private fun NoteSheet(outbox: Outbox, title: String, ready: Boolean, onSave: () 
             if (saved) {
                 if (outbox.sending) {
                     CircularProgressIndicator(Modifier.padding(top = 10.dp).size(52.dp), color = Theme.teal)
-                    Text("نرسل ملاحظتك…", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text("جارٍ إرسال ملاحظتك…", fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 } else if (outbox.items.isEmpty()) {
                     Icon(Icons.Filled.CheckCircle, null, tint = Theme.teal, modifier = Modifier.padding(top = 10.dp).size(52.dp))
                     Text("وصلتنا ملاحظتك، شكراً لك", fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 } else {
-                    Text("انحفظت ملاحظتك", Modifier.padding(top = 10.dp), fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Text("ما قدرنا نرسلها الحين. بنرسلها لما تفتح التطبيق ويكون فيه إنترنت.", color = Theme.sub, fontSize = 14.sp, textAlign = TextAlign.Center)
+                    Text("حُفظت ملاحظتك", Modifier.padding(top = 10.dp), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text("تعذّر إرسالها الآن. ستُرسل عندما تفتح التطبيق مع توفّر الإنترنت.", color = Theme.sub, fontSize = 14.sp, textAlign = TextAlign.Center)
                 }
                 BigButton("تم", Look.FILLED, Modifier.fillMaxWidth(), onClick = onDismiss)
             } else {
                 content()
                 BigButton("إرسال", Look.FILLED, Modifier.fillMaxWidth(), enabled = ready) { onSave(); saved = true }
-                Text("توصلنا ملاحظتك عبر نموذج Google، بدون اسمك ولا إيميلك.", color = Theme.sub, fontSize = 12.sp, textAlign = TextAlign.Center)
+                Text("تصلنا ملاحظتك عبر نموذج Google، من دون اسمك أو بريدك الإلكتروني.", color = Theme.sub, fontSize = 12.sp, textAlign = TextAlign.Center)
             }
         }
     }

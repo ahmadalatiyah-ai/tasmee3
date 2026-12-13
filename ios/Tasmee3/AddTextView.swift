@@ -42,7 +42,7 @@ struct AddTextView: View {
                             .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
                             .overlay(RoundedRectangle(cornerRadius: 14).stroke(titleTaken ? Theme.red : Theme.line))
                         if titleTaken {
-                            Text("فيه نص بهالعنوان، اختر عنوان ثاني").font(.system(size: 12.5)).foregroundColor(Theme.red)
+                            Text("يوجد نص بهذا العنوان، اختر عنواناً آخر").font(.system(size: 12.5)).foregroundColor(Theme.red)
                         }
                     }
 
@@ -68,7 +68,7 @@ struct AddTextView: View {
                     field("النص") {
                         ZStack(alignment: .topLeading) {
                             if body_.isEmpty {
-                                Text("الصق النص هنا. كل سطر مقطع، وإذا لصقته كتلة وحدة يتقسّم تلقائياً عند الفواصل.")
+                                Text("الصق النص هنا. كل سطر مقطع، وإذا لصقته كتلة واحدة فسيُقسَّم تلقائياً عند الفواصل.")
                                     .font(.system(size: 15)).foregroundColor(Theme.faint)
                                     .padding(.horizontal, 18).padding(.vertical, 16)
                                     .allowsHitTesting(false)
@@ -83,7 +83,7 @@ struct AddTextView: View {
                         .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
                         .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.line))
                         if !segs.isEmpty && wordTotal == 0 {
-                            Text("ما فيه كلمات عربية في النص").font(.system(size: 12.5)).foregroundColor(Theme.red)
+                            Text("لا توجد كلمات عربية في النص").font(.system(size: 12.5)).foregroundColor(Theme.red)
                         } else if !segs.isEmpty {
                             Text("\(arNum(segs.count)) مقطع · \(arNum(wordTotal)) كلمة")
                                 .font(.system(size: 12.5)).foregroundColor(Theme.sub)
@@ -92,7 +92,7 @@ struct AddTextView: View {
 
                     HStack(alignment: .top, spacing: 8) {
                         Image(systemName: "info.circle").foregroundColor(Theme.gold)
-                        Text("راجع النص من مصدر موثوق قبل التسميع. تقدر تحط الكلمات الاختيارية بين [ ].")
+                        Text("راجع النص من مصدر موثوق قبل التسميع. يمكنك وضع الكلمات الاختيارية بين [ ].")
                             .font(.system(size: 13)).foregroundColor(Theme.noteInk)
                     }
                     .padding(12)

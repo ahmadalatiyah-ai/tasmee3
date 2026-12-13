@@ -31,7 +31,7 @@ struct ResultView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(session.finished ? (session.weakIDs.isEmpty ? "ما شاء الله، بدون ولا غلط" : "أحسنت، أكملت النص") : title)
+                        Text(session.finished ? (session.weakIDs.isEmpty ? "ما شاء الله، بلا أي خطأ" : "أحسنت، أكملت النص") : title)
                             .font(Theme.text(26, bold: true))
                         Text(summaryLine).font(.system(size: 14)).foregroundColor(Theme.sub)
                     }
@@ -39,12 +39,12 @@ struct ResultView: View {
                     HStack(spacing: 8) {
                         stat(arNum(good), "صحيحة", Theme.teal)
                         stat(arNum(session.missedCount), "لم تُسمع", Theme.orange)
-                        stat(arNum(revealed), "كشفتها", Theme.ink.opacity(0.7))
+                        stat(arNum(revealed), "مكشوفة", Theme.ink.opacity(0.7))
                         stat(arNum(session.errs), "أخطاء", Theme.red)
                     }
 
                     if session.weakSegs.isEmpty {
-                        Text(session.pos == 0 ? "ابدأ القراءة وبتطلع هنا الكلمات اللي تحتاج مراجعة." : "ما فيه كلمات تحتاج مراجعة لين الحين.")
+                        Text(session.pos == 0 ? "ابدأ القراءة وستظهر هنا الكلمات التي تحتاج إلى مراجعة." : "لا توجد كلمات تحتاج إلى مراجعة حتى الآن.")
                             .font(.system(size: 14)).foregroundColor(Theme.sub)
                             .padding(.top, 10)
                     } else {

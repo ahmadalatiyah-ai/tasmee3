@@ -39,20 +39,20 @@ fun ResultScreen(model: AppModel) {
         ScreenTitle(if (s.finished) "النتيجة" else "مراجعة") { model.close() }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
             item {
-                Text(if (!s.finished) s.title else if (s.weakIDs.isEmpty()) "ما شاء الله، بدون ولا غلط" else "أحسنت، أكملت النص",
+                Text(if (!s.finished) s.title else if (s.weakIDs.isEmpty()) "ما شاء الله، بلا أي خطأ" else "أحسنت، أكملت النص",
                     fontFamily = Theme.amiri, fontSize = 26.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold)
                 Text(listOfNotNull(s.accuracy?.let { "الدقة ${arNum(it)}٪" }, "وصلت ${arNum(s.pos)} من ${arNum(s.words.size)} كلمة").joinToString(" · "),
                     color = Theme.sub, fontSize = 14.sp)
                 Row(Modifier.padding(vertical = 18.dp), Arrangement.spacedBy(8.dp)) {
                     Stat(good, "صحيحة", Theme.teal, Modifier.weight(1f))
                     Stat(s.missedCount, "لم تُسمع", Theme.orange, Modifier.weight(1f))
-                    Stat(passed.count { it.revealed }, "كشفتها", Theme.ink.copy(alpha = 0.7f), Modifier.weight(1f))
+                    Stat(passed.count { it.revealed }, "مكشوفة", Theme.ink.copy(alpha = 0.7f), Modifier.weight(1f))
                     Stat(s.errs, "أخطاء", Theme.red, Modifier.weight(1f))
                 }
                 Text(when {
                     again.isNotEmpty() -> "للمراجعة"
-                    s.pos == 0 -> "ابدأ القراءة وبتطلع هنا الكلمات اللي تحتاج مراجعة."
-                    else -> "ما فيه كلمات تحتاج مراجعة لين الحين."
+                    s.pos == 0 -> "ابدأ القراءة وستظهر هنا الكلمات التي تحتاج إلى مراجعة."
+                    else -> "لا توجد كلمات تحتاج إلى مراجعة حتى الآن."
                 }, color = Theme.sub, fontSize = 13.5.sp)
             }
             items(again) { SegmentRow(s, it) }

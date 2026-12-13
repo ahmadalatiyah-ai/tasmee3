@@ -10,28 +10,35 @@ import kotlin.math.exp
 import kotlin.math.min
 import kotlin.math.sin
 
-/** The two soft notes heard when listening starts; the same as ios/Tasmee3/Tone.swift. */
+/** The soft notes heard when listening starts, and after a wrong word; the same as ios/Tasmee3/Tone.swift. */
 object Tone {
     const val LENGTH_MS = 420L
     private const val RATE = 44_100
     private var track: AudioTrack? = null
 
-    private val pcm: ShortArray by lazy {
+    private val start by lazy { make(listOf(0.0 to 659.26, 0.13 to 987.77), 0.3) }
+    private val error by lazy { make(listOf(0.0 to 329.63, 0.12 to 246.94), 0.4) }
+
+    private fun make(notes: List<Pair<Double, Double>>, level: Double): ShortArray {
         val length = LENGTH_MS / 1000.0
-        ShortArray((RATE * length).toInt()) { i ->
+        return ShortArray((RATE * length).toInt()) { i ->
             val t = i.toDouble() / RATE
             var v = 0.0
-            for ((start, f) in listOf(0.0 to 659.26, 0.13 to 987.77)) if (t >= start) {
+            for ((start, f) in notes) if (t >= start) {
                 val u = t - start
                 val w = 2 * PI * f * u
                 v += min(u / 0.012, 1.0) * exp(-u * 11) * (sin(w) + 0.25 * sin(2 * w))
             }
-            (v * min(1.0, (length - t) / 0.04) * 0.3 * Short.MAX_VALUE).toInt().coerceIn(-32768, 32767).toShort()
+            (v * min(1.0, (length - t) / 0.04) * level * Short.MAX_VALUE).toInt().coerceIn(-32768, 32767).toShort()
         }
     }
 
     /** False when the phone is on silent: then there is nothing to wait for. */
-    fun play(context: Context): Boolean {
+    fun play(context: Context) = play(context, start)
+
+    fun error(context: Context) = play(context, error)
+
+    private fun play(context: Context, pcm: ShortArray): Boolean {
         val audio = context.getSystemService(AudioManager::class.java)
         if (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return false
         return runCatching {

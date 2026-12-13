@@ -79,17 +79,17 @@ fun HomeScreen(model: AppModel) {
             }
             item("cats") { Categories(cats, cat) { model.cat = it } }
             if (cat == MINE) item("mine") {
-                Text("اضغط مطوّلاً على نص عشان تنقله لتصنيف ثاني أو تحذفه", color = Theme.sub, fontSize = 12.5.sp, modifier = Modifier.padding(horizontal = 20.dp))
+                Text("اضغط مطوّلاً على نص لنقله إلى تصنيف آخر أو حذفه", color = Theme.sub, fontSize = 12.5.sp, modifier = Modifier.padding(horizontal = 20.dp))
             }
             items(shown, key = { it.title }) { TextRow(model, it, showCat = cat == ALL) { deleting = it } }
             if (shown.isEmpty() && texts.isNotEmpty()) item("none") {
-                Box(Modifier.fillMaxWidth().padding(top = 40.dp), Alignment.Center) { Text("ما فيه نص بهالاسم", color = Theme.sub) }
+                Box(Modifier.fillMaxWidth().padding(top = 40.dp), Alignment.Center) { Text("لا يوجد نص بهذا الاسم", color = Theme.sub) }
             }
         }
         BottomBar(model)
     }
     deleting?.let { t ->
-        Confirm("تحذف «${t.title}»؟", "حذف", "ما تقدر ترجعه بعد الحذف.", onYes = { model.delete(t) }, onDismiss = { deleting = null })
+        Confirm("هل تريد حذف «${t.title}»؟", "حذف", "لا يمكن استرجاعه بعد الحذف.", onYes = { model.delete(t) }, onDismiss = { deleting = null })
     }
 }
 
@@ -131,7 +131,7 @@ private fun ContinueCard(model: AppModel) {
             .clip(RoundedCornerShape(22.dp)).background(Theme.tealCard).ornament().clickable { model.open(t) }.padding(18.dp),
         Arrangement.spacedBy(4.dp),
     ) {
-        Text("أكمل من حيث وقفت", color = Theme.onTealSoft, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text("أكمل من حيث توقّفت", color = Theme.onTealSoft, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         TitleText(t.title, 24f, weight = FontWeight.Bold, color = Theme.onTeal)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Bar(p.toFloat() / total, Color.White.copy(alpha = 0.12f), Modifier.weight(1f), Color(0xFF5FC2A6))
@@ -197,7 +197,7 @@ private fun TextRow(model: AppModel, t: TextItem, showCat: Boolean, onDelete: ()
         }
         HairLine()
         DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(14.dp), containerColor = Theme.box) {
-            DropdownMenuItem({ Text("انقل لتصنيف ثاني", color = Theme.ink) }, { menu = false; moving = true })
+            DropdownMenuItem({ Text("انقل إلى تصنيف آخر", color = Theme.ink) }, { menu = false; moving = true })
             DropdownMenuItem({ Text("حذف", color = Theme.red) }, { menu = false; onDelete() })
         }
     }

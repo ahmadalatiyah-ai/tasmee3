@@ -52,7 +52,7 @@ class SpeechEngine(private val context: Context) {
     fun start() {
         if (listening) return
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-            status = "التعرف على الكلام غير موجود على هذا الجهاز (ثبّت تطبيق Google)."
+            status = "التعرف على الكلام غير متوفر على هذا الجهاز (ثبّت تطبيق Google)."
             return
         }
         listening = true
@@ -161,7 +161,7 @@ class SpeechEngine(private val context: Context) {
                     recognizer = null
                     if (failStreak < 4) restart(300L * failStreak)
                     else if (error == SpeechRecognizer.ERROR_NETWORK || error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT)
-                        fail("ما فيه اتصال بالإنترنت، والتعرف على الكلام يحتاجه.")
+                        fail("لا يوجد اتصال بالإنترنت، وهو مطلوب للتعرف على الكلام.")
                     else fail("التعرف على الكلام لا يعمل على هذا الجهاز الآن ($error).")
                 }
             }

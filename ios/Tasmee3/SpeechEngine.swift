@@ -70,6 +70,8 @@ final class SpeechEngine: NSObject, ObservableObject {
         do {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.record, mode: .measurement, options: .duckOthers)
+            // Off by default while recording: without it a wrong word neither buzzes nor sounds.
+            try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
             try session.setActive(true, options: .notifyOthersOnDeactivation)
             let input = self.engine.inputNode
             let format = input.outputFormat(forBus: 0)

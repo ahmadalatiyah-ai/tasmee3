@@ -79,30 +79,30 @@ private fun Setup(model: AppModel, q: QuizModel) {
         ScreenTitle("اختبرني") { model.close() }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(20.dp)) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Theme.tealCard).ornament().padding(18.dp), Arrangement.spacedBy(6.dp)) {
-                Text("كيف يشتغل؟", color = Theme.onTealSoft, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                Text("يطلع لك بداية مقطع من مكان عشوائي، وانت تكمّل الباقي من حفظك. كل كلمة تكشفها تنحسب غلط.",
+                Text("كيف يعمل؟", color = Theme.onTealSoft, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("تظهر لك بداية مقطع من موضع عشوائي، وتكمل أنت الباقي من حفظك. كل كلمة تكشفها تُحسب خطأً.",
                     color = Theme.onTeal, fontSize = 14.5.sp, lineHeight = 25.sp)
             }
-            Section("من وين أختبرك؟") {
+            Section("مصدر الأسئلة") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SourceRow(q, QuizModel.Source.ONE, "نص واحد", q.textLabel, q.text != null) {
-                        Text("غيّر", color = Theme.tealSoft, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold,
+                        Text("تغيير", color = Theme.tealSoft, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button) { picking = true }.padding(horizontal = 12.dp, vertical = 12.dp))
                     }
-                    SourceRow(q, QuizModel.Source.DONE, "كل اللي خلصته",
-                        if (q.done.isEmpty()) "ما خلصت ولا نص لين الحين" else "النصوص اللي عليها «تم» · ${arNum(q.done.size)}", q.done.isNotEmpty())
+                    SourceRow(q, QuizModel.Source.DONE, "كل ما أتممته",
+                        if (q.done.isEmpty()) "لم تُتمّ أي نص حتى الآن" else "النصوص التي عليها «تم» · ${arNum(q.done.size)}", q.done.isNotEmpty())
                     SourceRow(q, QuizModel.Source.WEAK, "مقاطعي الضعيفة",
-                        if (q.weakCount == 0) "ما عندك مقاطع ضعيفة" else "اللي غلطت فيها قبل · ${arNum(q.weakCount)}", q.weakCount > 0)
+                        if (q.weakCount == 0) "ليست لديك مقاطع ضعيفة" else "ما أخطأت فيه من قبل · ${arNum(q.weakCount)}", q.weakCount > 0)
                 }
             }
             Section("عدد الأسئلة") {
                 Segments(listOf(5, 10, 15, 20).map { it to arNum(it) }, model.settings.quizCount) { model.settings.quizCount = it; q.nothing = false }
             }
             Section("طول كل سؤال") {
-                Segments(listOf(1 to "مقطع", 2 to "مقطعين", 3 to "٣ مقاطع"), model.settings.quizLength) { model.settings.quizLength = it; q.nothing = false }
+                Segments(listOf(1 to "مقطع", 2 to "مقطعان", 3 to "٣ مقاطع"), model.settings.quizLength) { model.settings.quizLength = it; q.nothing = false }
             }
         }
-        if (q.nothing) Text("المقاطع هنا قصيرة وما تكفي لسؤال. اختر نص أو نطاق أكبر.", color = Theme.orange, fontSize = 13.sp,
+        if (q.nothing) Text("المقاطع هنا قصيرة ولا تكفي لسؤال. اختر نصاً أو نطاقاً أكبر.", color = Theme.orange, fontSize = 13.sp,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
         BottomButtons { BigButton("ابدأ الاختبار", Look.FILLED, Modifier.weight(1f), enabled = q.canBegin) { q.begin() } }
     }
@@ -144,14 +144,14 @@ private fun Asking(model: AppModel, q: QuizModel) {
     BackHandler { leaving = true }
     val s = q.live.now
     val last = q.results.lastOrNull()
-    ErrorBuzz(s.errs, model.settings.haptics)
+    ErrorBuzz(s.errs, model.settings.haptics, model.settings.errorTone)
     if (q.answered && last?.ok == true) SuccessBuzz(q.at, model.settings.haptics)
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             RoundButton(Icons.Filled.Close, "إنهاء الاختبار") { leaving = true }
             Text("سؤال ${arNum(q.at + 1)} من ${arNum(q.cards.size)}", Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Text("صح ${arNum(q.results.count { it.ok })}", color = Theme.tealSoft, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            Text("صحيح: ${arNum(q.results.count { it.ok })}", color = Theme.tealSoft, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.background(Theme.tealBg, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 5.dp))
         }
         Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(4.dp)) {
@@ -177,12 +177,12 @@ private fun Asking(model: AppModel, q: QuizModel) {
     if (leaving) AlertDialog(
         onDismissRequest = { leaving = false },
         containerColor = Theme.sheet, titleContentColor = Theme.ink,
-        title = { Text("تنهي الاختبار؟", fontSize = 18.sp, fontWeight = FontWeight.Bold) },
+        title = { Text("هل تريد إنهاء الاختبار؟", fontSize = 18.sp, fontWeight = FontWeight.Bold) },
         confirmButton = {
-            if (q.results.isNotEmpty()) TextButton({ leaving = false; q.finish() }) { Text("شوف نتيجتي", color = Theme.teal) }
-            TextButton({ leaving = false; model.close() }) { Text("اطلع", color = Theme.red) }
+            if (q.results.isNotEmpty()) TextButton({ leaving = false; q.finish() }) { Text("عرض نتيجتي", color = Theme.teal) }
+            TextButton({ leaving = false; model.close() }) { Text("إنهاء", color = Theme.red) }
         },
-        dismissButton = { TextButton({ leaving = false }) { Text("كمّل", color = Theme.soft) } },
+        dismissButton = { TextButton({ leaving = false }) { Text("متابعة", color = Theme.soft) } },
     )
 }
 
@@ -222,17 +222,17 @@ private fun tint(w: Word, wrong: Boolean): Color? = when {
 private fun note(model: AppModel, q: QuizModel): Pair<String, Color> {
     val r = q.results.lastOrNull()
     if (q.answered && r != null) return when {
-        r.mistakes == 1 -> "غلط واحد في هذا السؤال" to Theme.red
-        r.mistakes > 1 -> "الأغلاط في هذا السؤال: ${arNum(r.mistakes)}" to Theme.red
-        r.missed > 0 -> "كلمات ما سمعتها زين: ${arNum(r.missed)} (بالبرتقالي)" to Theme.orange
-        else -> "ممتاز، بدون ولا غلط" to Theme.teal
+        r.mistakes == 1 -> "خطأ واحد في هذا السؤال" to Theme.red
+        r.mistakes > 1 -> "الأخطاء في هذا السؤال: ${arNum(r.mistakes)}" to Theme.red
+        r.missed > 0 -> "كلمات لم تُسمع جيداً: ${arNum(r.missed)} (بالبرتقالي)" to Theme.orange
+        else -> "ممتاز، بلا أي خطأ" to Theme.teal
     }
     val s = q.live.now
     return when {
-        s.words.getOrNull(s.pos)?.state == WState.BAD -> "غلط، أعد الكلمة أو اضغط «اكشف كلمة»" to Theme.red
-        model.speech.listening -> "كمّل من حفظك…" to Theme.sub
+        s.words.getOrNull(s.pos)?.state == WState.BAD -> "خطأ، أعد الكلمة أو اضغط «اكشف كلمة»" to Theme.red
+        model.speech.listening -> "أكمل من حفظك…" to Theme.sub
         model.speech.status.isNotEmpty() -> model.speech.status to Theme.sub
-        else -> "اضغط الميكروفون وكمّل من حفظك" to Theme.sub
+        else -> "اضغط الميكروفون وأكمل من حفظك" to Theme.sub
     }
 }
 
@@ -247,7 +247,7 @@ private fun Result(model: AppModel, q: QuizModel) {
         ScreenTitle("نتيجة الاختبار") { model.close() }
         Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("${arNum(good)} من ${arNum(q.results.size)}", color = Theme.teal, fontSize = 46.sp, fontWeight = FontWeight.Bold)
-            Text(if (q.wrong.isEmpty()) "ما شاء الله، بدون ولا غلط" else if (good * 10 >= q.results.size * 7) "أحسنت" else "يبيلها مراجعة",
+            Text(if (q.wrong.isEmpty()) "ما شاء الله، بلا أي خطأ" else if (good * 10 >= q.results.size * 7) "أحسنت" else "تحتاج إلى مراجعة",
                 fontFamily = Theme.amiri, fontSize = 24.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold)
         }
         LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp)) { items(q.results) { ResultRow(it) } }
@@ -269,10 +269,10 @@ private fun ResultRow(r: QuizResult) {
             Text("${r.card.item.title} · مقطع ${arNum(r.card.segs.first + 1)}", color = Theme.sub, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(when {
-            r.skipped -> "تخطّيته"
-            r.mistakes > 0 -> "أغلاط: ${arNum(r.mistakes)}"
+            r.skipped -> "تم تخطّيه"
+            r.mistakes > 0 -> "أخطاء: ${arNum(r.mistakes)}"
             r.missed > 0 -> "لم تُسمع: ${arNum(r.missed)}"
-            else -> "صح"
+            else -> "صحيح"
         }, color = if (r.ok) Theme.teal else if (r.skipped || r.mistakes > 0) Theme.red else Theme.orange, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
     }
     HairLine()

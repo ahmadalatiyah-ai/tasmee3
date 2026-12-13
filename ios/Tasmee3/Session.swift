@@ -224,7 +224,7 @@ final class Session: ObservableObject {
         guard p > 0, p <= words.count else { return }
         for q in 0..<p { words[q].state = words[q].opt ? .skipped : .shown; words[q].prior = true }
         pos = p
-        message = "أكمل من حيث وقفت"
+        message = "أكمل من حيث توقّفت"
         checkFinish()
     }
 
@@ -625,7 +625,7 @@ final class Session: ObservableObject {
                 logEvent("خطأ عند «\(words[pos].txt)» (\(pos)) سُمع: \(list[k]) — آخر ما سُمع: \(list.suffix(8).joined(separator: " "))")
                 words[pos].state = .bad
                 consumed = k + 1; k += 1
-                message = "غلط، أعد الكلمة أو اضغط اكشف الكلمة"
+                message = "خطأ، أعد الكلمة أو اضغط «اكشف الكلمة»"
             }
         }
     }

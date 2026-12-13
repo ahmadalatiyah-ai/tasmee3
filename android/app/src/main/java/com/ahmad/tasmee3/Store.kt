@@ -72,6 +72,7 @@ class Settings(context: Context) {
     var offline by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }
     var autoSkip by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }
     var tone by Kept(true, d::getBoolean) { k, v -> putBoolean(k, v) }
+    var errorTone by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }
     /** 0: like the phone, 1: light, 2: dark. */
     var look by Kept(0, d::getInt) { k, v -> putInt(k, v) }
     var quizCount by Kept(10, d::getInt) { k, v -> putInt(k, v) }

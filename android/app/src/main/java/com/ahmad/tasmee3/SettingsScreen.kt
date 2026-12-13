@@ -48,12 +48,12 @@ fun SettingsScreen(model: AppModel) {
     var suggesting by remember { mutableStateOf(false) }
     var clearing by remember { mutableStateOf(false) }
     if (suggesting) SuggestSheet(model.outbox) { suggesting = false }
-    if (clearing) Confirm("تمسح الملاحظات اللي ما انرسلت؟", "امسح", onYes = { model.outbox.clear() }, onDismiss = { clearing = false })
+    if (clearing) Confirm("هل تريد مسح الملاحظات التي لم تُرسل؟", "مسح", onYes = { model.outbox.clear() }, onDismiss = { clearing = false })
     Column(Modifier.fillMaxSize().background(Theme.bg).statusBarsPadding().navigationBarsPadding()) {
         ScreenTitle("الإعدادات") { model.close() }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(22.dp)) {
             Section("المظهر") {
-                Segments(listOf(0 to "مثل التلفون", 1 to "فاتح", 2 to "داكن"), set.look) { set.look = it }
+                Segments(listOf(0 to "حسب الجهاز", 1 to "فاتح", 2 to "داكن"), set.look) { set.look = it }
             }
             Section("حجم الخط") {
                 Card(Modifier.padding(16.dp)) {
@@ -69,17 +69,19 @@ fun SettingsScreen(model: AppModel) {
                 }
             }
             Section("الكشف بعد القراءة") {
-                Segments(listOf(false to "كلمة كلمة", true to "الجملة كاملة"), set.bySentence) { set.bySentence = it }
-                Text(if (set.bySentence) "تظهر كلمات المقطع كلها لما تكمّله، عشان ما تشوف وانت تقرا." else "تظهر كل كلمة بعد ما تقراها.",
+                Segments(listOf(false to "كلمة بكلمة", true to "الجملة كاملة"), set.bySentence) { set.bySentence = it }
+                Text(if (set.bySentence) "تظهر كلمات المقطع كلها بعد إتمامه، كي لا تراها أثناء القراءة." else "تظهر كل كلمة بعد أن تقرأها.",
                     color = Theme.sub, fontSize = 12.5.sp)
             }
             Section("القراءة") {
                 Card {
                     ToggleRow("إظهار التشكيل", "الحركات على الكلمات", set.tashkeel) { set.tashkeel = it }
                     HairLine()
-                    ToggleRow("نغمة البداية", "نغمة خفيفة لما يبدأ الميكروفون يسمع. ما تطلع إذا التلفون صامت", set.tone) { set.tone = it }
+                    ToggleRow("نغمة البداية", "نغمة خفيفة عند بدء الاستماع. لا تُسمع إذا كان الجهاز صامتاً", set.tone) { set.tone = it }
                     HairLine()
-                    ToggleRow("اهتزاز عند الخطأ", "التلفون يهتز لما تغلط بكلمة", set.haptics) { set.haptics = it }
+                    ToggleRow("اهتزاز عند الخطأ", "يهتز الجهاز عندما تخطئ في كلمة", set.haptics) { set.haptics = it }
+                    HairLine()
+                    ToggleRow("صوت عند الخطأ", "نغمة قصيرة عندما تخطئ في كلمة. لا تُسمع إذا كان الجهاز صامتاً", set.errorTone) { set.errorTone = it }
                 }
             }
             Section("تواصل معنا") {
@@ -87,40 +89,40 @@ fun SettingsScreen(model: AppModel) {
                     LinkRow("اقتراح أو مشكلة أو شكوى", Theme.ink) { suggesting = true }
                     if (model.outbox.items.isNotEmpty()) {
                         HairLine()
-                        LinkRow(if (model.outbox.sending) "نرسل ملاحظاتك…" else "ملاحظات ما انرسلت (${arNum(model.outbox.items.size)}). حاول مرة ثانية", Theme.teal) { model.outbox.flush() }
+                        LinkRow(if (model.outbox.sending) "جارٍ إرسال ملاحظاتك…" else "ملاحظات لم تُرسل (${arNum(model.outbox.items.size)}). أعد المحاولة", Theme.teal) { model.outbox.flush() }
                         HairLine()
-                        LinkRow("امسح الملاحظات اللي ما انرسلت", Theme.red) { clearing = true }
+                        LinkRow("مسح الملاحظات التي لم تُرسل", Theme.red) { clearing = true }
                     }
                 }
-                Text("إذا كلمة فيها مشكلة، اضغط عليها مطوّلاً وانت تقرا واختر «إبلاغ عن الكلمة».", color = Theme.sub, fontSize = 12.5.sp, lineHeight = 18.sp)
+                Text("إذا وجدت مشكلة في كلمة، فاضغط عليها مطوّلاً أثناء القراءة واختر «إبلاغ عن الكلمة».", color = Theme.sub, fontSize = 12.5.sp, lineHeight = 18.sp)
             }
             Section("مساعدة") {
                 Card {
-                    Help("كيف أسمّع؟", "اختر نص، اضغط الميكروفون واقرا من حفظك. كل كلمة تقولها صح تظهر. إذا علقت اضغط «تلميح» عشان يطلع أول حرف، أو «اكشف الكلمة».")
+                    Help("كيف أبدأ التسميع؟", "اختر نصاً، ثم اضغط الميكروفون واقرأ من حفظك. تظهر كل كلمة تنطقها صحيحة. وإذا نسيت كلمة فاضغط «تلميح» ليظهر أول حرف منها، أو «اكشف الكلمة».")
                     HairLine()
-                    Help("وش معنى الألوان؟", "لون الكتابة العادي: قريتها صح. الأحمر: غلط. البرتقالي: التطبيق ما سمعها وكمّل. الرمادي: نص اختياري بين [ ]. الأصفر: كلمات غلطت فيها قبل.")
+                    Help("ما معنى الألوان؟", "لون الكتابة العادي: قراءة صحيحة. الأحمر: خطأ. البرتقالي: كلمة لم يسمعها التطبيق فتجاوزها. الرمادي: نص اختياري بين [ ]. الأصفر: كلمات أخطأت فيها من قبل.")
                     HairLine()
-                    Help("أبي أقرا والنص ظاهر", "اضغط «إظهار الكل» وبعدها الميكروفون. النص يطلع كله، والكلمة اللي وصلتها تتظلل وتمشي معك.")
+                    Help("كيف أقرأ والنص ظاهر؟", "اضغط «إظهار الكل» ثم الميكروفون. يظهر النص كله، وتُظلَّل الكلمة التي وصلت إليها وتتقدّم معك.")
                     HairLine()
-                    Help("ليش بعض الكلمات برتقالية؟", "يمكن قلتها صح والتلفون ما فهمها، خصوصاً الكلمات النادرة. راجعها في «مراجعة» وتأكد منها.")
+                    Help("لماذا تظهر بعض الكلمات بالبرتقالي؟", "ربما نطقتها صحيحة ولم يتعرّف عليها الجهاز، خصوصاً الكلمات النادرة. راجعها في «مراجعة القراءة» وتأكد منها.")
                     HairLine()
-                    Help("وش هو «اختبرني»؟", "يطلع لك بداية مقطع من مكان عشوائي وانت تكمّله من حفظك. كل كلمة تكشفها تنحسب غلط، وفي الآخر تشوف نتيجتك وتعيد الأسئلة اللي غلطت فيها.")
+                    Help("ما هو «اختبرني»؟", "تظهر لك بداية مقطع من موضع عشوائي، وتكمله أنت من حفظك. كل كلمة تكشفها تُحسب خطأً، وفي النهاية ترى نتيجتك وتعيد الأسئلة التي أخطأت فيها.")
                     HairLine()
-                    Help("النطاق والمراجعة", "من «النطاق» تقدر تسمّع مقاطع معينة بس. وبعد ما تخلص، «راجع الأخطاء» يعيد لك المقاطع اللي غلطت فيها.")
+                    Help("النطاق والمراجعة", "من «النطاق» يمكنك تسميع مقاطع محددة فقط. وبعد الانتهاء، يعيد لك «راجع الأخطاء» المقاطع التي أخطأت فيها.")
                 }
             }
             Section("متقدم") {
                 Card {
-                    ToggleRow("تلميح النص المتوقع", "يساعد التلفون يتعرف على الكلمات النادرة", set.useHints) { set.useHints = it }
+                    ToggleRow("تزويد الجهاز بالنص المتوقع", "يساعد في التعرّف على الكلمات النادرة", set.useHints) { set.useHints = it }
                     HairLine()
-                    ToggleRow("التعرف بدون إنترنت", "إذا كانت العربية منزّلة في التلفون، وغالباً أقل دقة", set.offline) { set.offline = it }
+                    ToggleRow("التعرّف من دون إنترنت", "إذا كانت العربية محمّلة على الجهاز، ودقته أقل غالباً", set.offline) { set.offline = it }
                     HairLine()
-                    ToggleRow("تخطي تلقائي للكلمات الضائعة", null, set.autoSkip) { set.autoSkip = it }
+                    ToggleRow("تجاوز الكلمات غير المسموعة تلقائياً", null, set.autoSkip) { set.autoSkip = it }
                     HairLine()
                     val log = model.live.now.log
                     Row(Modifier.fillMaxWidth().clickable { clipboard.setText(AnnotatedString(log.joinToString("\n"))); copied = true }
                         .padding(horizontal = 16.dp).heightIn(min = 54.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (copied) "نسخت السجل ✓" else "نسخ سجل الجلسة", Modifier.weight(1f), fontSize = 15.sp)
+                        Text(if (copied) "نُسخ السجل ✓" else "نسخ سجل الجلسة", Modifier.weight(1f), fontSize = 15.sp)
                         Text("${arNum(log.size)} حدث", color = Theme.sub, fontSize = 12.5.sp)
                     }
                 }

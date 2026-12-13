@@ -53,7 +53,7 @@ struct RangeSheet: View {
                 segPicker("إلى مقطع", $to)
             }
             Text(savedPos > 0
-                 ? "وقفت عند الكلمة \(arNum(savedPos)) من \(arNum(total)) · النص فيه \(arNum(item.lines.count)) مقطعاً"
+                 ? "توقّفت عند الكلمة \(arNum(savedPos)) من \(arNum(total)) · النص فيه \(arNum(item.lines.count)) مقطعاً"
                  : "النص فيه \(arNum(item.lines.count)) مقطعاً")
                 .font(.system(size: 13)).foregroundColor(Theme.sub)
 
@@ -90,8 +90,8 @@ struct RangeSheet: View {
             }
 
             HStack(spacing: 8) {
-                outline("من حيث وقفت", enabled: savedPos > 0) { onResume(); dismiss() }
-                outline("النص كامل") { onFull(); dismiss() }
+                outline("من حيث توقّفت", enabled: savedPos > 0) { onResume(); dismiss() }
+                outline("النص كاملاً") { onFull(); dismiss() }
                 outline("مسح التقدم", danger: true) { confirmClear = true }
             }
             Spacer(minLength: 0)
@@ -100,7 +100,7 @@ struct RangeSheet: View {
         .foregroundColor(Theme.ink)
         .background(Theme.sheet.ignoresSafeArea())
         .environment(\.layoutDirection, .rightToLeft)
-        .confirmationDialog("تمسح المكان اللي وقفت عنده في «\(item.title)»؟", isPresented: $confirmClear, titleVisibility: .visible) {
+        .confirmationDialog("هل تريد مسح موضع توقّفك في «\(item.title)»؟", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("مسح التقدم", role: .destructive) { onClear(); dismiss() }
             Button("إلغاء", role: .cancel) {}
         }

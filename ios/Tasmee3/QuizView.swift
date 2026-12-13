@@ -81,7 +81,7 @@ struct QuizView: View {
         .onDisappear { speech.stop() }
         .onChange(of: session.finished) { f in if f && phase == .asking { answer(skipped: false) } }
         .onChange(of: session.errs) { [old = session.errs] new in
-            if haptics && new > old { UINotificationFeedbackGenerator().notificationOccurred(.error) }
+            if new > old { Tone.error(haptics: haptics) }
         }
         .sheet(isPresented: $picking) {
             TextPicker(texts: texts, selected: text?.title) { t in
@@ -89,10 +89,10 @@ struct QuizView: View {
                 text = t; source = .one
             }
         }
-        .confirmationDialog("تنهي الاختبار؟", isPresented: $leaving, titleVisibility: .visible) {
-            if !results.isEmpty { Button("شوف نتيجتي") { speech.stop(); withAnimation { phase = .result } } }
-            Button("اطلع من الاختبار", role: .destructive) { dismiss() }
-            Button("كمّل الاختبار", role: .cancel) {}
+        .confirmationDialog("هل تريد إنهاء الاختبار؟", isPresented: $leaving, titleVisibility: .visible) {
+            if !results.isEmpty { Button("عرض نتيجتي") { speech.stop(); withAnimation { phase = .result } } }
+            Button("إنهاء الاختبار", role: .destructive) { dismiss() }
+            Button("متابعة الاختبار", role: .cancel) {}
         }
     }
 
@@ -170,8 +170,8 @@ struct QuizView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("كيف يشتغل؟").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.onTealSoft)
-                        Text("يطلع لك بداية مقطع من مكان عشوائي، وانت تكمّل الباقي من حفظك. كل كلمة تكشفها تنحسب غلط.")
+                        Text("كيف يعمل؟").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.onTealSoft)
+                        Text("تظهر لك بداية مقطع من موضع عشوائي، وتكمل أنت الباقي من حفظك. كل كلمة تكشفها تُحسب خطأً.")
                             .font(.system(size: 14.5)).lineSpacing(5).foregroundColor(Theme.onTeal)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -179,20 +179,20 @@ struct QuizView: View {
                     .background(Theme.tealCard.overlay(Ornament()))
                     .clipShape(RoundedRectangle(cornerRadius: 20))
 
-                    section("من وين أختبرك؟") {
+                    section("مصدر الأسئلة") {
                         VStack(spacing: 8) {
                             sourceRow(.one, "نص واحد", textLabel, enabled: text != nil) {
                                 Button { picking = true } label: {
-                                    Text("غيّر").font(.system(size: 13.5, weight: .semibold)).foregroundColor(Theme.tealSoft)
+                                    Text("تغيير").font(.system(size: 13.5, weight: .semibold)).foregroundColor(Theme.tealSoft)
                                         .padding(.horizontal, 12).frame(height: 44)
                                 }
-                                .accessibilityLabel("غيّر النص")
+                                .accessibilityLabel("تغيير النص")
                             }
-                            sourceRow(.done, "كل اللي خلصته",
-                                      doneTexts.isEmpty ? "ما خلصت ولا نص لين الحين" : "النصوص اللي عليها «تم» · \(arNum(doneTexts.count))",
+                            sourceRow(.done, "كل ما أتممته",
+                                      doneTexts.isEmpty ? "لم تُتمّ أي نص حتى الآن" : "النصوص التي عليها «تم» · \(arNum(doneTexts.count))",
                                       enabled: !doneTexts.isEmpty) { EmptyView() }
                             sourceRow(.weak, "مقاطعي الضعيفة",
-                                      weakCount == 0 ? "ما عندك مقاطع ضعيفة" : "اللي غلطت فيها قبل · \(arNum(weakCount))",
+                                      weakCount == 0 ? "ليست لديك مقاطع ضعيفة" : "ما أخطأت فيه من قبل · \(arNum(weakCount))",
                                       enabled: weakCount > 0) { EmptyView() }
                         }
                     }
@@ -200,7 +200,7 @@ struct QuizView: View {
                         segments([5, 10, 15, 20].map { ($0, arNum($0)) }, $count)
                     }
                     section("طول كل سؤال") {
-                        segments([(1, "مقطع"), (2, "مقطعين"), (3, "٣ مقاطع")], $length)
+                        segments([(1, "مقطع"), (2, "مقطعان"), (3, "٣ مقاطع")], $length)
                     }
                 }
                 .padding(.horizontal, 20).padding(.vertical, 8)
@@ -208,7 +208,7 @@ struct QuizView: View {
 
             VStack(spacing: 8) {
                 if nothing {
-                    Text("المقاطع هنا قصيرة وما تكفي لسؤال. اختر نص أو نطاق أكبر.")
+                    Text("المقاطع هنا قصيرة ولا تكفي لسؤال. اختر نصاً أو نطاقاً أكبر.")
                         .font(.system(size: 13)).foregroundColor(Theme.orange)
                 }
                 Button { begin() } label: { filled("ابدأ الاختبار") }
@@ -313,7 +313,7 @@ struct QuizView: View {
                     roundButton("xmark", "إنهاء الاختبار") { leaving = true }
                     Text("سؤال \(arNum(at + 1)) من \(arNum(cards.count))").font(.system(size: 18, weight: .bold))
                     Spacer()
-                    Text("صح \(arNum(results.filter(\.ok).count))")
+                    Text("صحيح: \(arNum(results.filter(\.ok).count))")
                         .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.tealSoft)
                         .padding(.horizontal, 10).padding(.vertical, 5)
                         .background(RoundedRectangle(cornerRadius: 10).fill(Theme.tealBg))
@@ -398,18 +398,18 @@ struct QuizView: View {
     private var note: (String, Color) {
         if answered, let r = results.last {
             if r.mistakes > 0 {
-                return (r.mistakes == 1 ? "غلط واحد في هذا السؤال" : "الأغلاط في هذا السؤال: \(arNum(r.mistakes))", Theme.red)
+                return (r.mistakes == 1 ? "خطأ واحد في هذا السؤال" : "الأخطاء في هذا السؤال: \(arNum(r.mistakes))", Theme.red)
             }
-            if r.missed > 0 { return ("كلمات ما سمعتها زين: \(arNum(r.missed)) (بالبرتقالي)", Theme.orange) }
-            return ("ممتاز، بدون ولا غلط", Theme.teal)
+            if r.missed > 0 { return ("كلمات لم تُسمع جيداً: \(arNum(r.missed)) (بالبرتقالي)", Theme.orange) }
+            return ("ممتاز، بلا أي خطأ", Theme.teal)
         }
         if session.pos < session.words.count, session.words[session.pos].state == .bad {
-            return ("غلط، أعد الكلمة أو اضغط «اكشف كلمة»", Theme.red)
+            return ("خطأ، أعد الكلمة أو اضغط «اكشف كلمة»", Theme.red)
         }
         if !speech.listening {
-            return (speech.status.isEmpty ? "اضغط الميكروفون وكمّل من حفظك" : speech.status, Theme.sub)
+            return (speech.status.isEmpty ? "اضغط الميكروفون وأكمل من حفظك" : speech.status, Theme.sub)
         }
-        return ("كمّل من حفظك…", Theme.sub)
+        return ("أكمل من حفظك…", Theme.sub)
     }
 
     // MARK: result
@@ -426,7 +426,7 @@ struct QuizView: View {
             }
             VStack(spacing: 4) {
                 Text("\(arNum(good)) من \(arNum(results.count))").font(.system(size: 46, weight: .bold)).foregroundColor(Theme.teal)
-                Text(wrong.isEmpty ? "ما شاء الله، بدون ولا غلط" : good * 10 >= results.count * 7 ? "أحسنت" : "يبيلها مراجعة")
+                Text(wrong.isEmpty ? "ما شاء الله، بلا أي خطأ" : good * 10 >= results.count * 7 ? "أحسنت" : "تحتاج إلى مراجعة")
                     .font(Theme.text(24, bold: true))
             }
             ScrollView {
@@ -465,7 +465,7 @@ struct QuizView: View {
                     .font(.system(size: 12)).foregroundColor(Theme.sub).lineLimit(1)
             }
             Spacer(minLength: 8)
-            Text(r.skipped ? "تخطّيته" : r.mistakes > 0 ? "أغلاط: \(arNum(r.mistakes))" : r.missed > 0 ? "لم تُسمع: \(arNum(r.missed))" : "صح")
+            Text(r.skipped ? "تم تخطّيه" : r.mistakes > 0 ? "أخطاء: \(arNum(r.mistakes))" : r.missed > 0 ? "لم تُسمع: \(arNum(r.missed))" : "صحيح")
                 .font(.system(size: 12.5, weight: .semibold))
                 .foregroundColor(r.ok ? Theme.teal : r.mistakes > 0 || r.skipped ? Theme.red : Theme.orange)
         }
