@@ -13,20 +13,43 @@ struct Report: Codable, Identifiable {
     var word: String? = nil
     var reason: String? = nil
     var note: String = ""
+}
 
-    var line: String {
-        var out = ["[\(kind)]"]
-        if let word, let text, let seg { out.append("«\(word)» — \(text)، مقطع \(arNum(seg + 1))") }
-        if let reason { out.append(reason) }
-        if !note.isEmpty { out.append(note) }
-        return out.joined(separator: "\n")
+/// Reports go to the app's Google Form, which fills a sheet. Nothing about the reader is sent.
+/// The same form and fields as android/…/Reports.kt.
+private enum ReportForm {
+    static let url = URL(string: "https://docs.google.com/forms/d/e/1FAIpQLScUXCSD4AgS5ZfBLsuKjW4IG1zJHIw_L-4RQkS7AxZmKEzOjw/formResponse")!
+
+    static func body(_ r: Report) -> Data {
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+        let fields: [(String, String)] = [
+            ("entry.1599847490", r.kind), ("entry.1656215561", r.text ?? ""),
+            ("entry.1302643095", r.seg.map { String($0 + 1) } ?? ""), ("entry.1571841049", r.word ?? ""),
+            ("entry.1890427857", r.reason ?? ""), ("entry.1111091750", r.note),
+            ("entry.1081303400", "آيفون \(version)"),
+        ]
+        let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+        return Data(fields.map { $0.0 + "=" + ($0.1.addingPercentEncoding(withAllowedCharacters: allowed) ?? "") }
+            .joined(separator: "&").utf8)
+    }
+
+    /// A closed form answers 200 too, but from another page.
+    static func send(_ r: Report) async -> Bool {
+        var q = URLRequest(url: url, timeoutInterval: 20)
+        q.httpMethod = "POST"
+        q.setValue("application/x-www-form-urlencoded; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        q.httpBody = body(r)
+        guard let (_, answer) = try? await URLSession.shared.data(for: q), let http = answer as? HTTPURLResponse else { return false }
+        return http.statusCode == 200 && http.url?.lastPathComponent == "formResponse"
     }
 }
 
-/// Reports written in the app, kept on the phone until the reader sends them.
+/// Reports written in the app, kept on the phone until they have been received.
+@MainActor
 final class Outbox: ObservableObject {
     static let shared = Outbox()
     @Published private(set) var items: [Report] = []
+    @Published private(set) var sending = false
 
     private static var url: URL? {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?.appendingPathComponent("reports.json")
@@ -36,17 +59,25 @@ final class Outbox: ObservableObject {
         if let u = Self.url, let d = try? Data(contentsOf: u) { items = (try? JSONDecoder().decode([Report].self, from: d)) ?? [] }
     }
 
-    func add(_ r: Report) { items.append(r); save() }
+    func add(_ r: Report) { items.append(r); save(); flush() }
     func clear() { items = []; save() }
+
+    /// Sends what is waiting, oldest first; what fails stays for the next time.
+    func flush() {
+        guard !sending, !items.isEmpty else { return }
+        sending = true
+        Task {
+            while let r = items.first, await ReportForm.send(r) {
+                items.removeAll { $0.id == r.id }
+                save()
+            }
+            sending = false
+        }
+    }
 
     private func save() {
         guard let u = Self.url, let d = try? JSONEncoder().encode(items) else { return }
         try? d.write(to: u, options: .atomic)
-    }
-
-    var message: String {
-        let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
-        return "ملاحظات على تطبيق تسميع (آيفون \(v))\n\n" + items.map(\.line).joined(separator: "\n\n")
     }
 }
 
@@ -136,7 +167,7 @@ private struct NoteField: View {
     }
 }
 
-/// A sheet with a title, its fields, and a save button that then says it was saved.
+/// A sheet with a title, its fields, and a save button that then says whether it arrived.
 private struct NoteSheet<C: View>: View {
     let title: String
     let ready: Bool
@@ -160,11 +191,18 @@ private struct NoteSheet<C: View>: View {
             .padding(20)
             if saved {
                 VStack(spacing: 14) {
-                    Image(systemName: "checkmark.circle.fill").font(.system(size: 46)).foregroundColor(Theme.teal)
-                    Text("انحفظت ملاحظتك، شكراً لك").font(.system(size: 17, weight: .bold))
-                    Text("تقدر ترسلها لنا الحين، أو بعدين من الإعدادات.").font(.system(size: 14)).foregroundColor(Theme.sub)
-                    ShareLink(item: outbox.message) { big("أرسلها لنا", filled: true) }
-                    Button { dismiss() } label: { big("بعدين", filled: false) }
+                    if outbox.sending {
+                        ProgressView().controlSize(.large).frame(height: 46)
+                        Text("نرسل ملاحظتك…").font(.system(size: 17, weight: .bold))
+                    } else if outbox.items.isEmpty {
+                        Image(systemName: "checkmark.circle.fill").font(.system(size: 46)).foregroundColor(Theme.teal)
+                        Text("وصلتنا ملاحظتك، شكراً لك").font(.system(size: 17, weight: .bold))
+                    } else {
+                        Image(systemName: "clock").font(.system(size: 46)).foregroundColor(Theme.orange)
+                        Text("انحفظت ملاحظتك").font(.system(size: 17, weight: .bold))
+                        Text("ما قدرنا نرسلها الحين. بنرسلها لما تفتح التطبيق ويكون فيه إنترنت.").font(.system(size: 14)).foregroundColor(Theme.sub)
+                    }
+                    Button { dismiss() } label: { big("تم", filled: true) }
                 }
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 20).padding(.top, 20)
@@ -174,9 +212,11 @@ private struct NoteSheet<C: View>: View {
                     VStack(alignment: .leading, spacing: 16) { content() }.padding(.horizontal, 20).padding(.bottom, 16)
                 }
                 .scrollDismissesKeyboard(.interactively)
-                Button { onSave(); withAnimation { saved = true } } label: { big("حفظ", filled: true) }
+                Button { onSave(); withAnimation { saved = true } } label: { big("إرسال", filled: true) }
                     .disabled(!ready).opacity(ready ? 1 : 0.4)
-                    .padding(.horizontal, 20).padding(.vertical, 12)
+                    .padding(.horizontal, 20).padding(.top, 12)
+                Text("توصلنا ملاحظتك عبر نموذج Google، بدون اسمك ولا إيميلك.")
+                    .font(.system(size: 12)).foregroundColor(Theme.sub).padding(.top, 8).padding(.bottom, 12)
             }
         }
         .foregroundColor(Theme.ink)

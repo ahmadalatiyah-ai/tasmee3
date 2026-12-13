@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct TasmeeApp: App {
     @State private var opening = true
+    @Environment(\.scenePhase) private var phase
     init() {
         Theme.registerFonts()
         Renames.migrate()
@@ -16,6 +17,7 @@ struct TasmeeApp: App {
             }
             .environment(\.layoutDirection, .rightToLeft)
             .onAppear { Look.saved.apply() }
+            .onChange(of: phase) { now in if now == .active { Outbox.shared.flush() } }
         }
     }
 }

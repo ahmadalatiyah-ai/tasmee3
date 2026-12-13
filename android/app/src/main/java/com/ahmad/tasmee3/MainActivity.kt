@@ -82,6 +82,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        model.outbox.flush()
+    }
+
     override fun onStop() {
         super.onStop()
         model.speech.stop()

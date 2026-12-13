@@ -39,7 +39,7 @@ enum class Screen { HOME, READING, RESULT, SETTINGS, ADD, QUIZ }
 class AppModel(app: Application) : AndroidViewModel(app) {
     private val renames = Renames(app).also { it.migrate(app.getSharedPreferences("progress", Application.MODE_PRIVATE)) }
     val progress = Progress(app)
-    val outbox = Outbox(app)
+    val outbox = Outbox(app, viewModelScope)
     /** The opening plays once, when the app starts. */
     var opening by mutableStateOf(true)
     val settings = Settings(app)

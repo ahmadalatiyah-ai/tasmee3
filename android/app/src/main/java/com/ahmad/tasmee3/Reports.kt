@@ -1,7 +1,6 @@
 package com.ahmad.tasmee3
 
 import android.content.Context
-import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -34,7 +34,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -43,16 +42,51 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ahmad.tasmee3.core.Word
-import com.ahmad.tasmee3.core.arNum
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
 
-/** Reports and suggestions written in the app, kept on the phone until the reader sends them. */
-class Outbox(context: Context) {
+/**
+ * Reports go to the app's Google Form, which fills a sheet. Nothing about the reader is sent.
+ * The same form and fields as ios/Tasmee3/Outbox.swift.
+ */
+private object ReportForm {
+    private const val URL_TEXT = "https://docs.google.com/forms/d/e/1FAIpQLScUXCSD4AgS5ZfBLsuKjW4IG1zJHIw_L-4RQkS7AxZmKEzOjw/formResponse"
+
+    fun send(o: JSONObject, version: String): Boolean = runCatching {
+        val body = listOf(
+            "entry.1599847490" to o.getString("kind"), "entry.1656215561" to o.optString("text"),
+            "entry.1302643095" to if (o.has("seg")) "${o.getInt("seg") + 1}" else "", "entry.1571841049" to o.optString("word"),
+            "entry.1890427857" to o.optString("reason"), "entry.1111091750" to o.optString("note"),
+            "entry.1081303400" to "أندرويد $version",
+        ).joinToString("&") { (k, v) -> k + "=" + URLEncoder.encode(v, "UTF-8") }
+        val c = URL(URL_TEXT).openConnection() as HttpURLConnection
+        try {
+            c.connectTimeout = 15_000
+            c.readTimeout = 20_000
+            c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=utf-8")
+            c.outputStream.use { it.write(body.toByteArray()) }
+            // A closed form answers 200 too, but from another page.
+            c.responseCode == 200 && c.url.path.endsWith("/formResponse")
+        } finally { c.disconnect() }
+    }.getOrDefault(false)
+}
+
+/** Reports and suggestions written in the app, kept on the phone until they have been received. */
+class Outbox(context: Context, private val scope: CoroutineScope) {
     private val file = File(context.filesDir, "reports.json")
     private val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()
     var items by mutableStateOf(runCatching { JSONArray(file.readText()).let { a -> List(a.length()) { a.getJSONObject(it) } } }.getOrDefault(emptyList()))
+        private set
+    var sending by mutableStateOf(false)
         private set
 
     fun addWord(text: String, w: Word, reason: String, note: String) = add(JSONObject().put("kind", "كلمة").put("text", text)
@@ -60,25 +94,28 @@ class Outbox(context: Context) {
 
     fun addNote(kind: String, note: String) = add(JSONObject().put("kind", kind).put("note", note))
 
-    private fun add(o: JSONObject) = save(items + o.put("date", System.currentTimeMillis()))
+    private fun add(o: JSONObject) { save(items + o.put("date", System.currentTimeMillis())); flush() }
     fun clear() = save(emptyList())
+
+    /** Sends what is waiting, oldest first; what fails stays for the next time. */
+    fun flush() {
+        if (sending || items.isEmpty()) return
+        sending = true
+        scope.launch {
+            while (true) {
+                val o = items.firstOrNull() ?: break
+                if (!withContext(Dispatchers.IO) { ReportForm.send(o, version) }) break
+                save(items.filter { it !== o })
+            }
+            sending = false
+        }
+    }
 
     private fun save(l: List<JSONObject>) {
         items = l
         val next = File(file.path + ".new")
         next.writeText(JSONArray(l).toString())
         next.renameTo(file)
-    }
-
-    fun share(context: Context) {
-        val body = "ملاحظات على تطبيق تسميع (أندرويد $version)\n\n" + items.joinToString("\n\n") { o ->
-            listOfNotNull(
-                "[${o.getString("kind")}]",
-                if (o.has("word")) "«${o.getString("word")}» — ${o.getString("text")}، مقطع ${arNum(o.getInt("seg") + 1)}" else null,
-                o.optString("reason").ifEmpty { null }, o.optString("note").ifEmpty { null },
-            ).joinToString("\n")
-        }
-        context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, body), null))
     }
 }
 
@@ -119,25 +156,31 @@ fun SuggestSheet(outbox: Outbox, onDismiss: () -> Unit) {
     }
 }
 
-/** A sheet with its fields and a save button, that then says it was saved. */
+/** A sheet with its fields and a send button, that then says whether it arrived. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NoteSheet(outbox: Outbox, title: String, ready: Boolean, onSave: () -> Unit, onDismiss: () -> Unit, content: @Composable () -> Unit) {
-    val context = LocalContext.current
     var saved by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Theme.sheet, contentColor = Theme.ink) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 16.dp).navigationBarsPadding().imePadding(),
             Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
             Text(title, Modifier.fillMaxWidth(), fontSize = 20.sp, fontWeight = FontWeight.Bold)
             if (saved) {
-                Icon(Icons.Filled.CheckCircle, null, tint = Theme.teal, modifier = Modifier.padding(top = 10.dp).size(52.dp))
-                Text("انحفظت ملاحظتك، شكراً لك", fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                Text("تقدر ترسلها لنا الحين، أو بعدين من الإعدادات.", color = Theme.sub, fontSize = 14.sp, textAlign = TextAlign.Center)
-                BigButton("أرسلها لنا", Look.FILLED, Modifier.fillMaxWidth()) { outbox.share(context); onDismiss() }
-                BigButton("بعدين", Look.OUTLINE, Modifier.fillMaxWidth(), onClick = onDismiss)
+                if (outbox.sending) {
+                    CircularProgressIndicator(Modifier.padding(top = 10.dp).size(52.dp), color = Theme.teal)
+                    Text("نرسل ملاحظتك…", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                } else if (outbox.items.isEmpty()) {
+                    Icon(Icons.Filled.CheckCircle, null, tint = Theme.teal, modifier = Modifier.padding(top = 10.dp).size(52.dp))
+                    Text("وصلتنا ملاحظتك، شكراً لك", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                } else {
+                    Text("انحفظت ملاحظتك", Modifier.padding(top = 10.dp), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text("ما قدرنا نرسلها الحين. بنرسلها لما تفتح التطبيق ويكون فيه إنترنت.", color = Theme.sub, fontSize = 14.sp, textAlign = TextAlign.Center)
+                }
+                BigButton("تم", Look.FILLED, Modifier.fillMaxWidth(), onClick = onDismiss)
             } else {
                 content()
-                BigButton("حفظ", Look.FILLED, Modifier.fillMaxWidth(), enabled = ready) { onSave(); saved = true }
+                BigButton("إرسال", Look.FILLED, Modifier.fillMaxWidth(), enabled = ready) { onSave(); saved = true }
+                Text("توصلنا ملاحظتك عبر نموذج Google، بدون اسمك ولا إيميلك.", color = Theme.sub, fontSize = 12.sp, textAlign = TextAlign.Center)
             }
         }
     }

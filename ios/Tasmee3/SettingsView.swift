@@ -96,9 +96,9 @@ struct SettingsView: View {
                             Button { suggesting = true } label: { linkRow("اقتراح أو مشكلة أو شكوى", "bubble.left") }
                             if !outbox.items.isEmpty {
                                 divider
-                                ShareLink(item: outbox.message) { linkRow("أرسل ملاحظاتك المحفوظة (\(arNum(outbox.items.count)))", "paperplane") }
+                                Button { outbox.flush() } label: { linkRow(outbox.sending ? "نرسل ملاحظاتك…" : "ملاحظات ما انرسلت (\(arNum(outbox.items.count))). حاول مرة ثانية", "paperplane") }
                                 divider
-                                Button { clearing = true } label: { linkRow("امسح الملاحظات المحفوظة", "trash") }
+                                Button { clearing = true } label: { linkRow("امسح الملاحظات اللي ما انرسلت", "trash") }
                             }
                         }
                         .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
@@ -154,7 +154,7 @@ struct SettingsView: View {
         .background(Theme.bg.ignoresSafeArea())
         .environment(\.layoutDirection, .rightToLeft)
         .sheet(isPresented: $suggesting) { SuggestView() }
-        .confirmationDialog("تمسح الملاحظات المحفوظة؟", isPresented: $clearing, titleVisibility: .visible) {
+        .confirmationDialog("تمسح الملاحظات اللي ما انرسلت؟", isPresented: $clearing, titleVisibility: .visible) {
             Button("امسح", role: .destructive) { outbox.clear() }
             Button("إلغاء", role: .cancel) {}
         }
