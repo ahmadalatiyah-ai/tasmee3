@@ -1,0 +1,37 @@
+rules_version = '2';
+// Pasted into the Firebase console (Firestore > Rules); this is the copy to edit.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // An admin is anyone with a document admins/{their uid}, made by hand in the console.
+    function admin() {
+      return request.auth != null && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+    function text(d, k, max) { return d[k] is string && d[k].size() <= max; }
+
+    match /admins/{uid} { allow get: if request.auth != null && request.auth.uid == uid; }
+
+    // What the apps read: the list, and the text bodies named by their hash.
+    match /published/{id} { allow get: if true; allow write: if admin(); }
+    match /bodies/{hash} {
+      allow get: if true;
+      allow create: if admin();
+      allow update: if admin() && request.resource.data == resource.data;
+    }
+
+    match /drafts/{id} { allow read, write: if admin(); }
+    match /history/{v} { allow read, create: if admin(); }
+
+    // Anyone using the app can send a report; only an admin can see them.
+    match /reports/{id} {
+      allow read, update, delete: if admin();
+      allow create: if request.resource.data.keys().hasOnly(['kind', 'text', 'seg', 'word', 'reason', 'note', 'app', 'at'])
+        && request.resource.data.keys().hasAll(['kind', 'note', 'app', 'at'])
+        && text(request.resource.data, 'kind', 40) && text(request.resource.data, 'note', 5000)
+        && text(request.resource.data, 'app', 60) && request.resource.data.at is int
+        && (!('text' in request.resource.data) || text(request.resource.data, 'text', 400))
+        && (!('word' in request.resource.data) || text(request.resource.data, 'word', 200))
+        && (!('reason' in request.resource.data) || text(request.resource.data, 'reason', 200))
+        && (!('seg' in request.resource.data) || request.resource.data.seg is int);
+    }
+  }
+}

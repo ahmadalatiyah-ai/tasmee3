@@ -15,13 +15,33 @@ struct Report: Codable, Identifiable {
     var note: String = ""
 }
 
-/// Reports go to the app's Google Form, which fills a sheet. Nothing about the reader is sent.
+/// Reports go to the control panel, and to the app's Google Form, which fills a sheet and
+/// emails the owner. Nothing about the reader is sent.
 /// The same form and fields as android/…/Reports.kt.
 private enum ReportForm {
     static let url = URL(string: "https://docs.google.com/forms/d/e/1FAIpQLScUXCSD4AgS5ZfBLsuKjW4IG1zJHIw_L-4RQkS7AxZmKEzOjw/formResponse")!
 
+    static let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+
+    /// To the control panel. Sent again after a failure it has the same name, so it's never there twice.
+    static func toPanel(_ r: Report) async -> Bool {
+        guard let u = Cloud.url("reports", "&documentId=\(r.id.uuidString)") else { return false }
+        func s(_ v: String, _ max: Int) -> [String: String] { ["stringValue": String(String.UnicodeScalarView(v.unicodeScalars.prefix(max)))] }
+        var f: [String: Any] = ["kind": s(r.kind, 40), "note": s(r.note, 5000), "app": s("آيفون \(version)", 60),
+                                "at": ["integerValue": String(Int(r.date.timeIntervalSince1970 * 1000))]]
+        if let t = r.text { f["text"] = s(t, 400) }
+        if let w = r.word { f["word"] = s(w, 200) }
+        if let w = r.reason { f["reason"] = s(w, 200) }
+        if let n = r.seg { f["seg"] = ["integerValue": String(n)] }
+        var q = URLRequest(url: u, timeoutInterval: 20)
+        q.httpMethod = "POST"
+        q.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        q.httpBody = try? JSONSerialization.data(withJSONObject: ["fields": f])
+        guard let (_, a) = try? await URLSession.shared.data(for: q), let code = (a as? HTTPURLResponse)?.statusCode else { return false }
+        return code == 200 || code == 409
+    }
+
     static func body(_ r: Report) -> Data {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
         let fields: [(String, String)] = [
             ("entry.1599847490", r.kind), ("entry.1656215561", r.text ?? ""),
             ("entry.1302643095", r.seg.map { String($0 + 1) } ?? ""), ("entry.1571841049", r.word ?? ""),
@@ -35,6 +55,7 @@ private enum ReportForm {
 
     /// A closed form answers 200 too, but from another page.
     static func send(_ r: Report) async -> Bool {
+        guard await toPanel(r) else { return false }
         var q = URLRequest(url: url, timeoutInterval: 20)
         q.httpMethod = "POST"
         q.setValue("application/x-www-form-urlencoded; charset=utf-8", forHTTPHeaderField: "Content-Type")

@@ -52,15 +52,28 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.util.UUID
 
 /**
- * Reports go to the app's Google Form, which fills a sheet. Nothing about the reader is sent.
+ * Reports go to the control panel, and to the app's Google Form, which fills a sheet and emails
+ * the owner. Nothing about the reader is sent.
  * The same form and fields as ios/Tasmee3/Outbox.swift.
  */
 private object ReportForm {
     private const val URL_TEXT = "https://docs.google.com/forms/d/e/1FAIpQLScUXCSD4AgS5ZfBLsuKjW4IG1zJHIw_L-4RQkS7AxZmKEzOjw/formResponse"
 
-    fun send(o: JSONObject, version: String): Boolean = runCatching {
+    /** To the control panel. Sent again after a failure it has the same name, so it's never there twice. */
+    private fun toPanel(o: JSONObject, version: String): Boolean {
+        fun s(v: String, max: Int) = JSONObject().put("stringValue", v.take(max))
+        fun n(v: Long) = JSONObject().put("integerValue", v.toString())
+        val f = JSONObject().put("kind", s(o.getString("kind"), 40)).put("note", s(o.optString("note"), 5000))
+            .put("app", s("أندرويد $version", 60)).put("at", n(o.getLong("date")))
+        for ((k, max) in listOf("text" to 400, "word" to 200, "reason" to 200)) if (o.has(k)) f.put(k, s(o.getString(k), max))
+        if (o.has("seg")) f.put("seg", n(o.getLong("seg")))
+        return Cloud.create("reports", o.getString("id"), f)
+    }
+
+    fun send(o: JSONObject, version: String): Boolean = toPanel(o, version) && runCatching {
         val body = listOf(
             "entry.1599847490" to o.getString("kind"), "entry.1656215561" to o.optString("text"),
             "entry.1302643095" to if (o.has("seg")) "${o.getInt("seg") + 1}" else "", "entry.1571841049" to o.optString("word"),
@@ -84,7 +97,7 @@ private object ReportForm {
 class Outbox(context: Context, private val scope: CoroutineScope) {
     private val file = File(context.filesDir, "reports.json")
     private val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()
-    var items by mutableStateOf(runCatching { JSONArray(file.readText()).let { a -> List(a.length()) { a.getJSONObject(it) } } }.getOrDefault(emptyList()))
+    var items by mutableStateOf(runCatching { JSONArray(file.readText()).let { a -> List(a.length()) { i -> a.getJSONObject(i).also { if (!it.has("id")) it.put("id", UUID.randomUUID().toString()) } } } }.getOrDefault(emptyList()))
         private set
     var sending by mutableStateOf(false)
         private set
@@ -94,7 +107,7 @@ class Outbox(context: Context, private val scope: CoroutineScope) {
 
     fun addNote(kind: String, note: String) = add(JSONObject().put("kind", kind).put("note", note))
 
-    private fun add(o: JSONObject) { save(items + o.put("date", System.currentTimeMillis())); flush() }
+    private fun add(o: JSONObject) { save(items + o.put("date", System.currentTimeMillis()).put("id", UUID.randomUUID().toString())); flush() }
     fun clear() = save(emptyList())
 
     /** Sends what is waiting, oldest first; what fails stays for the next time. */

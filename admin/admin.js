@@ -1,0 +1,543 @@
+// The owner's control panel: edit the texts, publish them to the apps, read the reports.
+//
+// drafts/{id}         what is being edited here: title, cat, text (a segment per line), order, hidden, deleted
+// bodies/{hash}       a text's segments, never changed once written; the name is hashOf(text)
+// published/current   { json }: the list the apps read — {v, at, items:[{id,title,cat,hash,old}]}
+// history/{v}         { v, json }: a copy of each published list, to go back to
+// reports/{id}        sent by the apps
+import { config, SDK } from "./config.js";
+
+const local = ["localhost", "127.0.0.1"].includes(location.hostname);
+const conf = local ? { apiKey: "demo", projectId: "demo-tasmee3", authDomain: "demo-tasmee3.firebaseapp.com" } : config;
+const [{ initializeApp }, A, F] = await Promise.all(["app", "auth", "firestore"].map((m) => import(`${SDK}/firebase-${m}.js`)));
+const app = initializeApp(conf);
+const auth = A.getAuth(app);
+auth.languageCode = "ar";
+const db = F.getFirestore(app);
+if (local) {
+  A.connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
+  F.connectFirestoreEmulator(db, "127.0.0.1", 8180);
+}
+
+const $ = (id) => document.getElementById(id);
+const num = (n) => Number(n).toLocaleString("ar-EG");
+const when = (ms) => new Date(ms).toLocaleString("ar-KW", { dateStyle: "medium", timeStyle: "short" });
+const plain = (s) => s.replace(/[ً-ٰٟـ]/g, "").replace(/[أإآٱ]/g, "ا");
+/** Kept as typed except for the edges and blank lines; the apps read one segment per line. */
+const tidy = (s) => s.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).join("\n");
+const words = (s) => s.split(/\s+/).filter((w) => /[ء-ي]/.test(w)).length;
+
+/** Must match Catalog.hash in both apps. */
+async function hashOf(text) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
+}
+
+/** An element: h("button.main", {onclick}, "text", child…). Text is never parsed as HTML. */
+function h(tag, props, ...kids) {
+  const [name, ...cls] = tag.split(".");
+  const e = document.createElement(name);
+  if (cls.length) e.className = cls.join(" ");
+  for (const [k, v] of Object.entries(props ?? {})) {
+    if (v == null || v === false) continue;
+    if (k in e && !k.includes("-")) e[k] = v; else e.setAttribute(k, v);
+  }
+  e.append(...kids.flat().filter((k) => k != null && k !== false));
+  return e;
+}
+
+let toastTimer;
+function toast(t) {
+  $("toast").textContent = t;
+  $("toast").classList.add("on");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $("toast").classList.remove("on"), 3500);
+}
+function explain(e) {
+  console.error(e);
+  if (e?.say) return e.say;
+  if (e?.code === "permission-denied") return "لا يملك هذا الحساب صلاحية التعديل.";
+  if (e?.code === "resource-exhausted") return "تجاوز المشروع الحد المجاني لهذا اليوم. حاول غداً.";
+  if (e?.code === "unavailable" || !navigator.onLine) return "لا يوجد اتصال بالإنترنت. لم يُحفظ التغيير.";
+  return "حدث خطأ، ولم يكتمل الإجراء. حاول مرة أخرى.";
+}
+
+/** Resolves to the value of the button pressed, or null. */
+function ask(title, content, buttons) {
+  const d = $("dialog");
+  return new Promise((done) => {
+    let answer = null;
+    d.replaceChildren(h("h2", {}, title), ...[content].flat(), h("div.row", { style: "margin-top:1rem" },
+      buttons.map(([label, value, cls]) => h("button" + (cls ? "." + cls : ""), { onclick: () => { answer = value; d.close(); } }, label))));
+    d.onclose = () => done(answer);
+    d.showModal();
+  });
+}
+
+// ---------- state
+
+const S = {
+  user: null, tab: "texts", drafts: new Map(), live: null, reports: [], open: null, goto: null,
+  query: "", cat: "", form: null, loaded: false, showDone: false,
+};
+let stops = [];
+const dirty = () => !!S.form && !S.form.same();
+const drafts = () => [...S.drafts.values()].sort((a, b) => a.order - b.order);
+const kept = () => drafts().filter((d) => !d.deleted);
+const catsOf = () => [...new Set(kept().map((d) => d.cat))];
+addEventListener("beforeunload", (e) => { if (dirty()) e.preventDefault(); });
+
+async function leaveForm() {
+  if (!dirty()) return true;
+  const a = await ask("لديك تعديل لم يُحفظ", h("p", {}, `في «${S.form.title()}». ماذا تريد أن تفعل؟`),
+    [["حفظ", "save", "main"], ["تجاهل التعديل", "drop", "bad"], ["متابعة التحرير", null]]);
+  if (a === "save") return S.form.save();
+  return a === "drop";
+}
+
+/** How a draft differs from what the apps have now: "new", "changed", "gone" or "". */
+function stateOf(d) {
+  const p = S.live?.items.find((i) => i.id === d.id);
+  const shown = !d.deleted && !d.hidden;
+  if (!p) return shown ? "new" : "";
+  if (!shown) return "gone";
+  return p.title !== d.title || p.cat !== d.cat || p.hash !== d.hash ? "changed" : "";
+}
+const visible = () => kept().filter((d) => !d.hidden);
+function pending() {
+  const list = drafts().map((d) => [d, stateOf(d)]).filter(([, s]) => s);
+  const ids = visible().map((d) => d.id).join();
+  const now = (S.live?.items ?? []).map((i) => i.id).join();
+  return { list, moved: !list.length && ids !== now };
+}
+
+// ---------- signing in
+
+A.onAuthStateChanged(auth, async (u) => {
+  stops.forEach((f) => f());
+  stops = [];
+  Object.assign(S, { user: u, loaded: false, open: null, form: null, live: null, reports: [] });
+  S.drafts.clear();
+  if (!u) return drawLogin();
+  $("app").replaceChildren(h("p.wait", {}, "جارٍ التحميل…"));
+  try {
+    const me = await F.getDoc(F.doc(db, "admins", u.uid));
+    if (!me.exists()) return drawDenied(u);
+  } catch (e) { return drawFailed(e); }
+  let first = 0;
+  const ready = () => { first += 1; if (first >= 3) { S.loaded = true; draw(); } };
+  const watch = (q, f) => {
+    let seen = false;
+    stops.push(F.onSnapshot(q, (s) => { f(s); if (!seen) { seen = true; ready(); } else if (S.loaded) refresh(); }, drawFailed));
+  };
+  watch(F.collection(db, "drafts"), (s) => { for (const c of s.docChanges()) c.type === "removed" ? S.drafts.delete(c.doc.id) : S.drafts.set(c.doc.id, { ...c.doc.data(), id: c.doc.id }); });
+  watch(F.doc(db, "published", "current"), (s) => { S.live = s.exists() ? JSON.parse(s.data().json) : null; });
+  watch(F.query(F.collection(db, "reports"), F.orderBy("at", "desc"), F.limit(400)), (s) => { S.reports = s.docs.map((d) => ({ ...d.data(), id: d.id })); });
+});
+
+function drawLogin(msg) {
+  const err = h("p.err", { role: "alert" }, msg ?? "");
+  const go = async (f) => { err.textContent = ""; try { await f(); } catch (e) {
+    if (e.code === "auth/popup-closed-by-user" || e.code === "auth/cancelled-popup-request") return;
+    console.error(e);
+    err.textContent = e.code === "auth/popup-blocked" ? "منع المتصفح نافذة الدخول. اسمح بالنوافذ المنبثقة ثم أعد المحاولة." : "تعذّر تسجيل الدخول. حاول مرة أخرى.";
+  } };
+  $("app").replaceChildren(h("div.login", {}, h("h1", {}, "تسميع"), h("p", {}, "لوحة التحكم"),
+    h("button.main", { onclick: () => go(() => A.signInWithPopup(auth, new A.GoogleAuthProvider())) }, "الدخول بحساب Google"), err));
+}
+const signOut = () => A.signOut(auth);
+function drawDenied(u) {
+  $("app").replaceChildren(h("div.login", {}, h("h1", {}, "تسميع"), h("p", {}, "هذا الحساب غير مصرّح له بدخول لوحة التحكم."),
+    h("p.hint", {}, u.email ?? "", h("br"), "رقم الحساب: ", h("code", { dir: "ltr" }, u.uid)), h("button", { onclick: signOut }, "الدخول بحساب آخر")));
+}
+function drawFailed(e) {
+  $("app").replaceChildren(h("div.login", {}, h("h1", {}, "تسميع"), h("p", {}, explain(e)), h("button", { onclick: () => location.reload() }, "إعادة المحاولة")));
+}
+
+// ---------- the page
+
+const fresh = () => S.reports.filter((r) => !r.done).length;
+
+function draw() {
+  const n = fresh();
+  document.title = (n ? `(${n}) ` : "") + "تسميع · لوحة التحكم";
+  const tab = (id, label, count) => h("button", { "aria-current": S.tab === id ? "page" : null, onclick: async () => {
+    if (S.tab === id || !(await leaveForm())) return;
+    S.form = null; S.open = null; S.tab = id; draw();
+  } }, label, count ? h("span.count", {}, num(count)) : null);
+  $("app").replaceChildren(
+    h("header", {}, h("span.brand", {}, "تسميع"),
+      h("nav", {}, tab("texts", "النصوص"), tab("reports", "البلاغات", n), tab("history", "الإصدارات")),
+      h("button.bare.who", { onclick: async () => { if (await leaveForm()) { S.form = null; signOut(); } } }, "خروج")),
+    h("main", { id: "main" }));
+  refresh();
+}
+
+/** Redraws what can change under the reader's hands, leaving an open form alone. */
+function refresh() {
+  const n = fresh(), badge = document.querySelector("nav .count");
+  document.title = (n ? `(${n}) ` : "") + "تسميع · لوحة التحكم";
+  if (!!badge !== !!n) { if (!S.form) return draw(true); }
+  else if (badge) badge.textContent = num(n);
+  if (S.tab === "reports") return drawReports();
+  if (S.tab === "history") return drawHistory();
+  if (!S.drafts.size) return drawImport();
+  if (!$("list")) {
+    $("main").replaceChildren(h("div", { id: "bar" }), h("div.split", { id: "split" }, h("div.side", {}, tools(), h("div", { id: "list" })), h("div.pane", { id: "pane" })));
+    drawPane();
+  }
+  drawBar();
+  drawList();
+}
+
+function drawImport() {
+  const b = h("button.main", { onclick: async () => {
+    b.disabled = true; b.textContent = "جارٍ الاستيراد…";
+    try { await importBundled(); toast("تم استيراد النصوص"); } catch (e) { toast(explain(e)); b.disabled = false; b.textContent = "استيراد النصوص"; }
+  } }, "استيراد النصوص");
+  $("main").replaceChildren(h("div.card.empty", {}, h("p", {}, "لا توجد نصوص هنا بعد. ابدأ باستيراد النصوص الموجودة في التطبيق حالياً، ثم عدّلها كما تشاء."), b));
+}
+
+/** The texts shipped inside the apps, as the first drafts. */
+async function importBundled() {
+  const r = await fetch("../ios/Tasmee3/texts.json");
+  if (!r.ok) throw { say: "تعذّر تحميل ملف النصوص." };
+  // Left out of the apps at the owner's request (see ContentView.swift).
+  const hidden = ["دعاء الجوشن الكبير", "دعاء أبي حمزة الثمالي"];
+  const batch = F.writeBatch(db);
+  for (const [i, t] of (await r.json()).entries()) {
+    const text = t.lines.join("\n");
+    batch.set(F.doc(db, "drafts", "t" + String(i + 1).padStart(3, "0")),
+      { title: t.title, cat: t.cat, text, hash: await hashOf(text), order: (i + 1) * 1000, hidden: hidden.includes(t.title), deleted: false, at: Date.now() });
+  }
+  await batch.commit();
+}
+
+function drawBar() {
+  const { list, moved } = pending();
+  $("bar").replaceChildren(...(list.length || moved ? [h("div.bar", {},
+    h("span", {}, !S.live ? "لم تُنشر النصوص من اللوحة بعد." : list.length ? `تعديلات محفوظة لم تُنشر: ${num(list.length)}` : "تغيّر ترتيب النصوص ولم يُنشر."),
+    h("button.go", { onclick: publish }, "نشر للمستخدمين"))] : []));
+}
+
+function tools() {
+  const sel = h("select", { "aria-label": "التصنيف", onchange: (e) => { S.cat = e.target.value; drawList(); } });
+  sel.id = "catFilter";
+  return h("div.tools", {},
+    h("input", { type: "search", placeholder: "ابحث في العناوين والنصوص", "aria-label": "بحث", value: S.query, oninput: (e) => { S.query = e.target.value; drawList(); } }),
+    h("div.row", {}, h("div.grow", {}, sel), h("button.main", { onclick: () => openText("new") }, "نص جديد")),
+    h("button.bare", { id: "renameCat", onclick: renameCat }, "تعديل اسم التصنيف"));
+}
+
+const TAG = { new: ["جديد", "green"], changed: ["معدّل", ""], gone: ["سيُزال", "red"] };
+
+function drawList() {
+  const sel = $("catFilter"), all = catsOf();
+  if (S.cat && S.cat !== "*trash" && !all.includes(S.cat)) S.cat = "";
+  const gone = drafts().filter((d) => d.deleted);
+  sel.replaceChildren(h("option", { value: "" }, "كل التصنيفات"), ...all.map((c) => h("option", { value: c }, c)),
+    ...(gone.length ? [h("option", { value: "*trash" }, `المحذوفة (${num(gone.length)})`)] : []));
+  sel.value = S.cat;
+  $("renameCat").hidden = !S.cat || S.cat === "*trash";
+  const q = plain(S.query.trim());
+  const shown = (S.cat === "*trash" ? gone : kept().filter((d) => !S.cat || d.cat === S.cat))
+    .filter((d) => !q || plain(d.title).includes(q) || plain(d.text).includes(q));
+  const out = [];
+  for (const c of new Set(shown.map((d) => d.cat))) {
+    out.push(h("div.cat", {}, c));
+    for (const d of shown.filter((x) => x.cat === c)) {
+      const t = TAG[stateOf(d)];
+      out.push(h("button.item", { "aria-current": S.open === d.id ? "true" : null, onclick: () => openText(d.id) }, h("b", {}, d.title),
+        t ? h("span.tag" + (t[1] ? "." + t[1] : ""), {}, t[0]) : null, d.hidden && !d.deleted ? h("span.tag.grey", {}, "مخفي") : null));
+    }
+  }
+  $("list").replaceChildren(...(out.length ? out : [h("p.empty", {}, "لا توجد نتائج")]));
+}
+
+async function renameCat() {
+  const old = S.cat, input = h("input", { value: old });
+  if (!(await leaveForm())) return;
+  S.form = null; S.open = null; drawPane();
+  const ok = await ask("تعديل اسم التصنيف", [input, h("p.hint", {}, "يتغيّر الاسم في كل نصوص هذا التصنيف.")], [["حفظ", true, "main"], ["إلغاء", null]]);
+  const name = input.value.trim().replace(/\s+/g, " ");
+  if (!ok || !name || name === old) return;
+  try {
+    const b = F.writeBatch(db);
+    for (const d of drafts().filter((x) => x.cat === old)) b.update(F.doc(db, "drafts", d.id), { cat: name, at: Date.now() });
+    S.cat = name;
+    await b.commit();
+    toast("تم الحفظ");
+  } catch (e) { toast(explain(e)); }
+}
+
+async function openText(id, goto) {
+  if (id === S.open && !goto) return;
+  if (!(await leaveForm())) return;
+  S.form = null; S.open = id; S.goto = goto ?? null;
+  drawPane(); drawList();
+  if (innerWidth <= 820) scrollTo(0, 0);
+}
+
+// ---------- editing one text
+
+function drawPane() {
+  const pane = $("pane"), d = S.open === "new" ? null : S.drafts.get(S.open);
+  $("split").classList.toggle("open", !!S.open);
+  if (!S.open || (S.open !== "new" && !d)) {
+    S.open = null; S.form = null;
+    return pane.replaceChildren(h("p.empty", {}, "اختر نصاً من القائمة لتعديله، أو أضف نصاً جديداً."));
+  }
+  const back = h("button.bare.back", { onclick: () => openText(null) }, "→ كل النصوص");
+  if (d?.deleted) return pane.replaceChildren(back, h("div.card", {}, h("h2", {}, d.title), h("p", {}, "هذا النص محذوف."),
+    h("div.row", {}, h("button.main", { onclick: () => put(d, { deleted: false }, "تمت استعادة النص") }, "استعادة"))));
+
+  const base = d ?? { title: "", cat: S.cat && S.cat !== "*trash" ? S.cat : "", text: "", hidden: false };
+  const props = { spellcheck: false, autocomplete: "off", autocapitalize: "off" };
+  const title = h("input", { id: "fTitle", value: base.title, ...props });
+  const cat = h("input", { id: "fCat", value: base.cat, ...props });
+  cat.setAttribute("list", "cats");
+  const body = h("textarea.body", { id: "fBody", value: base.text, ...props });
+  const hidden = h("input", { type: "checkbox", checked: base.hidden, style: "width:auto" });
+  for (const e of [title, cat, body]) e.setAttribute("autocorrect", "off");
+  const info = h("p.hint"), err = h("p.err", { role: "alert" });
+  const save = h("button.main", { onclick: () => S.form.save() }, "حفظ");
+  const count = () => {
+    const t = tidy(body.value);
+    const at = body.value.slice(0, body.selectionStart).split("\n").filter((l) => l.trim()).length;
+    info.textContent = `${num(t ? t.split("\n").length : 0)} مقطع · ${num(words(t))} كلمة · المؤشر عند المقطع ${num(Math.max(1, at))}`;
+    save.disabled = S.form.same();
+  };
+  const read = () => ({ title: title.value.trim().replace(/\s+/g, " "), cat: cat.value.trim().replace(/\s+/g, " "), text: tidy(body.value), hidden: hidden.checked });
+  S.form = {
+    title: () => read().title || "نص جديد",
+    same: () => { const n = read(); return ["title", "cat", "text", "hidden"].every((k) => n[k] === base[k]); },
+    save: async () => {
+      const n = read();
+      const clash = kept().find((x) => x.title === n.title && x.id !== d?.id);
+      err.textContent = !n.title ? "اكتب عنوان النص." : !n.cat ? "اكتب التصنيف." : !n.text ? "النص فارغ." : clash ? "يوجد نص آخر بهذا العنوان." : new Blob([n.text]).size > 900000 ? "النص طويل جداً." : "";
+      if (err.textContent) return false;
+      save.disabled = true;
+      try {
+        n.hash = await hashOf(n.text);
+        const id = d?.id ?? F.doc(F.collection(db, "drafts")).id;
+        const last = kept().filter((x) => x.cat === n.cat && x.id !== id).at(-1);
+        // A new text, or one moved to another category, goes after that category's last one.
+        if (!d || d.cat !== n.cat) n.order = last ? between(last) : (drafts().at(-1)?.order ?? 0) + 1000;
+        await F.setDoc(F.doc(db, "drafts", id), { deleted: false, ...n, at: Date.now() }, { merge: true });
+        S.open = id; S.form = null; S.goto = null;
+        drawPane(); drawList(); drawBar();
+        toast("حُفظ التعديل. لن يصل إلى المستخدمين حتى تنشره.");
+        return true;
+      } catch (e) { err.textContent = explain(e); save.disabled = false; return false; }
+    },
+  };
+  for (const e of [title, cat, body, hidden]) e.addEventListener("input", count);
+  body.addEventListener("click", count); body.addEventListener("keyup", count);
+
+  pane.replaceChildren(back, h("div.card", {},
+    h("div.field", {}, h("label", { htmlFor: "fTitle" }, "العنوان"), title),
+    h("div.field", {}, h("label", { htmlFor: "fCat" }, "التصنيف"), cat, h("datalist", { id: "cats" }, catsOf().map((c) => h("option", { value: c }))),
+      h("p.hint", {}, "اختر تصنيفاً موجوداً، أو اكتب اسماً جديداً.")),
+    h("div.field", {}, h("label", { htmlFor: "fBody" }, "النص"), body, info, h("p.hint", {}, "كل سطر مقطع. ضع الكلمات الاختيارية بين [ ].")),
+    h("label", { className: "row", style: "font-size:15px;color:inherit" }, hidden, "إخفاء النص من التطبيق"),
+    err,
+    h("div.stick.row", {}, save,
+      d ? h("button", { onclick: () => step(d, -1) }, "تقديم ↑") : null, d ? h("button", { onclick: () => step(d, 1) }, "تأخير ↓") : null,
+      d ? h("button.bad", { onclick: () => remove(d) }, "حذف") : h("button", { onclick: () => openText(null) }, "إلغاء"))));
+  count();
+  if (S.goto) { mark(body, S.goto); count(); }
+}
+
+/** Selects the reported word inside its segment and scrolls to it. */
+function mark(body, { seg, word }) {
+  const lines = body.value.split("\n");
+  if (seg == null || seg < 0 || seg >= lines.length) return;
+  let at = lines.slice(0, seg).reduce((n, l) => n + l.length + 1, 0);
+  const i = word ? lines[seg].indexOf(word) : -1;
+  const from = i < 0 ? at : at + i, to = i < 0 ? at + lines[seg].length : from + word.length;
+  body.focus({ preventScroll: true });
+  body.setSelectionRange(from, to);
+  // Where the segment falls: measured with the lines before it alone in the box.
+  const all = body.value;
+  const h0 = body.style.minHeight, hh = body.style.height;
+  body.style.minHeight = "0"; body.style.height = "0"; body.value = all.slice(0, at);
+  const y = body.scrollHeight;
+  body.value = all; body.style.minHeight = h0; body.style.height = hh;
+  body.setSelectionRange(from, to);
+  body.scrollTop = Math.max(0, y - 120);
+  body.scrollIntoView({ block: "center" });
+}
+
+async function put(d, change, said) {
+  try {
+    await F.updateDoc(F.doc(db, "drafts", d.id), { ...change, at: Date.now() });
+    drawPane(); drawList(); drawBar();
+    toast(said);
+  } catch (e) { toast(explain(e)); }
+}
+
+async function remove(d) {
+  const ok = await ask(`حذف «${d.title}»؟`, h("p", {}, "يُزال من التطبيق عند النشر التالي، ويمكنك استعادته من «المحذوفة»."), [["حذف", true, "bad"], ["إلغاء", null]]);
+  if (!ok) return;
+  S.form = null; S.open = null;
+  put(d, { deleted: true }, "حُذف النص");
+}
+
+/** An order just after [d] and before whatever follows it. */
+function between(d) {
+  const next = drafts().find((x) => x.order > d.order);
+  return next ? (d.order + next.order) / 2 : d.order + 1000;
+}
+
+async function step(d, by) {
+  const mates = kept().filter((x) => x.cat === d.cat), other = mates[mates.findIndex((x) => x.id === d.id) + by];
+  if (!other) return toast(by < 0 ? "النص هو الأول في تصنيفه" : "النص هو الأخير في تصنيفه");
+  const mine = S.drafts.get(d.id).order;
+  try {
+    const b = F.writeBatch(db);
+    b.update(F.doc(db, "drafts", d.id), { order: other.order });
+    b.update(F.doc(db, "drafts", other.id), { order: mine });
+    await b.commit();
+    toast("تغيّر الترتيب");
+  } catch (e) { toast(explain(e)); }
+}
+
+// ---------- publishing
+
+/** Lines taken out and put in, by longest common subsequence. */
+function diff(a, b) {
+  while (a.length && b.length && a[0] === b[0]) { a = a.slice(1); b = b.slice(1); }
+  while (a.length && b.length && a.at(-1) === b.at(-1)) { a = a.slice(0, -1); b = b.slice(0, -1); }
+  if (a.length * b.length > 4e6) return [...a.map((t) => ["del", t]), ...b.map((t) => ["add", t])];
+  const L = Array.from({ length: a.length + 1 }, () => new Uint16Array(b.length + 1));
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) L[i][j] = a[i] === b[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const out = [];
+  let i = 0, j = 0;
+  while (i < a.length || j < b.length) {
+    if (i < a.length && j < b.length && a[i] === b[j]) { i++; j++; }
+    else if (i < a.length && (j >= b.length || L[i + 1][j] >= L[i][j + 1])) out.push(["del", a[i++]]);
+    else out.push(["add", b[j++]]);
+  }
+  return out;
+}
+
+async function changeView(d, state) {
+  const p = S.live?.items.find((i) => i.id === d.id), [label, cls] = TAG[state];
+  const head = [h("b", {}, d.title), h("span.tag" + (cls ? "." + cls : ""), {}, label)];
+  const notes = [];
+  if (state === "changed") {
+    if (p.title !== d.title) notes.push(["del", p.title], ["add", d.title]);
+    if (p.cat !== d.cat) notes.push(["del", p.cat], ["add", d.cat]);
+    if (p.hash !== d.hash) {
+      const old = await F.getDoc(F.doc(db, "bodies", p.hash));
+      notes.push(...diff((old.data()?.text ?? "").split("\n"), d.text.split("\n")));
+    }
+  }
+  return notes.length ? h("details", {}, h("summary", {}, head), h("div.diff", {}, notes.map(([c, t]) => h("p." + c, {}, t)))) : h("p", { style: "margin:.3rem 0" }, head);
+}
+
+async function publish() {
+  if (!(await leaveForm())) return;
+  S.form = null; if (S.open === "new") S.open = null; drawPane();
+  const { list } = pending(), out = visible(), base = S.live;
+  if (!out.length) return toast("لا يمكن النشر من دون أي نص.");
+  try {
+    const gone = list.filter(([, s]) => s === "gone").length;
+    const views = base ? await Promise.all(list.map(([d, s]) => changeView(d, s))) : [h("p", {}, `عدد النصوص: ${num(out.length)}`)];
+    const ok = await ask("نشر التعديلات؟", [h("p", {}, "ستصل إلى كل المستخدمين عند فتح التطبيق مع توفّر الإنترنت."),
+      gone ? h("p.err", {}, `سيُزال من التطبيق: ${num(gone)}`) : null, ...(views.length ? views : [h("p", {}, "تغيّر ترتيب النصوص فقط.")])].filter(Boolean),
+      [["نشر", true, "go"], ["إلغاء", null]]);
+    if (!ok) return;
+    const titles = new Set(out.map((d) => d.title));
+    const items = out.map((d) => {
+      const p = base?.items.find((i) => i.id === d.id);
+      // The titles it had before, so the apps carry a reader's progress over to the new one.
+      const old = [...new Set([...(p?.old ?? []), ...(p ? [p.title] : [])])].filter((t) => !titles.has(t));
+      return { id: d.id, title: d.title, cat: d.cat, hash: d.hash, ...(old.length ? { old } : {}) };
+    });
+    const have = new Set((base?.items ?? []).map((i) => i.hash));
+    await send(items, out.filter((d) => !have.has(d.hash)).map((d) => [d.hash, d.text]), base);
+    toast("تم النشر");
+  } catch (e) { toast(explain(e)); }
+}
+
+/** Bodies first, then the list that names them, so the apps never see a list with a missing text. */
+async function send(items, bodies, base) {
+  for (let i = 0; i < bodies.length; i += 50) {
+    const b = F.writeBatch(db);
+    for (const [hash, text] of new Map(bodies.slice(i, i + 50))) b.set(F.doc(db, "bodies", hash), { text });
+    await b.commit();
+  }
+  await F.runTransaction(db, async (t) => {
+    const cur = await t.get(F.doc(db, "published", "current"));
+    const v = cur.exists() ? JSON.parse(cur.data().json).v : 0;
+    if (v !== (base?.v ?? 0)) throw { say: "نُشر إصدار آخر قبل قليل. راجع التعديلات ثم انشر من جديد." };
+    const json = JSON.stringify({ v: v + 1, at: Date.now(), items });
+    t.set(F.doc(db, "published", "current"), { json });
+    t.set(F.doc(db, "history", String(v + 1).padStart(6, "0")), { v: v + 1, json });
+  });
+}
+
+// ---------- earlier versions
+
+async function drawHistory() {
+  const v = S.live?.v;
+  if ($("history")?.dataset.v === String(v)) return;
+  const box = h("div", { id: "history" });
+  box.dataset.v = v;
+  $("main").replaceChildren(h("p.hint", {}, "كل نشر يُحفظ هنا، ويمكنك الرجوع إلى أي إصدار سابق."), box);
+  if (!v) return box.append(h("p.empty", {}, "لم يُنشر أي إصدار بعد."));
+  try {
+    const s = await F.getDocs(F.query(F.collection(db, "history"), F.orderBy("v", "desc"), F.limit(50)));
+    box.replaceChildren(...s.docs.map((x) => JSON.parse(x.data().json)).map((m) => h("div.card.row", {},
+      h("div.grow", {}, h("b", {}, `الإصدار ${num(m.v)}`), m.v === v ? h("span.tag.green", {}, "الحالي") : null, h("div.hint", {}, `${when(m.at)} · ${num(m.items.length)} نصاً`)),
+      m.v === v ? null : h("button", { onclick: () => goBack(m) }, "الرجوع إليه"))));
+  } catch (e) { box.replaceChildren(h("p.err", {}, explain(e))); }
+}
+
+async function goBack(m) {
+  const ok = await ask(`الرجوع إلى الإصدار ${num(m.v)}؟`, h("p", {}, "ستعود النصوص كما كانت في هذا الإصدار عند كل المستخدمين، وستُستبدل بها المسودات الحالية. النصوص المضافة بعده تنتقل إلى «المحذوفة»."),
+    [["الرجوع والنشر", true, "go"], ["إلغاء", null]]);
+  if (!ok) return;
+  try {
+    const bodies = await Promise.all(m.items.map(async (i) => (await F.getDoc(F.doc(db, "bodies", i.hash))).data()?.text));
+    if (bodies.some((t) => t == null)) throw { say: "تعذّر تحميل نصوص هذا الإصدار." };
+    const titles = new Set(m.items.map((i) => i.title)), base = S.live;
+    const items = m.items.map((i) => {
+      const p = base.items.find((x) => x.id === i.id);
+      const old = [...new Set([...(i.old ?? []), ...(p?.old ?? []), ...(p ? [p.title] : [])])].filter((t) => !titles.has(t));
+      return { id: i.id, title: i.title, cat: i.cat, hash: i.hash, ...(old.length ? { old } : {}) };
+    });
+    await send(items, [], base);
+    const b = F.writeBatch(db), ids = new Set(m.items.map((i) => i.id));
+    m.items.forEach((i, n) => b.set(F.doc(db, "drafts", i.id), { title: i.title, cat: i.cat, hash: i.hash, text: bodies[n], order: (n + 1) * 1000, hidden: false, deleted: false, at: Date.now() }));
+    // Hidden drafts were never out, so going back leaves them as they are, after the rest.
+    drafts().filter((d) => !ids.has(d.id)).forEach((d, n) => b.update(F.doc(db, "drafts", d.id), { order: (m.items.length + n + 1) * 1000, ...(d.hidden ? {} : { deleted: true }) }));
+    await b.commit();
+    toast("تم الرجوع إلى الإصدار السابق ونشره");
+  } catch (e) { toast(explain(e)); }
+}
+
+// ---------- reports
+
+function drawReports() {
+  const same = new Map();
+  const key = (r) => [r.text, r.seg, r.word].join("|");
+  for (const r of S.reports) if (r.word && !r.done) same.set(key(r), (same.get(key(r)) ?? 0) + 1);
+  const shown = S.reports.filter((r) => S.showDone || !r.done);
+  $("main").replaceChildren(
+    h("div.row", { style: "margin-bottom:1rem" }, h("span.grow", {}, `بلاغات جديدة: ${num(fresh())}`),
+      h("button", { onclick: () => { S.showDone = !S.showDone; drawReports(); } }, S.showDone ? "إخفاء المنتهية" : "عرض المنتهية")),
+    ...(shown.length ? shown.map((r) => {
+      const d = r.text && find(r.text), n = same.get(key(r));
+      return h("div.card.report" + (r.done ? ".done" : ""), {},
+        h("div.row", {}, h("span.tag" + (r.kind === "شكوى" || r.kind === "مشكلة" ? ".red" : ".green"), {}, r.kind), n > 1 && !r.done ? h("span.tag", {}, `${num(n)} بلاغات على هذه الكلمة`) : null, h("span.hint", {}, `${when(r.at)} · ${r.app}`)),
+        r.word ? h("h3", {}, r.word) : null,
+        r.text ? h("div", {}, r.text, r.seg >= 0 ? ` · مقطع ${num(r.seg + 1)}` : "") : null,
+        r.reason ? h("div", {}, r.reason) : null, r.note ? h("p", { style: "white-space:pre-wrap;margin:.4rem 0" }, r.note) : null,
+        h("div.row", { style: "margin-top:.6rem" },
+          d ? h("button.main", { onclick: () => { S.tab = "texts"; S.cat = ""; S.query = ""; S.open = null; draw(); openText(d.id, { seg: r.seg, word: r.word }); } }, "فتح النص عند الكلمة") : null,
+          h("button", { onclick: () => F.updateDoc(F.doc(db, "reports", r.id), { done: !r.done }).catch((e) => toast(explain(e))) }, r.done ? "إعادة فتحه" : "تمت المعالجة")));
+    }) : [h("p.empty", {}, "لا توجد بلاغات جديدة")]));
+}
+const find = (title) => kept().find((d) => d.title === title) ?? (() => { const i = S.live?.items.find((x) => x.old?.includes(title)); return i && kept().find((d) => d.id === i.id); })();
