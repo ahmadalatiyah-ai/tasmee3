@@ -2,6 +2,7 @@ package com.ahmad.tasmee3
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -48,12 +50,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ahmad.tasmee3.core.AR
+import com.ahmad.tasmee3.core.HadithAsk
+import com.ahmad.tasmee3.core.HadithQuestion
 import com.ahmad.tasmee3.core.QuizResult
 import com.ahmad.tasmee3.core.WState
 import com.ahmad.tasmee3.core.Word
@@ -80,9 +85,10 @@ private fun Setup(model: AppModel, q: QuizModel) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(20.dp)) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Theme.tealCard).ornament().padding(18.dp), Arrangement.spacedBy(6.dp)) {
                 Text("كيف يعمل؟", color = Theme.onTealSoft, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                Text("تظهر لك بداية مقطع من موضع عشوائي، وتكمل أنت الباقي من حفظك. كل كلمة تكشفها تُحسب خطأً.",
+                Text(if (q.hadith != null) "أسئلة عن الروايات التي حفظتها. الرواية التي تخطئ فيها تعود إليك أكثر من غيرها." else "تظهر لك بداية مقطع من موضع عشوائي، وتكمل أنت الباقي من حفظك. كل كلمة تكشفها تُحسب خطأً.",
                     color = Theme.onTeal, fontSize = 14.5.sp, lineHeight = 25.sp)
             }
+            if (q.hadith != null) HadithSetup(model, q) else {
             Section("مصدر الأسئلة") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SourceRow(q, QuizModel.Source.ONE, "نص واحد", q.textLabel, q.text != null) {
@@ -101,6 +107,7 @@ private fun Setup(model: AppModel, q: QuizModel) {
             Section("طول كل سؤال") {
                 Segments(listOf(1 to "مقطع", 2 to "مقطعان", 3 to "٣ مقاطع"), model.settings.quizLength) { model.settings.quizLength = it; q.nothing = false }
             }
+            }
         }
         if (q.nothing) Text("المقاطع هنا قصيرة ولا تكفي لسؤال. اختر نصاً أو نطاقاً أكبر.", color = Theme.orange, fontSize = 13.sp,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
@@ -111,6 +118,26 @@ private fun Setup(model: AppModel, q: QuizModel) {
         val shown = model.texts.filter { AR.stripDiacritics(query).trim() in AR.stripDiacritics(it.title) }
         PickList("اختر النص", shown.map { it.title }, shown.indexOfFirst { it.title == q.text?.title },
             search = { SearchField(query, "ابحث عن نص") { query = it } }, onPick = { q.pick(shown[it]) }, onDismiss = { picking = false })
+    }
+}
+
+@Composable
+private fun HadithSetup(model: AppModel, q: QuizModel) {
+    val known = q.known.size
+    if (known == 0) Text("لم تحفظ أي رواية حتى الآن. سمّع رواية من حفظك أولاً، ثم اختبر نفسك فيها.", color = Theme.orange, fontSize = 14.5.sp, lineHeight = 25.sp)
+    else Text("الروايات التي حفظتها: ${arNum(known)}", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+    Section("نوع الأسئلة") {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((a, sub) in listOf(HadithAsk.REST to "تظهر بدايتها، وتكملها بصوتك", HadithAsk.WHOLE to "يظهر موضوعها وقائلها، وتقولها كاملة",
+                HadithAsk.WHO to "تظهر الرواية، وتختار قائلها")) {
+                val on = model.settings.quizAsks and a.bit != 0
+                Choice(on, a.label, sub, many = true) { model.settings.quizAsks = model.settings.quizAsks xor a.bit }
+            }
+        }
+    }
+    Section("عدد الأسئلة") {
+        Segments(listOf(5, 10, 15, 20).map { it to arNum(it) }, model.settings.quizCount) { model.settings.quizCount = it }
+        if (known in 1 until model.settings.quizCount) Text("لكل رواية سؤال واحد، فسيكون عدد الأسئلة ${arNum(known)}.", color = Theme.sub, fontSize = 12.5.sp)
     }
 }
 
@@ -166,8 +193,8 @@ private fun Asking(model: AppModel, q: QuizModel) {
             maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).height(20.dp))
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 10.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Box(Modifier.width(108.dp)) { BigButton("اكشف كلمة", Look.OUTLINE, Modifier.fillMaxWidth(), enabled = !q.answered, size = 14f) { q.revealWord() } }
-            Box(Modifier.alpha(if (q.answered) 0.35f else 1f)) { MicButton(model.speech, enabled = !q.answered) }
+            Box(Modifier.width(108.dp)) { if (!q.asksWho) BigButton("اكشف كلمة", Look.OUTLINE, Modifier.fillMaxWidth(), enabled = !q.answered, size = 14f) { q.revealWord() } }
+            if (!q.asksWho) Box(Modifier.alpha(if (q.answered) 0.35f else 1f)) { MicButton(model.speech, enabled = !q.answered) }
             Box(Modifier.width(108.dp)) {
                 if (q.answered) BigButton(if (q.at + 1 < q.cards.size) "التالي" else "النتيجة", Look.FILLED, Modifier.fillMaxWidth()) { q.next() }
                 else BigButton("تخطّي", Look.OUTLINE, Modifier.fillMaxWidth(), size = 14f) { q.next() }
@@ -193,8 +220,16 @@ private fun CardArea(model: AppModel, q: QuizModel, modifier: Modifier) {
     val c = q.cards[q.at]
     val shape = RoundedCornerShape(24.dp)
     Column(modifier.fillMaxWidth().background(Theme.card, shape).border(1.dp, Theme.line, shape).padding(18.dp), Arrangement.spacedBy(10.dp)) {
-        Text("${c.item.title} · مقطع ${arNum(c.segs.first + 1)}", color = Theme.sub, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        key(c.id, q.results.isEmpty()) {
+        val h = c.hadith
+        if (h == null) Text("${c.item.title} · مقطع ${arNum(c.segs.first + 1)}", color = Theme.sub, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        else {
+            Text(h.ask.label, color = Theme.sub, fontSize = 12.5.sp)
+            if (h.ask != HadithAsk.WHO) {
+                Text(c.item.title, fontFamily = Theme.amiri, fontSize = 23.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
+                Text(h.by, color = Theme.teal, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        if (h != null && h.ask == HadithAsk.WHO) Who(model, q, h, Modifier.weight(1f)) else key(c.id, q.results.isEmpty()) {
             val view = remember { BringIntoViewRequester() }
             LaunchedEffect(s.cursor) { view.bringIntoView() }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
@@ -212,6 +247,30 @@ private fun CardArea(model: AppModel, q: QuizModel, modifier: Modifier) {
     }
 }
 
+@Composable
+private fun Who(model: AppModel, q: QuizModel, h: HadithQuestion, modifier: Modifier) {
+    Column(modifier.verticalScroll(remember(q.at) { ScrollState(0) }), Arrangement.spacedBy(10.dp)) {
+        val size = model.settings.fontSize
+        Text(if (model.settings.tashkeel) h.text else AR.stripDiacritics(h.text), fontFamily = Theme.amiri, fontSize = size.sp, lineHeight = (size * 1.8f).sp)
+        Spacer(Modifier.height(4.dp))
+        for (n in h.names) {
+            val right = q.answered && n == h.by
+            val wrong = q.answered && n == q.picked && !right
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (right) Theme.tealBg else if (wrong) Theme.redBg else Theme.raised)
+                    .clickable(!q.answered, role = Role.Button) { q.pick(n) }
+                    .semantics { if (right) stateDescription = "الإجابة الصحيحة" else if (wrong) stateDescription = "إجابتك خطأ" }
+                    .heightIn(min = 50.dp).padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val color = if (right) Theme.teal else if (wrong) Theme.red else Theme.ink
+                Text(n, Modifier.weight(1f), color = color, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
+                if (right || wrong) Icon(if (right) Icons.Filled.Check else Icons.Filled.Close, null, tint = color, modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
 private fun tint(w: Word, wrong: Boolean): Color? = when {
     w.prior -> Theme.tealSoft
     wrong -> Theme.red
@@ -221,6 +280,11 @@ private fun tint(w: Word, wrong: Boolean): Color? = when {
 
 private fun note(model: AppModel, q: QuizModel): Pair<String, Color> {
     val r = q.results.lastOrNull()
+    if (q.asksWho) return when {
+        !q.answered -> "اختر اسم القائل" to Theme.sub
+        r?.ok == true -> "إجابة صحيحة" to Theme.teal
+        else -> "الإجابة الصحيحة باللون الأخضر" to Theme.red
+    }
     if (q.answered && r != null) return when {
         r.mistakes == 1 -> "خطأ واحد في هذا السؤال" to Theme.red
         r.mistakes > 1 -> "الأخطاء في هذا السؤال: ${arNum(r.mistakes)}" to Theme.red
@@ -228,11 +292,12 @@ private fun note(model: AppModel, q: QuizModel): Pair<String, Color> {
         else -> "ممتاز، بلا أي خطأ" to Theme.teal
     }
     val s = q.live.now
+    val whole = q.cards[q.at].hadith?.ask == HadithAsk.WHOLE
     return when {
         s.words.getOrNull(s.pos)?.state == WState.BAD -> "خطأ، أعد الكلمة أو اضغط «اكشف كلمة»" to Theme.red
-        model.speech.listening -> "أكمل من حفظك…" to Theme.sub
+        model.speech.listening -> (if (whole) "قلها من حفظك…" else "أكمل من حفظك…") to Theme.sub
         model.speech.status.isNotEmpty() -> model.speech.status to Theme.sub
-        else -> "اضغط الميكروفون وأكمل من حفظك" to Theme.sub
+        else -> (if (whole) "اضغط الميكروفون وقلها من حفظك" else "اضغط الميكروفون وأكمل من حفظك") to Theme.sub
     }
 }
 
@@ -243,8 +308,9 @@ private fun note(model: AppModel, q: QuizModel): Pair<String, Color> {
 @Composable
 private fun Result(model: AppModel, q: QuizModel) {
     val good = q.results.size - q.wrong.size
+    val review = q.hadith == HadithTest.REVIEW
     Column(Modifier.fillMaxSize()) {
-        ScreenTitle("نتيجة الاختبار") { model.close() }
+        ScreenTitle(if (review) "نتيجة المراجعة" else "نتيجة الاختبار") { model.close() }
         Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("${arNum(good)} من ${arNum(q.results.size)}", color = Theme.teal, fontSize = 46.sp, fontWeight = FontWeight.Bold)
             Text(if (q.wrong.isEmpty()) "ما شاء الله، بلا أي خطأ" else if (good * 10 >= q.results.size * 7) "أحسنت" else "تحتاج إلى مراجعة",
@@ -253,7 +319,7 @@ private fun Result(model: AppModel, q: QuizModel) {
         LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp)) { items(q.results) { ResultRow(it) } }
         BottomButtons {
             if (q.wrong.isNotEmpty()) BigButton("درّبني على الأخطاء", Look.FILLED, Modifier.weight(1.2f)) { q.practiseWrong() }
-            BigButton("اختبار جديد", if (q.wrong.isEmpty()) Look.FILLED else Look.OUTLINE, Modifier.weight(1f)) { q.setup() }
+            BigButton(if (review) "إنهاء المراجعة" else "اختبار جديد", if (q.wrong.isEmpty()) Look.FILLED else Look.OUTLINE, Modifier.weight(1f)) { if (review) model.close() else q.setup() }
         }
     }
 }
@@ -266,7 +332,7 @@ private fun ResultRow(r: QuizResult) {
         }
         Column(Modifier.weight(1f)) {
             Text(opening(r.card.item.lines[r.card.segs.first], 5) + " …", fontFamily = Theme.amiri, fontSize = 18.sp, lineHeight = 27.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${r.card.item.title} · مقطع ${arNum(r.card.segs.first + 1)}", color = Theme.sub, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(r.card.hadith?.let { "${r.card.item.title} · ${it.ask.label}" } ?: "${r.card.item.title} · مقطع ${arNum(r.card.segs.first + 1)}", color = Theme.sub, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(when {
             r.skipped -> "تم تخطّيه"

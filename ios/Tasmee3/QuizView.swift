@@ -28,6 +28,15 @@ struct QuizStart: Identifiable {
     /// The text being read, offered as the source; nil when opened from the home list.
     var text: TextItem?
     var range: ClosedRange<Int>?
+    /// About the narrations instead of the texts.
+    var hadith: HadithTest?
+}
+
+enum HadithTest {
+    /// Questions about what is known.
+    case test
+    /// Those whose day has come, each recited whole.
+    case review
 }
 
 /// «اختبرني»: the start of a random passage is shown and the reader goes on from memory.
@@ -63,6 +72,9 @@ struct QuizView: View {
     @State private var nothing = false
     @AppStorage("quizCount") private var count = 10
     @AppStorage("quizLength") private var length = 1
+    @AppStorage("quizAsks") private var asks = 7
+    /// The name picked for «من القائل؟».
+    @State private var picked: String?
     @AppStorage(Pref.fontSize) private var fontSize = 27.0
     @AppStorage(Pref.tashkeel) private var tashkeel = true
     @AppStorage(Pref.haptics) private var haptics = true
@@ -102,6 +114,11 @@ struct QuizView: View {
     private func prepare() {
         guard !ready else { return }
         ready = true
+        if start.hadith == .review {
+            begin(HadithStore.due.prefix(20).map { HadithQuiz.card($0, .whole, all: Hadiths.all) })
+            return
+        }
+        if start.hadith != nil { return }
         doneTexts = texts.filter { Progress.done($0.title) }
         if let t = start.text {
             text = t; range = start.range; source = .one
@@ -133,6 +150,11 @@ struct QuizView: View {
     }
 
     private func begin() {
+        if start.hadith != nil {
+            let c = HadithQuiz.make(HadithStore.known, all: Hadiths.all, count: count, asks: asks)
+            if !c.isEmpty { begin(c) }
+            return
+        }
         let p = pools(), n = count, l = length
         making = true; nothing = false
         DispatchQueue.global(qos: .userInitiated).async {
@@ -148,6 +170,11 @@ struct QuizView: View {
         cards = c; results = []
         show(0)
         withAnimation(.easeInOut(duration: 0.2)) { phase = .asking }
+    }
+
+    private var canBegin: Bool {
+        if start.hadith != nil { return asks != 0 && !HadithStore.known.isEmpty }
+        return !making && !pools().isEmpty
     }
 
     private var weakCount: Int { weakPools.reduce(0) { $0 + $1.starts.count } }
@@ -172,7 +199,7 @@ struct QuizView: View {
                 VStack(alignment: .leading, spacing: 20) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("كيف يعمل؟").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.onTealSoft)
-                        Text("تظهر لك بداية مقطع من موضع عشوائي، وتكمل أنت الباقي من حفظك. كل كلمة تكشفها تُحسب خطأً.")
+                        Text(start.hadith != nil ? "أسئلة عن الروايات التي حفظتها. الرواية التي تخطئ فيها تعود إليك أكثر من غيرها." : "تظهر لك بداية مقطع من موضع عشوائي، وتكمل أنت الباقي من حفظك. كل كلمة تكشفها تُحسب خطأً.")
                             .font(.system(size: 14.5)).lineSpacing(5).foregroundColor(Theme.onTeal)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -180,6 +207,7 @@ struct QuizView: View {
                     .background(Theme.tealCard.overlay(Ornament()))
                     .clipShape(RoundedRectangle(cornerRadius: 20))
 
+                    if start.hadith != nil { hadithSetup } else {
                     section("مصدر الأسئلة") {
                         VStack(spacing: 8) {
                             sourceRow(.one, "نص واحد", textLabel, enabled: text != nil) {
@@ -203,6 +231,7 @@ struct QuizView: View {
                     section("طول كل سؤال") {
                         segments([(1, "مقطع"), (2, "مقطعان"), (3, "٣ مقاطع")], $length)
                     }
+                    }
                 }
                 .padding(.horizontal, 20).padding(.vertical, 8)
             }
@@ -213,12 +242,56 @@ struct QuizView: View {
                         .font(.system(size: 13)).foregroundColor(Theme.orange)
                 }
                 Button { begin() } label: { filled("ابدأ الاختبار") }
-                    .disabled(making || pools().isEmpty)
-                    .opacity(making || pools().isEmpty ? 0.5 : 1)
+                    .disabled(!canBegin)
+                    .opacity(canBegin ? 1 : 0.5)
             }
             .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 12)
             .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
         }
+    }
+
+    private var hadithSetup: some View {
+        let known = HadithStore.known.count
+        return VStack(alignment: .leading, spacing: 20) {
+            if known == 0 {
+                Text("لم تحفظ أي رواية حتى الآن. سمّع رواية من حفظك أولاً، ثم اختبر نفسك فيها.")
+                    .font(.system(size: 14.5)).lineSpacing(5).foregroundColor(Theme.orange)
+            } else {
+                Text("الروايات التي حفظتها: \(arNum(known))").font(.system(size: 14.5, weight: .semibold))
+            }
+            section("نوع الأسئلة") {
+                VStack(spacing: 8) {
+                    ask(.rest, "تظهر بدايتها، وتكملها بصوتك")
+                    ask(.whole, "يظهر موضوعها وقائلها، وتقولها كاملة")
+                    ask(.who, "تظهر الرواية، وتختار قائلها")
+                }
+            }
+            section("عدد الأسئلة") {
+                segments([5, 10, 15, 20].map { ($0, arNum($0)) }, $count)
+                if known > 0, known < count {
+                    Text("لكل رواية سؤال واحد، فسيكون عدد الأسئلة \(arNum(known)).").font(.system(size: 12.5)).foregroundColor(Theme.sub)
+                }
+            }
+        }
+    }
+
+    private func ask(_ a: HadithAsk, _ sub: String) -> some View {
+        let on = asks & a.rawValue != 0
+        return Button { asks ^= a.rawValue } label: {
+            HStack(spacing: 12) {
+                Image(systemName: on ? "checkmark.square.fill" : "square").font(.system(size: 21)).foregroundColor(on ? Theme.teal : Theme.faint)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(a.name).font(.system(size: 15, weight: .semibold))
+                    Text(sub).font(.system(size: 12.5)).foregroundColor(Theme.sub)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 14).frame(minHeight: 64)
+            .background(RoundedRectangle(cornerRadius: 16).fill(on ? Theme.tealBg : Theme.card))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(on ? Theme.teal : Theme.line, lineWidth: on ? 1.5 : 1))
+            .contentShape(Rectangle())
+        }
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private func sourceRow<T: View>(_ s: Source, _ title: String, _ sub: String, enabled: Bool,
@@ -279,23 +352,41 @@ struct QuizView: View {
         let c = cards[i]
         at = i
         answered = false
+        picked = nil
         session.strict = strict
         session.load(c.item, segs: Set(c.segs))
         session.restore(c.prompt)
-        heardBy.prompt = c.prompt
+        heardBy.prompt = c.prompt > 0 ? c.prompt : nil
         heardBy.session = session
     }
 
     private func answer(skipped: Bool) {
         guard !answered else { return }
         answered = true
+        if asksWho {
+            results.append(QuizResult(card: cards[at], session: session, skipped: true))
+            return
+        }
         keepListening = speech.listening
         speech.stop()
         let r = QuizResult(card: cards[at], session: session, skipped: skipped)
         results.append(r)
         // A skipped question counts as weak at the word the reader was stuck on.
         Progress.recordWeak(session, stuck: skipped)
+        if let q = cards[at].hadith, !r.ok || q.ask == .whole { HadithStore.recited(q.hadith.title, right: r.ok) }
         if haptics && r.ok { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+    }
+
+    /// The question on screen is answered by picking a name, not by reciting.
+    private var asksWho: Bool { cards[at].hadith?.ask == .who }
+
+    private func pick(_ name: String) {
+        guard !answered, let q = cards[at].hadith else { return }
+        answered = true
+        picked = name
+        let r = QuizResult(card: cards[at], right: name == q.hadith.by)
+        results.append(r)
+        if haptics { UINotificationFeedbackGenerator().notificationOccurred(r.ok ? .success : .error) }
     }
 
     private func next() {
@@ -305,7 +396,7 @@ struct QuizView: View {
             return
         }
         show(at + 1)
-        if keepListening { speech.start() }
+        if keepListening && !asksWho { speech.start() }
     }
 
     private var asking: some View {
@@ -340,9 +431,9 @@ struct QuizView: View {
 
             HStack {
                 sideButton("اكشف كلمة", color: Theme.orange, border: Theme.orange.opacity(0.4)) { session.revealWord() }
-                    .disabled(answered).opacity(answered ? 0.35 : 1)
+                    .disabled(answered || asksWho).opacity(asksWho ? 0 : answered ? 0.35 : 1)
                 Spacer()
-                MicButton(speech: speech).disabled(answered).opacity(answered ? 0.35 : 1)
+                MicButton(speech: speech).disabled(answered || asksWho).opacity(asksWho ? 0 : answered ? 0.35 : 1)
                 Spacer()
                 if answered {
                     Button { next() } label: {
@@ -362,8 +453,17 @@ struct QuizView: View {
     private var card: some View {
         let c = cards[at]
         return VStack(alignment: .leading, spacing: 12) {
-            Text("\(c.item.title) · مقطع \(arNum(c.segs.lowerBound + 1))")
-                .font(.system(size: 12.5)).foregroundColor(Theme.sub).lineLimit(1)
+            if let q = c.hadith {
+                Text(q.ask.name).font(.system(size: 12.5)).foregroundColor(Theme.sub)
+                if q.ask != .who {
+                    Text(c.item.title).font(Theme.text(23, bold: true))
+                    Text(q.hadith.by).font(.system(size: 13.5, weight: .semibold)).foregroundColor(Theme.teal)
+                }
+            } else {
+                Text("\(c.item.title) · مقطع \(arNum(c.segs.lowerBound + 1))")
+                    .font(.system(size: 12.5)).foregroundColor(Theme.sub).lineLimit(1)
+            }
+            if let q = c.hadith, q.ask == .who { who(q) } else {
             ScrollViewReader { proxy in
                 ScrollView {
                     FlowLayout(spacing: 7, lineSpacing: 2) {
@@ -380,6 +480,7 @@ struct QuizView: View {
                     withAnimation(.easeInOut(duration: 0.3)) { proxy.scrollTo(i) }
                 }
             }
+            }
             Text(note.0).font(.system(size: 13.5)).foregroundColor(note.1)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
@@ -390,6 +491,34 @@ struct QuizView: View {
         .overlay(RoundedRectangle(cornerRadius: 24).stroke(Theme.line))
     }
 
+    private func who(_ q: HadithQuestion) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(tashkeel ? q.hadith.text : AR.stripDiacritics(q.hadith.text))
+                    .font(Theme.text(fontSize)).lineSpacing(6)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, 10)
+                ForEach(q.names, id: \.self) { n in
+                    let right = answered && n == q.hadith.by, wrong = answered && n == picked && !right
+                    Button { pick(n) } label: {
+                        HStack {
+                            Text(n).font(.system(size: 15.5, weight: .semibold))
+                            Spacer()
+                            if right { Image(systemName: "checkmark") } else if wrong { Image(systemName: "xmark") }
+                        }
+                        .foregroundColor(right ? Theme.teal : wrong ? Theme.red : Theme.ink)
+                        .padding(.horizontal, 14).frame(minHeight: 50)
+                        .background(RoundedRectangle(cornerRadius: 14).fill(right ? Theme.tealBg : wrong ? Theme.redBg : Theme.raised))
+                        .contentShape(Rectangle())
+                    }
+                    .disabled(answered)
+                    .accessibilityLabel(right ? n + "، الإجابة الصحيحة" : wrong ? n + "، إجابتك خطأ" : n)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
     private func tint(_ w: Word) -> Color? {
         if w.prior { return Theme.tealSoft }
         if session.errAt.contains(w.id) && answered { return Theme.red }
@@ -398,6 +527,10 @@ struct QuizView: View {
     }
 
     private var note: (String, Color) {
+        if asksWho {
+            guard answered else { return ("اختر اسم القائل", Theme.sub) }
+            return results.last?.ok == true ? ("إجابة صحيحة", Theme.teal) : ("الإجابة الصحيحة باللون الأخضر", Theme.red)
+        }
         if answered, let r = results.last {
             if r.mistakes > 0 {
                 return (r.mistakes == 1 ? "خطأ واحد في هذا السؤال" : "الأخطاء في هذا السؤال: \(arNum(r.mistakes))", Theme.red)
@@ -409,10 +542,12 @@ struct QuizView: View {
             return ("خطأ، أعد الكلمة أو اضغط «اكشف كلمة»", Theme.red)
         }
         if !speech.listening {
-            return (speech.status.isEmpty ? "اضغط الميكروفون وأكمل من حفظك" : speech.status, Theme.sub)
+            return (speech.status.isEmpty ? "اضغط الميكروفون و" + (whole ? "قلها من حفظك" : "أكمل من حفظك") : speech.status, Theme.sub)
         }
-        return ("أكمل من حفظك…", Theme.sub)
+        return (whole ? "قلها من حفظك…" : "أكمل من حفظك…", Theme.sub)
     }
+
+    private var whole: Bool { cards[at].hadith?.ask == .whole }
 
     // MARK: result
 
@@ -423,7 +558,7 @@ struct QuizView: View {
         return VStack(spacing: 18) {
             HStack(spacing: 10) {
                 roundButton("xmark", "إغلاق") { dismiss() }
-                Text("نتيجة الاختبار").font(.system(size: 18, weight: .bold))
+                Text(start.hadith == .review ? "نتيجة المراجعة" : "نتيجة الاختبار").font(.system(size: 18, weight: .bold))
                 Spacer()
             }
             VStack(spacing: 4) {
@@ -438,9 +573,13 @@ struct QuizView: View {
                 if !wrong.isEmpty {
                     Button { begin(wrong.map(\.card).shuffled()) } label: { filled("درّبني على الأخطاء") }
                 }
-                Button { findWeak(); withAnimation(.easeInOut(duration: 0.2)) { phase = .setup } } label: {
-                    if wrong.isEmpty { filled("اختبار جديد") } else {
-                        Text("اختبار جديد").font(.system(size: 15, weight: .semibold))
+                Button {
+                    if start.hadith == .review { dismiss(); return }
+                    findWeak()
+                    withAnimation(.easeInOut(duration: 0.2)) { phase = .setup }
+                } label: {
+                    if wrong.isEmpty { filled(again) } else {
+                        Text(again).font(.system(size: 15, weight: .semibold))
                             .frame(maxWidth: .infinity, minHeight: 52)
                             .background(RoundedRectangle(cornerRadius: 16).stroke(Theme.line))
                     }
@@ -449,6 +588,8 @@ struct QuizView: View {
         }
         .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 12)
     }
+
+    private var again: String { start.hadith == .review ? "إنهاء المراجعة" : "اختبار جديد" }
 
     private func resultRow(_ r: QuizResult) -> some View {
         let opening = r.card.segs.lowerBound < r.card.item.lines.count
@@ -463,7 +604,7 @@ struct QuizView: View {
                 .background(Circle().fill(r.ok ? Theme.tealBg : Theme.redBg))
             VStack(alignment: .leading, spacing: 0) {
                 Text(opening + " …").font(Theme.text(18)).lineLimit(1)
-                Text("\(r.card.item.title) · مقطع \(arNum(r.card.segs.lowerBound + 1))")
+                Text(r.card.hadith.map { "\($0.hadith.title) · \($0.ask.name)" } ?? "\(r.card.item.title) · مقطع \(arNum(r.card.segs.lowerBound + 1))")
                     .font(.system(size: 12)).foregroundColor(Theme.sub).lineLimit(1)
             }
             Spacer(minLength: 8)

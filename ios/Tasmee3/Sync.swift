@@ -28,6 +28,9 @@ struct ProgressDoc: SyncDoc {
     /// Favourites; `on` false: taken off the list. Nil in what an app from before them wrote.
     struct Fav: Codable, Equatable { var t: Int, on: Bool }
     var fav: [String: Fav]?
+    /// When known narrations come back, and the ones being learnt: each dated when it changed.
+    var recall: [String: Recall]?
+    var plan: HadithPlan?
 
     static func local(known: Self?, now: Int) -> Self {
         let d = UserDefaults.standard
@@ -46,6 +49,9 @@ struct ProgressDoc: SyncDoc {
         for title in here where favs[title]?.on != true { favs[title] = Fav(t: known == nil ? 0 : now, on: true) }
         for (title, f) in favs where f.on && !here.contains(title) { favs[title] = Fav(t: now, on: false) }
         out.fav = favs.isEmpty ? nil : favs
+        let recall = HadithStore.recall
+        out.recall = recall.isEmpty ? nil : recall
+        out.plan = HadithStore.plan
         return out
     }
 
@@ -74,6 +80,9 @@ struct ProgressDoc: SyncDoc {
             if f.t == 0 { if o?.on != true { favs[title] = Fav(t: now, on: true) } } else if f.t > (o?.t ?? -1) { favs[title] = f }
         }
         out.fav = favs.isEmpty ? nil : favs
+        let both = (a.recall ?? [:]).merging(recall ?? [:]) { there, here in here.t > there.t ? here : there }
+        out.recall = both.isEmpty ? nil : both
+        if let here = plan, here.t > (a.plan?.t ?? -1) { out.plan = here }
         return out
     }
 
@@ -88,6 +97,8 @@ struct ProgressDoc: SyncDoc {
         let on = (fav ?? [:]).filter { $0.value.on }, had = Favourites.all
         let new = on.filter { !had.contains($0.key) }.sorted { ($0.value.t, $0.key) < ($1.value.t, $1.key) }.map(\.key)
         Favourites.all = had.filter { on[$0] != nil } + new
+        HadithStore.recall = recall ?? [:]
+        HadithStore.plan = plan
     }
 }
 
@@ -157,6 +168,8 @@ struct SyncState: Codable {
             for (title, m) in now.p where m.t != .max { for k in ["pos.", "done.", "weak."] { d.removeObject(forKey: k + title) } }
             if now.last?.t != .max { d.removeObject(forKey: "lastTitle") }
             Favourites.all = Favourites.all.filter { now.fav?[$0]?.t == .max }
+            HadithStore.recall = HadithStore.recall.filter { progress.recall?[$0.key] == nil }
+            if progress.plan != nil { HadithStore.plan = nil }
         }
         if let texts {
             let now = TextsDoc.local(known: texts, now: .max)

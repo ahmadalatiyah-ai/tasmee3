@@ -17,6 +17,9 @@ struct ContentView: View {
     @State private var quiz: QuizStart?
     @State private var reading = false
     @State private var inHadith = false
+    /// How the narrations were left: kept while one is open.
+    @State private var hadithQuery = ""
+    @State private var hadithCat = "الكل"
     /// The narration being recited, when it is one.
     @State private var hadith: Hadith?
     @State private var showSettings = false
@@ -45,7 +48,11 @@ struct ContentView: View {
                 .transition(.move(edge: .leading))
             } else {
                 VStack(spacing: 0) {
-                    if inHadith { HadithView(refresh: refresh) { open($0.item, hadith: $0) } } else { home }
+                    if inHadith { 
+                        HadithView(refresh: refresh, query: $hadithQuery, cat: $hadithCat,
+                                   onTest: { speech.stop(); quiz = QuizStart(hadith: $0) },
+                                   onPlan: { account.sync() }) { open($0.item, hadith: $0) }
+                    } else { home }
                     bottomBar
                 }
                 .transition(.move(edge: .trailing))
@@ -75,6 +82,7 @@ struct ContentView: View {
             heardBy?.session = session
             heardBy?.prompt = nil
             refresh += 1
+            account.sync()
             showNewList()
         }) { q in
             if let h = heardBy { QuizView(start: q, texts: texts, speech: speech, heardBy: h) }
@@ -227,8 +235,11 @@ struct ContentView: View {
                 if !inHadith { query = ""; cat = "الكل" }
                 inHadith = false
             }
-            tab("الروايات", "quote.bubble", on: inHadith) { inHadith = true }
-            tab("اختبرني", "questionmark.circle") { speech.stop(); quiz = QuizStart() }
+            tab("الروايات", "quote.bubble", on: inHadith) {
+                if inHadith { hadithQuery = ""; hadithCat = "الكل" }
+                inHadith = true
+            }
+            tab("اختبرني", "questionmark.circle") { speech.stop(); quiz = QuizStart(hadith: inHadith ? .test : nil) }
             tab("أضف نصاً", "plus.circle") { showAdd = true }
             tab("الإعدادات", "gearshape") { showSettings = true }
         }

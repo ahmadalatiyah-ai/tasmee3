@@ -57,6 +57,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             get() = store.load()
             set(items) = store.save(items)
         override var favs by progress::favs
+        override var recall
+            get() = progress.hadith.recall
+            set(v) { progress.hadith.recall = v }
+        override var plan
+            get() = progress.hadith.plan
+            set(v) { progress.hadith.plan = v }
         override fun put(marks: Map<String, Mark>, last: String?) = progress.put(marks, last)
         override fun remove(titles: Set<String>, last: Boolean) = progress.remove(titles, last)
         override fun arrived() {
@@ -86,6 +92,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val hadiths by lazy { Hadiths.load(app) }
     var inHadith by mutableStateOf(false)
     val hadithList = LazyListState()
+    var hadithQuery by mutableStateOf("")
+    var hadithCat by mutableStateOf(ALL)
+    val known get() = hadiths.all.filter { progress.done(it.title) }
     /** The narration being recited, when it is one. */
     var hadith by mutableStateOf<Hadith?>(null)
         private set
@@ -174,7 +183,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun close() {
         if (over == Screen.SETTINGS) applySettings()
         if (over == Screen.RESULT) voice.stopPlaying()
-        if (over == Screen.QUIZ) { speech.stop(); quiz = null }
+        if (over == Screen.QUIZ) { speech.stop(); quiz = null; account.sync() }
         over = null
         showNewList()
     }
@@ -328,7 +337,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (s.finished && over == null) {
             progress.recordWeak(s)
             // Known by heart: to the end, covered, and without uncovering a word.
-            if (hadith != null && segs == null && !peek && s.words.none { it.revealed }) progress.markDone(s.title)
+            if (hadith != null && segs == null && !peek && s.words.none { it.revealed }) {
+                progress.markDone(s.title)
+                progress.hadith.recited(s.title, right = true)
+            }
             show(Screen.RESULT)
         }
     }
@@ -341,6 +353,26 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (reading) progress.recordWeak(live.now)
         quiz = QuizModel(this, if (reading) current else null, r)
         over = Screen.QUIZ
+    }
+
+    /** [review]: those whose day has come, each recited whole; otherwise questions about what is known. */
+    fun openHadithQuiz(review: Boolean) {
+        speech.stop()
+        quiz = QuizModel(this, null, null, if (review) HadithTest.REVIEW else HadithTest.TEST)
+        over = Screen.QUIZ
+    }
+
+    fun pickHadith(c: String) {
+        if (c != hadithCat) hadithList.requestScrollToItem(0)
+        hadithCat = c
+    }
+
+    fun plan(titles: List<String>, round: Int) {
+        progress.hadith.plan = HadithPlan(System.currentTimeMillis(), titles, round)
+        settings.hadithSeen = true
+        hadithQuery = ""
+        pickHadith(ALL)
+        account.sync()
     }
 
     /** Next words of the expected text, as hints for the recogniser. */

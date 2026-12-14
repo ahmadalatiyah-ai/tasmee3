@@ -2,11 +2,24 @@ package com.ahmad.tasmee3.core
 
 /**
  * One question of «اختبرني»: some segments in a row, of which the reader sees only the
- * first [prompt] words and recites the rest.
+ * first [prompt] words and recites the rest. [hadith]: set when it is about a narration.
  */
-data class QuizCard(val item: TextItem, val segs: IntRange, val prompt: Int) {
+data class QuizCard(val item: TextItem, val segs: IntRange, val prompt: Int, val hadith: HadithQuestion? = null) {
     val id get() = "${item.title}#${segs.first}"
 }
+
+/** What a question about a narration asks for. */
+enum class HadithAsk(val bit: Int, val label: String) {
+    /** Its opening is shown, and the reader goes on. */
+    REST(1, "أكمل الرواية"),
+    /** Only its subject and who said it are shown. */
+    WHOLE(2, "سمّعها من موضوعها"),
+    /** All of it is shown: who said it? */
+    WHO(4, "من القائل؟"),
+}
+
+/** [names]: the choices for «من القائل؟». */
+data class HadithQuestion(val by: String, val text: String, val ask: HadithAsk, val names: List<String>)
 
 /** Segments a test may ask about, for one text: where a question may start, and the last segment it may reach. */
 class QuizPool(val item: TextItem, val starts: List<Int>, val last: Int = item.lines.size - 1) {
@@ -111,11 +124,20 @@ object Quiz {
     }
 }
 
-/** How one question went. */
-class QuizResult(val card: QuizCard, session: Session, val skipped: Boolean) {
-    /** Words read wrong or revealed. */
-    val mistakes = session.words.count { !it.opt && !it.prior && (it.revealed || it.id in session.errAt) }
-    /** Words passed without being heard. The recogniser misses one now and then, so only several spoil an answer. */
-    val missed = session.missedCount
+/**
+ * How one question went. [mistakes]: words read wrong or revealed. [missed]: words passed
+ * without being heard; the recogniser misses one now and then, so only several spoil an answer.
+ */
+class QuizResult(val card: QuizCard, val mistakes: Int, val missed: Int, val skipped: Boolean) {
+    constructor(card: QuizCard, session: Session, skipped: Boolean) : this(
+        card,
+        session.words.count { !it.opt && !it.prior && (it.revealed || it.id in session.errAt) },
+        session.missedCount,
+        skipped,
+    )
+
+    /** «من القائل؟»: one name was picked, or none. */
+    constructor(card: QuizCard, right: Boolean, skipped: Boolean) : this(card, if (right || skipped) 0 else 1, 0, skipped)
+
     val ok get() = !skipped && mistakes == 0 && missed < 3
 }
