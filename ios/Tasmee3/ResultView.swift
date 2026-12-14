@@ -5,6 +5,7 @@ struct ResultView: View {
     @ObservedObject var session: Session
     @ObservedObject var voice: Voice
     let title: String
+    var other = "نص آخر"
     /// Before a clip is played: the microphone must be closed.
     let onListen: () -> Void
     let onForgive: () -> Void
@@ -92,7 +93,7 @@ struct ResultView: View {
                 }
                 HStack(spacing: 10) {
                     outline("أعد التسميع") { onAgain(); dismiss() }
-                    outline("نص آخر") { dismiss(); onOther() }
+                    outline(other) { dismiss(); onOther() }
                 }
             }
             .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 16)

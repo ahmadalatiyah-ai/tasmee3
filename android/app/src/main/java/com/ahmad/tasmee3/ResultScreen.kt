@@ -80,7 +80,7 @@ fun ResultScreen(model: AppModel) {
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BigButton("أعد التسميع", Look.OUTLINE, Modifier.weight(1f)) { model.startOver(); model.close() }
-                BigButton("نص آخر", Look.OUTLINE, Modifier.weight(1f)) { model.leave() }
+                BigButton(if (model.hadith == null) "نص آخر" else "رواية أخرى", Look.OUTLINE, Modifier.weight(1f)) { model.leave() }
             }
         }
     }

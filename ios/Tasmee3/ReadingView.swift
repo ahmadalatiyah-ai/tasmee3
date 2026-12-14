@@ -125,6 +125,8 @@ struct ReadingView: View {
     @ObservedObject var speech: SpeechEngine
     let voice: Voice
     let item: TextItem
+    /// Set when a narration is recited rather than one of the texts.
+    var hadith: Hadith? = nil
     /// Bumped when a test is closed: it may have changed the weak words.
     let refresh: Int
     /// «اختبرني» on this text, or on some of its segments.
@@ -165,12 +167,16 @@ struct ReadingView: View {
         .foregroundColor(Theme.ink)
         .onChange(of: session.pos) { p in
             // A screen sliding away can still see the next text load: only save for this text.
-            if segs == nil, session.title == item.title {
+            if segs == nil, hadith == nil, session.title == item.title {
                 Progress.save(item.title, pos: p, total: session.words.count)
             }
         }
         .onChange(of: session.finished) { f in
-            if f, session.title == item.title { saveWeak(); showResult = true }
+            guard f, session.title == item.title else { return }
+            saveWeak()
+            // Known by heart: to the end, covered, and without uncovering a word.
+            if hadith != nil, segs == nil, !peek, !session.words.contains(where: \.revealed) { Progress.markDone(item.title) }
+            showResult = true
         }
         .onChange(of: highlightWeak) { Progress.highlightWeak = $0 }
         .onChange(of: session.errs) { [old = session.errs] new in
@@ -205,7 +211,7 @@ struct ReadingView: View {
         // Following along with the open text, a word the recogniser missed mustn't hold it up.
         .onChange(of: peek) { session.autoSkip = autoSkip || $0; session.strict = strict && !$0 }
         .sheet(isPresented: $showResult) {
-            ResultView(session: session, voice: voice, title: item.title,
+            ResultView(session: session, voice: voice, title: item.title, other: hadith == nil ? "نص آخر" : "رواية أخرى",
                        onListen: { speech.stop() },
                        onForgive: { saveWeak() },
                        onReview: { list in
@@ -276,7 +282,9 @@ struct ReadingView: View {
                 Spacer(minLength: 0)
                 Menu {
                     Button { showResult = true } label: { Label("مراجعة القراءة", systemImage: "checklist") }
-                    Button { test(range.map { $0.0...$0.1 }) } label: { Label("اختبرني في هذا النص", systemImage: "questionmark.circle") }
+                    if hadith == nil {
+                        Button { test(range.map { $0.0...$0.1 }) } label: { Label("اختبرني في هذا النص", systemImage: "questionmark.circle") }
+                    }
                     Button { suggesting = true } label: { Label("اقتراح أو مشكلة", systemImage: "bubble.left") }
                 } label: {
                     Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.soft)
@@ -357,8 +365,16 @@ struct ReadingView: View {
                 LazyVStack(alignment: .trailing, spacing: 14) {
                     // Segment ids are strings: an Int id would clash with the word ids that
                     // scrollTo looks for, and the view would jump to segment N, not word N.
+                    if let h = hadith {
+                        Text(h.by).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.teal)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                     ForEach(segments, id: \.0) { seg in
                         segment(seg.1)
+                    }
+                    if let h = hadith {
+                        Text(h.src).font(.system(size: 13)).foregroundColor(Theme.sub)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
                 .padding(.horizontal, 18)
@@ -449,7 +465,7 @@ struct ReadingView: View {
                 sideButton("إعادة", icon: "arrow.counterclockwise") {
                     speech.stop()
                     session.resetProgress()
-                    if segs == nil { Progress.clear(item.title) }
+                    if segs == nil, hadith == nil { Progress.clear(item.title) }
                 }
                 Spacer()
                 MicButton(speech: speech)
@@ -469,7 +485,7 @@ struct ReadingView: View {
             chip(peek ? "إخفاء الكل" : "إظهار الكل", icon: peek ? "eye.slash" : "eye", on: peek) { withAnimation(.easeInOut(duration: 0.2)) { peek.toggle() } }
             chip("تلميح", icon: "lightbulb", on: hint) { hint.toggle() }
             chip("اكشف الجملة", icon: "text.append", on: false) { session.revealSentence() }
-            chip("النطاق", icon: "slider.horizontal.3", on: segs != nil && scopeLabel != "مراجعة الأخطاء") { showRange = true }
+            if hadith == nil { chip("النطاق", icon: "slider.horizontal.3", on: segs != nil && scopeLabel != "مراجعة الأخطاء") { showRange = true } }
         }
         .padding(.horizontal, 10)
     }

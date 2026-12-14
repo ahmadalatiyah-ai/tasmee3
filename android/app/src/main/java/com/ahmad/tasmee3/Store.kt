@@ -31,6 +31,9 @@ class Progress(context: Context) {
         }.apply()
     }
 
+    /** Recited to the end by heart: how a narration becomes known. */
+    fun markDone(title: String) = d.edit().putBoolean("done.$title", true).apply()
+
     fun clear(title: String) = d.edit().remove("pos.$title").remove("done.$title").apply()
 
     private var favsNow by mutableStateOf<List<String>?>(null)

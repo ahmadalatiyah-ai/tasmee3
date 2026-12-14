@@ -109,7 +109,7 @@ fun ReadingScreen(model: AppModel, item: TextItem) {
                 RoundButton(Icons.Filled.MoreVert, "خيارات") { menu = true }
                 DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(14.dp), containerColor = Theme.box) {
                     DropdownMenuItem({ Text("مراجعة القراءة", color = Theme.ink) }, { menu = false; model.show(Screen.RESULT) })
-                    DropdownMenuItem({ Text("اختبرني في هذا النص", color = Theme.ink) }, { menu = false; model.openQuiz(model.range) })
+                    if (model.hadith == null) DropdownMenuItem({ Text("اختبرني في هذا النص", color = Theme.ink) }, { menu = false; model.openQuiz(model.range) })
                     DropdownMenuItem({ Text("اقتراح أو مشكلة", color = Theme.ink) }, { menu = false; suggesting = true })
                 }
             }
@@ -137,7 +137,7 @@ fun ReadingScreen(model: AppModel, item: TextItem) {
                 Chip(if (model.peek) "إخفاء الكل" else "إظهار الكل", model.peek, 12, painterResource(R.drawable.ic_eye)) { model.peek = !model.peek }
                 Chip("تلميح", model.hint, 12) { model.hint = !model.hint }
                 Chip("اكشف الجملة", false, 12) { model.revealSentence() }
-                Chip("النطاق", model.range != null, 12) { ranging = true }
+                if (model.hadith == null) Chip("النطاق", model.range != null, 12) { ranging = true }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 SideButton("إعادة", rememberVectorPainter(Icons.Filled.Refresh)) { model.startOver() }
@@ -213,7 +213,9 @@ private fun TextArea(model: AppModel, weak: Set<Int>, modifier: Modifier, onRepo
         modifier.fillMaxWidth().onGloballyPositioned { top = it.positionInRoot().y; height = it.size.height },
         state = list, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        itemsIndexed(segments, key = { _, r -> r.first }) { _, range ->
+        // Above the first segment, inside its row, so that a row's number stays its segment's.
+        itemsIndexed(segments, key = { _, r -> r.first }) { n, range ->
+            if (n == 0) model.hadith?.let { Text(it.by, color = Theme.teal, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp)) }
             val now = model.live.now
             WordFlow(Modifier.fillMaxWidth().then(if (model.peek && cursor in range) Modifier.drawBehind {
                 val x = 10.dp.toPx()
@@ -235,6 +237,7 @@ private fun TextArea(model: AppModel, weak: Set<Int>, modifier: Modifier, onRepo
                 }
             }
         }
+        model.hadith?.let { item("src") { Text(it.src, color = Theme.sub, fontSize = 13.sp) } }
     }
 }
 

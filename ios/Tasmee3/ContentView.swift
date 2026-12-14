@@ -16,6 +16,9 @@ struct ContentView: View {
     @State private var heardBy: HeardBy?
     @State private var quiz: QuizStart?
     @State private var reading = false
+    @State private var inHadith = false
+    /// The narration being recited, when it is one.
+    @State private var hadith: Hadith?
     @State private var showSettings = false
     @AppStorage("useHints") private var useHints = true
     @AppStorage("onDevice") private var onDevice = false
@@ -35,13 +38,17 @@ struct ContentView: View {
         ZStack {
             Theme.bg.ignoresSafeArea()
             if reading, let t = current {
-                ReadingView(session: session, speech: speech, voice: voice, item: t, refresh: refresh,
+                ReadingView(session: session, speech: speech, voice: voice, item: t, hadith: hadith, refresh: refresh,
                             onTest: { quiz = QuizStart(text: t, range: $0) }) {
                     withAnimation(.easeInOut(duration: 0.25)) { reading = false; refresh += 1 }
                 }
                 .transition(.move(edge: .leading))
             } else {
-                home.transition(.move(edge: .trailing))
+                VStack(spacing: 0) {
+                    if inHadith { HadithView(refresh: refresh) { open($0.item, hadith: $0) } } else { home }
+                    bottomBar
+                }
+                .transition(.move(edge: .trailing))
             }
         }
         .foregroundColor(Theme.ink)
@@ -79,6 +86,7 @@ struct ContentView: View {
                 account.sync()
                 rebuild()
                 cat = "نصوصي"
+                inHadith = false
                 open(t)
             }
         }
@@ -176,7 +184,6 @@ struct ContentView: View {
             }
             // Another category starts from its top.
             .id(cat)
-            bottomBar
         }
     }
 
@@ -216,7 +223,11 @@ struct ContentView: View {
     /// Where the thumb reaches: the test, a new text, the settings.
     private var bottomBar: some View {
         HStack(spacing: 0) {
-            tab("النصوص", "book", on: true) { query = ""; cat = "الكل" }
+            tab("النصوص", "book", on: !inHadith) {
+                if !inHadith { query = ""; cat = "الكل" }
+                inHadith = false
+            }
+            tab("الروايات", "quote.bubble", on: inHadith) { inHadith = true }
             tab("اختبرني", "questionmark.circle") { speech.stop(); quiz = QuizStart() }
             tab("أضف نصاً", "plus.circle") { showAdd = true }
             tab("الإعدادات", "gearshape") { showSettings = true }
@@ -400,10 +411,15 @@ struct ContentView: View {
         }
     }
 
-    private func open(_ t: TextItem) {
+    private func open(_ t: TextItem, hadith h: Hadith? = nil) {
         speech.stop()
         applySettings()
-        if current?.title != t.title || current?.lines != t.lines || session.words.isEmpty {
+        hadith = h
+        if h != nil {
+            // A line or two: always from its beginning.
+            current = t
+            session.load(t)
+        } else if current?.title != t.title || current?.lines != t.lines || session.words.isEmpty {
             current = t
             session.load(t)
             session.restore(Progress.done(t.title) ? 0 : Progress.pos(t.title))
