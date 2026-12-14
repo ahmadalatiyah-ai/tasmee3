@@ -18,6 +18,7 @@ import kotlin.reflect.KProperty
 /** Where each text was left and which words were hard, kept between launches. */
 class Progress(context: Context) {
     private val d: SharedPreferences = context.getSharedPreferences("progress", Context.MODE_PRIVATE)
+    val hadith = HadithStore(context.getSharedPreferences("hadith", Context.MODE_PRIVATE))
 
     fun pos(title: String) = d.getInt("pos.$title", 0)
     fun done(title: String) = d.getBoolean("done.$title", false)
@@ -124,6 +125,10 @@ class Settings(context: Context) {
     var look by Kept(0, d::getInt) { k, v -> putInt(k, v) }
     var quizCount by Kept(10, d::getInt) { k, v -> putInt(k, v) }
     var quizLength by Kept(1, d::getInt) { k, v -> putInt(k, v) }
+    /** Kinds of questions about the narrations (HadithAsk.bit). */
+    var quizAsks by Kept(7, d::getInt) { k, v -> putInt(k, v) }
+    /** The narrations' opening page was passed once. */
+    var hadithSeen by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }
 
     private inner class Kept<T>(
         private val default: T,

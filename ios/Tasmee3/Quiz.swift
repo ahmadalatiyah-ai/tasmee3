@@ -6,6 +6,8 @@ struct QuizCard: Identifiable {
     let item: TextItem
     let segs: ClosedRange<Int>
     let prompt: Int
+    /// Set when the question is about a narration.
+    var hadith: HadithQuestion? = nil
     var id: String { "\(item.title)#\(segs.lowerBound)" }
 }
 
@@ -145,5 +147,13 @@ struct QuizResult: Identifiable {
         self.skipped = skipped
         mistakes = session.words.filter { !$0.opt && !$0.prior && ($0.revealed || session.errAt.contains($0.id)) }.count
         missed = session.missedCount
+    }
+
+    /// «من القائل؟»: one name was picked.
+    init(card: QuizCard, right: Bool) {
+        self.card = card
+        skipped = false
+        mistakes = right ? 0 : 1
+        missed = 0
     }
 }

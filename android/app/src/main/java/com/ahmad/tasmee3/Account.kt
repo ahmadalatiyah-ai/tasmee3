@@ -29,6 +29,8 @@ interface Kept {
     val lastTitle: String?
     var texts: List<TextItem>
     var favs: List<String>
+    var recall: Map<String, Recall>
+    var plan: HadithPlan?
     fun put(marks: Map<String, Mark>, last: String?)
     fun remove(titles: Set<String>, last: Boolean)
     /** Something came from the account. */
@@ -220,7 +222,9 @@ class Account(context: Context, private val scope: CoroutineScope, private val k
         val u = uid ?: return true
         load()?.takeIf { it.uid != u }?.let { removeFromPhone(it); file.delete(); kept.arrived() }
         val a = step(u, "progress", ProgressDoc(), ProgressDoc::parse, ProgressDoc::toJson, { it.progress }, { s, x -> s.progress = x },
-            { known, now -> ProgressDoc.local(kept.marks(), kept.lastTitle, kept.favs, known, now) }, ProgressDoc::merged) { r -> kept.put(r.p, r.last?.title); kept.favs = r.favs(kept.favs) }
+            { known, now -> ProgressDoc.local(kept.marks(), kept.lastTitle, kept.favs, known, now, kept.recall, kept.plan) }, ProgressDoc::merged) { r ->
+            kept.put(r.p, r.last?.title); kept.favs = r.favs(kept.favs); kept.recall = r.recall; kept.plan = r.plan
+        }
         val b = step(u, "texts", TextsDoc(), TextsDoc::parse, TextsDoc::toJson, { it.texts }, { s, x -> s.texts = x },
             { known, now -> TextsDoc.local(kept.texts, known, now) }, TextsDoc::merged) { r -> kept.texts = r.items(kept.texts) }
         runCatching { tellSeen(u) }
@@ -248,6 +252,8 @@ class Account(context: Context, private val scope: CoroutineScope, private val k
             val now = ProgressDoc.local(kept.marks(), kept.lastTitle, kept.favs, known, Long.MAX_VALUE)
             kept.remove(now.p.filter { it.value.t != Long.MAX_VALUE }.keys, now.last?.t != Long.MAX_VALUE)
             kept.favs = kept.favs.filter { now.fav[it]?.t == Long.MAX_VALUE }
+            kept.recall -= known.recall.keys
+            if (known.plan != null) kept.plan = null
         }
         s.texts?.let { known ->
             val now = TextsDoc.local(kept.texts, known, Long.MAX_VALUE)

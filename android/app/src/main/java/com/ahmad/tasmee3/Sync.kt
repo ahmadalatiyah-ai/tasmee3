@@ -20,7 +20,14 @@ data class Last(val t: Long, val title: String)
 data class Fav(val t: Long, val on: Boolean)
 
 /** The account's document `users/{uid}/data/progress`. */
-data class ProgressDoc(val p: Map<String, Mark> = emptyMap(), val last: Last? = null, val fav: Map<String, Fav> = emptyMap()) {
+data class ProgressDoc(
+    val p: Map<String, Mark> = emptyMap(),
+    val last: Last? = null,
+    val fav: Map<String, Fav> = emptyMap(),
+    /** When known narrations come back, and the ones being learnt: each dated when it changed. */
+    val recall: Map<String, Recall> = emptyMap(),
+    val plan: HadithPlan? = null,
+) {
     /** [this] is the phone's. */
     fun merged(account: ProgressDoc, now: Long): ProgressDoc {
         val out = account.p.toMutableMap()
@@ -39,7 +46,9 @@ data class ProgressDoc(val p: Map<String, Mark> = emptyMap(), val last: Last? = 
             val o = favs[title]
             if (f.t == 0L) { if (o?.on != true) favs[title] = Fav(now, true) } else if (f.t > (o?.t ?: -1)) favs[title] = f
         }
-        return ProgressDoc(out, l ?: account.last, favs)
+        val both = account.recall.toMutableMap()
+        for ((title, r) in recall) if (r.t > (both[title]?.t ?: -1)) both[title] = r
+        return ProgressDoc(out, l ?: account.last, favs, both, plan?.takeIf { it.t > (account.plan?.t ?: -1) } ?: account.plan)
     }
 
     /** The reader's favourites with this in them: those in [here] keep their order, the rest follow. */
@@ -52,6 +61,8 @@ data class ProgressDoc(val p: Map<String, Mark> = emptyMap(), val last: Last? = 
         for ((title, m) in p) all.put(title, JSONObject().put("t", m.t).put("pos", m.pos).put("done", m.done).put("weak", JSONArray(m.weak)))
     }).also { if (last != null) it.put("last", JSONObject().put("t", last.t).put("title", last.title)) }
         .also { if (fav.isNotEmpty()) it.put("fav", JSONObject().also { all -> for ((title, f) in fav) all.put(title, JSONObject().put("t", f.t).put("on", f.on)) }) }
+        .also { if (recall.isNotEmpty()) it.put("recall", Recall.toJson(recall)) }
+        .also { if (plan != null) it.put("plan", plan.toJson()) }
         .toString()
 
     companion object {
@@ -59,7 +70,8 @@ data class ProgressDoc(val p: Map<String, Mark> = emptyMap(), val last: Last? = 
          * What the phone holds now. Entries that differ from [known] (what was last agreed with
          * the account) are dated [now]; with no [known] they are dated 0, "never shared".
          */
-        fun local(here: Map<String, Mark>, last: String?, favs: List<String>, known: ProgressDoc?, now: Long): ProgressDoc {
+        fun local(here: Map<String, Mark>, last: String?, favs: List<String>, known: ProgressDoc?, now: Long,
+                  recall: Map<String, Recall> = emptyMap(), plan: HadithPlan? = null): ProgressDoc {
             val t = if (known == null) 0L else now
             val out = HashMap<String, Mark>()
             for (title in here.keys + known?.p?.keys.orEmpty()) {
@@ -71,7 +83,7 @@ data class ProgressDoc(val p: Map<String, Mark> = emptyMap(), val last: Last? = 
             return ProgressDoc(out, last?.let { if (known?.last?.title == it) known.last else Last(t, it) },
                 (favs + known?.fav?.keys.orEmpty()).distinct().associateWith { title ->
                     known?.fav?.get(title)?.takeIf { it.on == (title in favs) } ?: Fav(t, title in favs)
-                })
+                }, recall, plan)
         }
 
         fun parse(json: String): ProgressDoc {
@@ -82,7 +94,8 @@ data class ProgressDoc(val p: Map<String, Mark> = emptyMap(), val last: Last? = 
                 val w = m.getJSONArray("weak")
                 Mark(m.getLong("t"), m.getInt("pos"), m.getBoolean("done"), List(w.length()) { w.getInt(it) })
             }, o.optJSONObject("last")?.let { Last(it.getLong("t"), it.getString("title")) },
-                o.optJSONObject("fav")?.let { f -> f.keys().asSequence().associateWith { k -> f.getJSONObject(k).let { Fav(it.getLong("t"), it.getBoolean("on")) } } }.orEmpty())
+                o.optJSONObject("fav")?.let { f -> f.keys().asSequence().associateWith { k -> f.getJSONObject(k).let { Fav(it.getLong("t"), it.getBoolean("on")) } } }.orEmpty(),
+                Recall.parse(o.optJSONObject("recall")), HadithPlan.parse(o.optJSONObject("plan")))
         }
     }
 }

@@ -76,7 +76,7 @@ fun HomeScreen(model: AppModel) {
             Logo(38)
             Text(if (model.inHadith) "الروايات" else "تسميع", fontFamily = Theme.amiri, fontWeight = FontWeight.Bold, fontSize = 32.sp)
         }
-        if (model.inHadith) HadithList(model, Modifier.weight(1f)) else {
+        if (model.inHadith) HadithHome(model, Modifier.weight(1f)) else {
             SearchField(query, "ابحث عن دعاء أو زيارة", Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp)) { model.query = it }
             Categories(cats, cat) { model.pick(it) }
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), model.homeList, contentPadding = PaddingValues(bottom = 30.dp)) {
@@ -109,8 +109,13 @@ private fun BottomBar(model: AppModel) {
                 if (!model.inHadith) { model.query = ""; model.pick(ALL) }
                 model.inHadith = false
             }
-            Tab("الروايات", R.drawable.ic_hadith, model.inHadith) { model.inHadith = true }
-            Tab("اختبرني", R.drawable.ic_test, false) { if (model.texts.isNotEmpty()) model.openQuiz() }
+            Tab("الروايات", R.drawable.ic_hadith, model.inHadith) {
+                if (model.inHadith) { model.hadithQuery = ""; model.pickHadith(ALL) }
+                model.inHadith = true
+            }
+            Tab("اختبرني", R.drawable.ic_test, false) {
+                if (model.inHadith) model.openHadithQuiz(review = false) else if (model.texts.isNotEmpty()) model.openQuiz()
+            }
             Tab("أضف نصاً", R.drawable.ic_add, false) { model.show(Screen.ADD) }
             Tab("الإعدادات", R.drawable.ic_settings, false) { model.show(Screen.SETTINGS) }
         }
@@ -159,7 +164,7 @@ fun Bar(part: Float, ground: Color, modifier: Modifier = Modifier, color: Color 
 }
 
 @Composable
-private fun Categories(cats: List<String>, selected: String, onPick: (String) -> Unit) {
+fun Categories(cats: List<String>, selected: String, onPick: (String) -> Unit) {
     val scroll = rememberScrollState()
     LaunchedEffect(selected) { if (selected == ALL) scroll.animateScrollTo(0) }
     Row(Modifier.horizontalScroll(scroll).padding(horizontal = 20.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {

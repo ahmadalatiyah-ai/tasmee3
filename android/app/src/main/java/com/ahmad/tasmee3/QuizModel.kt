@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewModelScope
+import com.ahmad.tasmee3.core.HadithAsk
 import com.ahmad.tasmee3.core.Quiz
 import com.ahmad.tasmee3.core.QuizCard
 import com.ahmad.tasmee3.core.QuizPool
@@ -15,8 +16,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** A test about the narrations: questions on what is known, or those whose day has come. */
+enum class HadithTest { TEST, REVIEW }
+
 /** «اختبرني»: the start of a random passage is shown and the reader goes on from memory. */
-class QuizModel(private val app: AppModel, text: TextItem?, range: IntRange?) {
+class QuizModel(private val app: AppModel, text: TextItem?, range: IntRange?, val hadith: HadithTest? = null) {
     enum class Phase { SETUP, ASKING, RESULT }
     enum class Source { ONE, DONE, WEAK }
 
@@ -52,7 +56,17 @@ class QuizModel(private val app: AppModel, text: TextItem?, range: IntRange?) {
     /** The chosen segments were too short to ask about. */
     var nothing by mutableStateOf(false)
 
-    init { findWeak() }
+    /** The name picked for «من القائل؟». */
+    var picked by mutableStateOf<String?>(null)
+        private set
+    /** The question on screen is answered by picking a name, not by reciting. */
+    val asksWho get() = cards.getOrNull(at)?.hadith?.ask == HadithAsk.WHO
+    val known = if (hadith == null) emptyList() else app.known
+
+    init {
+        if (hadith == HadithTest.REVIEW) begin(app.progress.hadith.due(known).take(20).map { HadithQuiz.card(it, HadithAsk.WHOLE, app.hadiths.all) })
+        else if (hadith == null) findWeak()
+    }
 
     val wrong get() = results.filter { !it.ok }
     val textLabel: String
@@ -86,9 +100,14 @@ class QuizModel(private val app: AppModel, text: TextItem?, range: IntRange?) {
         Source.DONE -> done.map { QuizPool(it, null) }
         Source.WEAK -> weak
     }
-    val canBegin get() = !making && pools.isNotEmpty()
+    val canBegin get() = if (hadith != null) app.settings.quizAsks != 0 && known.isNotEmpty() else !making && pools.isNotEmpty()
 
     fun begin() {
+        if (hadith != null) {
+            val c = HadithQuiz.make(known, app.hadiths.all, app.settings.quizCount, app.settings.quizAsks, app.progress.hadith.recall) { app.progress.weak(it).isNotEmpty() }
+            if (c.isNotEmpty()) begin(c)
+            return
+        }
         val p = pools
         making = true
         nothing = false
@@ -108,12 +127,13 @@ class QuizModel(private val app: AppModel, text: TextItem?, range: IntRange?) {
 
     fun practiseWrong() = begin(wrong.map { it.card }.shuffled())
 
-    fun setup() { findWeak(); phase = Phase.SETUP }
+    fun setup() { if (hadith == null) findWeak(); phase = Phase.SETUP }
     fun finish() { speech.stop(); phase = Phase.RESULT }
 
     private fun show(i: Int) {
         at = i
         answered = false
+        picked = null
         val c = cards[i]
         live.act {
             autoSkip = app.settings.autoSkip
@@ -131,27 +151,41 @@ class QuizModel(private val app: AppModel, text: TextItem?, range: IntRange?) {
     private fun answer(skipped: Boolean) {
         if (answered) return
         answered = true
+        if (asksWho) {
+            results = results + QuizResult(cards[at], right = false, skipped = true)
+            return
+        }
         keepListening = speech.listening
         speech.stop()
-        results = results + QuizResult(cards[at], live.now, skipped)
+        val r = QuizResult(cards[at], live.now, skipped)
+        results = results + r
         // A skipped question counts as weak at the word the reader was stuck on.
         app.progress.recordWeak(live.now, stuck = skipped)
+        val h = r.card.hadith
+        if (h != null && (!r.ok || h.ask == HadithAsk.WHOLE)) app.progress.hadith.recited(r.card.item.title, r.ok)
+    }
+
+    fun pick(name: String) {
+        if (answered) return
+        answered = true
+        picked = name
+        results = results + QuizResult(cards[at], right = name == cards[at].hadith?.by, skipped = false)
     }
 
     fun next() {
         if (!answered) answer(skipped = true)
         if (at + 1 >= cards.size) { phase = Phase.RESULT; return }
         show(at + 1)
-        if (keepListening) speech.start()
+        if (keepListening && !asksWho) speech.start()
     }
 
     fun taskStarted() {
         live.act { taskStarted() }
-        fromPrompt = phase == Phase.ASKING && live.now.pos == cards[at].prompt
+        fromPrompt = phase == Phase.ASKING && cards[at].prompt > 0 && live.now.pos == cards[at].prompt
     }
 
     fun heard(words: List<String>, final: Boolean) {
-        if (phase != Phase.ASKING || answered) return
+        if (phase != Phase.ASKING || answered || asksWho) return
         live.act {
             heardNow = words.takeLast(8).joinToString(" ")
             feed(if (fromPrompt) Quiz.afterPrompt(words, this.words, cards[at].prompt, final) else words, final)

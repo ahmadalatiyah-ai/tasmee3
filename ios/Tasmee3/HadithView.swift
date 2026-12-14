@@ -3,7 +3,7 @@ import SwiftUI
 /// Short narrations to learn by heart, from hadith.json: kept word for word as in the books
 /// named in `src`. The Android app reads the same file.
 struct Hadith: Codable, Identifiable {
-    let title: String, by: String, text: String, src: String
+    let title: String, cat: String, by: String, text: String, src: String
     var id: String { title }
     var item: TextItem { TextItem(cat: "الروايات", title: title, lines: [text]) }
 }
@@ -18,13 +18,23 @@ enum Hadiths {
     static var all: [Hadith] { file?.items ?? [] }
 }
 
-/// «الروايات»: how many are known by heart, and the list. Reciting one to its end without
-/// uncovering it makes it known.
+/// «الروايات»: why to learn them, the forty being learnt, what is due today, and the list.
+/// Reciting one to its end without uncovering it makes it known.
 struct HadithView: View {
     let refresh: Int
+    @Binding var query: String
+    @Binding var cat: String
+    let onTest: (HadithTest) -> Void
+    /// A plan was made.
+    let onPlan: () -> Void
     let onOpen: (Hadith) -> Void
 
+    private static let everything = "الكل", mine = "خطتي", learnt = "حفظتها"
     private let all = Hadiths.all
+    /// The opening page was passed once.
+    @AppStorage("hadithSeen") private var seen = false
+    @State private var plan = HadithStore.plan
+    @State private var planning = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -35,36 +45,164 @@ struct HadithView: View {
             }
             .padding(.horizontal, 20)
             .padding(.top, 6)
-            .padding(.bottom, 8)
+            if plan == nil && !seen { welcome } else { list }
+        }
+        .sheet(isPresented: $planning) {
+            PlanSheet(all: all, round: round) { titles in
+                HadithStore.plan = HadithPlan(t: HadithStore.now, titles: titles, round: round)
+                plan = HadithStore.plan
+                seen = true; cat = Self.everything; query = ""
+                onPlan()
+            }
+        }
+        .onChange(of: refresh) { _ in plan = HadithStore.plan }
+        .onReceive(Account.shared.$arrived) { _ in plan = HadithStore.plan }
+    }
+
+    private var planned: [Hadith] { (plan?.titles ?? []).compactMap { t in all.first { $0.title == t } } }
+    private var left: [Hadith] { planned.filter { !Progress.done($0.title) } }
+    /// Changing the choice keeps the round; the next one begins when all of this is known.
+    private var round: Int { plan.map { left.isEmpty ? $0.round + 1 : $0.round } ?? 1 }
+
+    // MARK: the first time
+
+    private var welcome: some View {
+        VStack(spacing: 0) {
             ScrollView {
-                LazyVStack(spacing: 12) {
-                    card
-                    ForEach(all) { h in row(h) }
+                VStack(alignment: .leading, spacing: 14) {
+                    if let t = Hadiths.top {
+                        Text(t.by).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.onTealSoft)
+                        Text(t.text).font(Theme.text(29)).lineSpacing(8).foregroundColor(Theme.onTeal)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(t.src).font(.system(size: 13)).foregroundColor(Theme.onTealSoft)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(22)
+                .background(Theme.tealCard.overlay(Ornament()))
+                .clipShape(RoundedRectangle(cornerRadius: 24))
+                Text("اختر أربعين رواية تحفظها واحدة بعد أخرى. ويذكّرك التطبيق بمراجعة ما حفظته كلما فتحت هذا القسم.")
+                    .font(.system(size: 15)).lineSpacing(6).foregroundColor(Theme.soft)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 16)
+            }
+            .padding(.horizontal, 20).padding(.top, 14)
+            VStack(spacing: 4) {
+                Button { planning = true } label: { PlanSheet.filled("ابدأ حفظ أربعين حديثاً") }
+                Button { withAnimation { seen = true } } label: {
+                    Text("تصفّح الروايات أولاً").font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.soft)
+                        .frame(maxWidth: .infinity, minHeight: 46).contentShape(Rectangle())
+                }
+            }
+            .padding(.horizontal, 20).padding(.vertical, 10)
+        }
+    }
+
+    // MARK: the list
+
+    private var cats: [String] {
+        var out = [Self.everything]
+        if plan != nil { out.append(Self.mine) }
+        if all.contains(where: { Progress.done($0.title) }) || cat == Self.learnt { out.append(Self.learnt) }
+        for h in all where !out.contains(h.cat) { out.append(h.cat) }
+        return out
+    }
+
+    private var shown: [Hadith] {
+        let q = AR.stripDiacritics(query).trimmingCharacters(in: .whitespaces)
+        let from = cat == Self.everything ? all : cat == Self.mine ? planned
+            : cat == Self.learnt ? all.filter { Progress.done($0.title) } : all.filter { $0.cat == cat }
+        return q.isEmpty ? from : from.filter { AR.stripDiacritics([$0.title, $0.by, $0.text, $0.src].joined(separator: " ")).contains(q) }
+    }
+
+    private var list: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundColor(Theme.sub)
+                TextField("", text: $query, prompt: Text("ابحث في الروايات").foregroundColor(Theme.faint))
+                if !query.isEmpty {
+                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundColor(Theme.sub) }
+                        .accessibilityLabel("مسح البحث")
+                }
+            }
+            .padding(.horizontal, 14).frame(height: 48)
+            .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
+            .padding(.horizontal, 20).padding(.top, 12)
+            chips
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    if cat == Self.everything, query.isEmpty {
+                        card
+                        let due = HadithStore.due.count
+                        if due > 0 {
+                            action("arrow.counterclockwise", "حان وقت المراجعة", "روايات حفظتها وتحتاج أن تسمّعها اليوم: \(arNum(due))") { onTest(.review) }
+                        }
+                        if let n = left.first {
+                            heading("التالية في خطتك")
+                            row(n)
+                            heading("كل الروايات")
+                        }
+                    }
+                    ForEach(shown) { h in row(h) }
+                    if shown.isEmpty {
+                        Text(cat == Self.learnt && query.isEmpty ? "لم تحفظ أي رواية حتى الآن" : "لا توجد رواية فيها هذه الكلمات")
+                            .foregroundColor(Theme.sub).frame(maxWidth: .infinity).padding(.top, 40)
+                    }
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 30)
                 .id(refresh)
             }
+            // Another category starts from its top.
+            .id(cat)
         }
     }
 
+    private var chips: some View {
+        ScrollViewReader { bar in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(cats, id: \.self) { c in PlanSheet.chip(c, on: cat == c) { cat = c } }
+                }
+                .padding(.horizontal, 20)
+            }
+            .onChange(of: cat) { c in withAnimation { bar.scrollTo(c) } }
+        }
+        .padding(.vertical, 12)
+    }
+
+    private func heading(_ t: String) -> some View {
+        Text(t).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.sub).padding(.top, 6)
+    }
+
     private var card: some View {
-        let known = all.filter { Progress.done($0.title) }.count
+        let total = planned.count, known = total - left.count
         return VStack(alignment: .leading, spacing: 10) {
             if let t = Hadiths.top {
                 Text(t.by).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.onTealSoft)
                 Text(t.text).font(Theme.text(21)).lineSpacing(4).foregroundColor(Theme.onTeal)
                 Text(t.src).font(.system(size: 12)).foregroundColor(Theme.onTealSoft)
             }
-            HStack(spacing: 10) {
-                GeometryReader { g in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Color.white.opacity(0.12))
-                        Capsule().fill(Color(hex: 0x5FC2A6)).frame(width: g.size.width * Double(known) / Double(max(1, all.count)))
+            if plan != nil {
+                HStack(spacing: 10) {
+                    GeometryReader { g in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Color.white.opacity(0.12))
+                            Capsule().fill(Color(hex: 0x5FC2A6)).frame(width: g.size.width * Double(known) / Double(max(1, total)))
+                        }
                     }
+                    .frame(height: 5)
+                    Text("حفظت \(arNum(known)) من \(arNum(total))").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.onTeal)
                 }
-                .frame(height: 5)
-                Text("حفظت \(arNum(known)) من \(arNum(all.count))").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.onTeal)
+                .padding(.top, 4)
+                if left.isEmpty { Text("ما شاء الله، أتممت خطتك").font(Theme.text(20, bold: true)).foregroundColor(Theme.onTeal) }
+            }
+            Button { planning = true } label: {
+                Text(plan == nil ? "ابدأ حفظ أربعين حديثاً" : left.isEmpty ? "ابدأ خطة جديدة" : "غيّر خطتي")
+                    .font(.system(size: 14.5, weight: .bold)).foregroundColor(Theme.onTeal)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(RoundedRectangle(cornerRadius: 13).fill(Color.white.opacity(0.12)))
+                    .contentShape(Rectangle())
             }
             .padding(.top, 4)
         }
@@ -72,7 +210,24 @@ struct HadithView: View {
         .padding(18)
         .background(Theme.tealCard.overlay(Ornament()))
         .clipShape(RoundedRectangle(cornerRadius: 22))
-        .accessibilityElement(children: .combine)
+    }
+
+    private func action(_ icon: String, _ title: String, _ sub: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon).font(.system(size: 18, weight: .semibold)).foregroundColor(Theme.gold)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.system(size: 15.5, weight: .bold))
+                    Text(sub).font(.system(size: 13)).foregroundColor(Theme.sub).multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.forward").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.faint)
+            }
+            .padding(16)
+            .background(RoundedRectangle(cornerRadius: 18).fill(Theme.card))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.gold.opacity(0.5)))
+            .contentShape(Rectangle())
+        }
     }
 
     private func row(_ h: Hadith) -> some View {
@@ -95,5 +250,133 @@ struct HadithView: View {
             .contentShape(Rectangle())
         }
         .accessibilityHint("افتحها للتسميع")
+    }
+}
+
+/// Which narrations to learn: from everything, from some categories, or one by one.
+struct PlanSheet: View {
+    let all: [Hadith]
+    let round: Int
+    let onDone: ([String]) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    private enum From { case all, cats, own }
+    @State private var from = From.all
+    @State private var cats: Set<String> = []
+    @State private var own: [String] = []
+
+    private var names: [String] {
+        var out: [String] = []
+        for h in all where !out.contains(h.cat) { out.append(h.cat) }
+        return out
+    }
+
+    private var chosen: [String] {
+        if from == .own { return own }
+        return HadithPlan.pick(from == .all ? all : all.filter { cats.contains($0.cat) }, round: round) { Progress.done($0) }
+    }
+
+    var body: some View {
+        let chosen = self.chosen
+        VStack(spacing: 0) {
+            HStack {
+                Text("ماذا تريد أن تحفظ؟").font(.system(size: 21, weight: .bold))
+                Spacer()
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark").font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.soft)
+                        .frame(width: 44, height: 44).background(Circle().fill(Theme.raised))
+                }
+                .accessibilityLabel("إغلاق")
+            }
+            .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 10)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 8) {
+                    option(.all, "مشكّلة من كل الأقسام", "روايات متنوعة من كل قسم")
+                    option(.cats, "من أقسام أختارها", "قسم واحد أو أكثر")
+                    if from == .cats {
+                        ForEach(names, id: \.self) { c in
+                            tick(cats.contains(c), c, "عدد الروايات: \(arNum(all.filter { $0.cat == c }.count))") {
+                                if cats.contains(c) { cats.remove(c) } else { cats.insert(c) }
+                            }
+                        }
+                    }
+                    option(.own, "أختار الروايات بنفسي", "حتى أربعين رواية")
+                    if from == .own {
+                        ForEach(all) { h in
+                            let on = own.contains(h.title)
+                            tick(on, h.text, h.by, text: true) {
+                                if on { own.removeAll { $0 == h.title } } else if own.count < HadithPlan.size { own.append(h.title) }
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 20).padding(.bottom, 16)
+            }
+            VStack(spacing: 8) {
+                if from != .own, chosen.isEmpty, from == .all || !cats.isEmpty {
+                    Text("حفظت كل الروايات الموجودة هنا.").font(.system(size: 13.5)).foregroundColor(Theme.orange)
+                } else {
+                    Text("عدد الروايات في خطتك: \(arNum(chosen.count))").font(.system(size: 13.5)).foregroundColor(Theme.sub)
+                }
+                Button { onDone(chosen); dismiss() } label: { Self.filled("ابدأ الحفظ") }
+                    .disabled(chosen.isEmpty).opacity(chosen.isEmpty ? 0.5 : 1)
+            }
+            .padding(.horizontal, 20).padding(.vertical, 12)
+            .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+        }
+        .foregroundColor(Theme.ink)
+        .background(Theme.bg.ignoresSafeArea())
+        .environment(\.layoutDirection, .rightToLeft)
+    }
+
+    private func option(_ f: From, _ title: String, _ sub: String) -> some View {
+        let on = from == f
+        return Button { from = f } label: {
+            HStack(spacing: 12) {
+                Circle().strokeBorder(on ? Theme.teal : Theme.faint, lineWidth: on ? 6 : 2).frame(width: 20, height: 20)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.system(size: 15, weight: .semibold))
+                    Text(sub).font(.system(size: 12.5)).foregroundColor(Theme.sub)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 14).frame(minHeight: 64)
+            .background(RoundedRectangle(cornerRadius: 16).fill(on ? Theme.tealBg : Theme.card))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(on ? Theme.teal : Theme.line, lineWidth: on ? 1.5 : 1))
+            .contentShape(Rectangle())
+        }
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private func tick(_ on: Bool, _ title: String, _ sub: String, text: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: on ? "checkmark.square.fill" : "square").font(.system(size: 21)).foregroundColor(on ? Theme.teal : Theme.faint)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(text ? Theme.text(19) : .system(size: 15, weight: .semibold)).multilineTextAlignment(.leading)
+                    Text(sub).font(.system(size: 12.5)).foregroundColor(Theme.sub)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 54)
+            .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+            .contentShape(Rectangle())
+        }
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    static func filled(_ t: String) -> some View {
+        Text(t).font(.system(size: 15.5, weight: .bold)).foregroundColor(Theme.bg)
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .background(RoundedRectangle(cornerRadius: 16).fill(Theme.ink))
+    }
+
+    static func chip(_ t: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(t).font(.system(size: 14, weight: .semibold)).foregroundColor(on ? Theme.bg : Theme.soft)
+                .padding(.horizontal, 15).frame(height: 38)
+                .background(Capsule().fill(on ? Theme.ink : Theme.card).overlay(Capsule().stroke(on ? Color.clear : Theme.line)))
+        }
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }

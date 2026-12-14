@@ -100,6 +100,33 @@ fun Section(title: String, content: @Composable () -> Unit) {
     }
 }
 
+/** A choice with a line about it; [many]: more than one may be on. */
+@Composable
+fun Choice(on: Boolean, title: String, sub: String, many: Boolean = false, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(if (on) Theme.tealBg else Theme.card)
+            .border(if (on) 1.5.dp else 1.dp, if (on) Theme.teal else Theme.line, shape)
+            .clickable(role = if (many) Role.Checkbox else Role.RadioButton, onClick = onClick).semantics { selected = on }
+            .heightIn(min = 64.dp).padding(horizontal = 14.dp),
+        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+    ) {
+        if (many) Tick(on) else Box(Modifier.size(20.dp).border(if (on) 6.dp else 2.dp, if (on) Theme.teal else Theme.faint, CircleShape))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(sub, color = Theme.sub, fontSize = 12.5.sp, lineHeight = 17.sp)
+        }
+    }
+}
+
+@Composable
+fun Tick(on: Boolean) {
+    val shape = RoundedCornerShape(5.dp)
+    Box(Modifier.size(21.dp).clip(shape).background(if (on) Theme.teal else Color.Transparent).border(2.dp, if (on) Theme.teal else Theme.faint, shape), Alignment.Center) {
+        if (on) Icon(Icons.Filled.Check, null, tint = Theme.bg, modifier = Modifier.size(16.dp))
+    }
+}
+
 /** One choice of a few, side by side. */
 @Composable
 fun <T> Segments(options: List<Pair<T, String>>, value: T, onPick: (T) -> Unit) {

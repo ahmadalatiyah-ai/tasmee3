@@ -42,6 +42,19 @@ class SyncTest {
         assertEquals(got, local(listOf("ب", "ج"), got, 90).merged(got, 90))
     }
 
+    @Test fun narrationsKeepTheNewer() {
+        fun local(recall: Map<String, Recall>, plan: HadithPlan?) = ProgressDoc.local(emptyMap(), null, emptyList(), null, 50, recall, plan)
+        val mine = local(mapOf("أ" to Recall(20, 1, 103), "ب" to Recall(5, 0, 101)), HadithPlan(20, listOf("أ", "ب"), 1))
+        // The account was last written by an app without them.
+        assertEquals(mine, mine.merged(ProgressDoc.parse("{\"p\":{}}"), 50))
+        assertEquals(mine, ProgressDoc.parse(mine.toJson()))
+        val there = local(mapOf("أ" to Recall(10, 0, 101), "ب" to Recall(30, 2, 110), "ج" to Recall(1, 0, 90)), HadithPlan(30, listOf("ج"), 2))
+        val got = mine.merged(there, 50)
+        assertEquals(mapOf("أ" to 1, "ب" to 2, "ج" to 0), got.recall.mapValues { it.value.step })
+        assertEquals(2, got.plan?.round)
+        assertEquals(got, there.merged(mine, 50))
+    }
+
     @Test fun textsAreAddedDeletedAndNeverLost() {
         val a = TextItem(MINE, "نص", listOf("س"))
         val known = TextsDoc(mapOf("نص" to Own(10, MINE, listOf("س")), "ثان" to Own(10, MINE, listOf("ص"))))

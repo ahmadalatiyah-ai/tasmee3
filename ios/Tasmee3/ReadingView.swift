@@ -175,7 +175,10 @@ struct ReadingView: View {
             guard f, session.title == item.title else { return }
             saveWeak()
             // Known by heart: to the end, covered, and without uncovering a word.
-            if hadith != nil, segs == nil, !peek, !session.words.contains(where: \.revealed) { Progress.markDone(item.title) }
+            if hadith != nil, segs == nil, !peek, !session.words.contains(where: \.revealed) {
+                Progress.markDone(item.title)
+                HadithStore.recited(item.title, right: true)
+            }
             showResult = true
         }
         .onChange(of: highlightWeak) { Progress.highlightWeak = $0 }
