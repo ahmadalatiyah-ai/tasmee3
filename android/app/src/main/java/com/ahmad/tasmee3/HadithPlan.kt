@@ -124,7 +124,7 @@ object HadithQuiz {
         val mine = norms(h)
         val others = all.filter { it.title != h.title }.map(::norms)
         var n = (mine.size / 3).coerceIn(1, 3)
-        while (n < mine.size - 2 && others.any { it.take(n) == mine.take(n) }) n += 1
+        while (n < mine.size - 1 && others.any { it.take(n) == mine.take(n) }) n += 1
         return n
     }
 }

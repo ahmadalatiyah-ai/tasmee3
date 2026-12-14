@@ -141,7 +141,7 @@ enum HadithQuiz {
         func norms(_ x: Hadith) -> [String] { x.text.split(separator: " ").map { AR.norm(String($0)) }.filter { !$0.isEmpty } }
         let mine = norms(h), others = all.filter { $0.title != h.title }.map(norms)
         var n = max(1, min(3, mine.count / 3))
-        while n < mine.count - 2, others.contains(where: { $0.starts(with: mine.prefix(n)) }) { n += 1 }
+        while n < mine.count - 1, others.contains(where: { $0.starts(with: mine.prefix(n)) }) { n += 1 }
         return n
     }
 }
