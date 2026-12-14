@@ -18,9 +18,14 @@ class HadithTest {
 
     /** None goes in unless it is known who said it, and where it is from. */
     @Test fun eachNamesWhoSaidIt() {
-        val who = setOf("رسول الله صلى الله عليه وآله وسلم", "أمير المؤمنين عليه السلام", "الإمام السجاد عليه السلام",
-            "الإمام الباقر عليه السلام", "الإمام الصادق عليه السلام", "الإمام الرضا عليه السلام")
+        val who = setOf("رسول الله صلى الله عليه وآله وسلم", "أمير المؤمنين الإمام علي بن أبي طالب عليه السلام",
+            "الإمام الحسين عليه السلام", "الإمام السجاد عليه السلام",
+            "الإمام الباقر عليه السلام", "الإمام الصادق عليه السلام",
+            "الإمام الكاظم عليه السلام", "الإمام الرضا عليه السلام", "الإمام الجواد عليه السلام", "الإمام الهادي عليه السلام")
         for (h in all) assertTrue(h.title, h.by in who && h.src.isNotBlank() && h.text.isNotBlank())
+        // An Imam is never named without «الإمام» in what the app itself writes.
+        val bare = Regex("(?<!الإمام |للإمام )(الحسين|السجاد|الباقر|الصادق|الكاظم|الرضا|الجواد|الهادي) عليه السلام")
+        for (h in all) for (s in listOf(h.title, h.cat, h.by)) assertTrue(s, !bare.containsMatchIn(s))
         assertEquals("the same words twice", all.size, all.map { com.ahmad.tasmee3.core.AR.stripDiacritics(it.text) }.toSet().size)
     }
 
