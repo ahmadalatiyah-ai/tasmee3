@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -24,14 +25,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,11 +62,13 @@ fun HomeScreen(model: AppModel) {
     val cat = model.cat
     val texts = model.texts
     val cats = remember(texts) {
-        (listOf(ALL) + (if (model.userTexts.isEmpty()) emptyList() else listOf(MINE)) + texts.map { it.cat }).distinct()
+        (listOf(ALL, FAVS) + (if (model.userTexts.isEmpty()) emptyList() else listOf(MINE)) + texts.map { it.cat }).distinct()
     }
-    val shown = remember(texts, query, cat) {
+    val favs = model.progress.favs
+    val shown = remember(texts, query, cat, favs) {
         val q = AR.stripDiacritics(query).trim()
-        texts.filter { (cat == ALL || it.cat == cat || (cat == MINE && model.isMine(it))) && (q.isEmpty() || q in AR.stripDiacritics(it.title)) }
+        val list = if (cat == FAVS) favs.mapNotNull { f -> texts.firstOrNull { it.title == f } } else texts
+        list.filter { (cat == ALL || cat == FAVS || it.cat == cat || (cat == MINE && model.isMine(it))) && (q.isEmpty() || q in AR.stripDiacritics(it.title)) }
     }
     var deleting by remember { mutableStateOf<TextItem?>(null) }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -75,17 +77,17 @@ fun HomeScreen(model: AppModel) {
             Text("تسميع", fontFamily = Theme.amiri, fontWeight = FontWeight.Bold, fontSize = 32.sp)
         }
         SearchField(query, "ابحث عن دعاء أو زيارة", Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp)) { model.query = it }
+        Categories(cats, cat) { model.pick(it) }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), model.homeList, contentPadding = PaddingValues(bottom = 30.dp)) {
             if (query.isEmpty()) item("continue") {
                 ContinueCard(model)
             }
-            item("cats") { Categories(cats, cat) { model.cat = it } }
             if (cat == MINE) item("mine") {
                 Text("اضغط مطوّلاً على نص لنقله إلى تصنيف آخر أو حذفه", color = Theme.sub, fontSize = 12.5.sp, modifier = Modifier.padding(horizontal = 20.dp))
             }
-            items(shown, key = { it.title }) { TextRow(model, it, showCat = cat == ALL) { deleting = it } }
+            items(shown, key = { it.title }) { TextRow(model, it, fav = it.title in favs, showCat = cat == ALL || cat == FAVS) { deleting = it } }
             if (shown.isEmpty() && texts.isNotEmpty()) item("none") {
-                Box(Modifier.fillMaxWidth().padding(top = 40.dp), Alignment.Center) { Text("لا يوجد نص بهذا الاسم", color = Theme.sub) }
+                Box(Modifier.fillMaxWidth().padding(top = 40.dp), Alignment.Center) { Text(if (cat == FAVS && query.isEmpty()) "اضغط النجمة بجانب أي نص لتجده هنا" else "لا يوجد نص بهذا الاسم", color = Theme.sub) }
             }
         }
         BottomBar(model)
@@ -101,7 +103,7 @@ private fun BottomBar(model: AppModel) {
     Column(Modifier.background(Theme.card)) {
         HairLine()
         Row(Modifier.navigationBarsPadding().padding(vertical = 6.dp)) {
-            Tab("النصوص", R.drawable.ic_book, true) { model.query = ""; model.cat = ALL }
+            Tab("النصوص", R.drawable.ic_book, true) { model.query = ""; model.pick(ALL) }
             Tab("اختبرني", R.drawable.ic_test, false) { if (model.texts.isNotEmpty()) model.openQuiz() }
             Tab("أضف نصاً", R.drawable.ic_add, false) { model.show(Screen.ADD) }
             Tab("الإعدادات", R.drawable.ic_settings, false) { model.show(Screen.SETTINGS) }
@@ -129,7 +131,7 @@ private fun ContinueCard(model: AppModel) {
     if (p == 0 || model.progress.done(title)) return
     val total = maxOf(p, model.wordCounts[title] ?: p)
     Column(
-        Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp).fillMaxWidth()
+        Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 12.dp).fillMaxWidth()
             .clip(RoundedCornerShape(22.dp)).background(Theme.tealCard).ornament().clickable { model.open(t) }.padding(18.dp),
         Arrangement.spacedBy(4.dp),
     ) {
@@ -152,8 +154,10 @@ fun Bar(part: Float, ground: Color, modifier: Modifier = Modifier, color: Color 
 
 @Composable
 private fun Categories(cats: List<String>, selected: String, onPick: (String) -> Unit) {
-    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 14.dp), Arrangement.spacedBy(8.dp)) {
-        for (c in cats) Chip(c, on = c == selected) { onPick(c) }
+    val scroll = rememberScrollState()
+    LaunchedEffect(selected) { if (selected == ALL) scroll.animateScrollTo(0) }
+    Row(Modifier.horizontalScroll(scroll).padding(horizontal = 20.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
+        for (c in cats) Chip(c, on = c == selected, icon = if (c == FAVS) painterResource(R.drawable.ic_star_on) else null) { onPick(c) }
     }
 }
 
@@ -176,7 +180,7 @@ fun Chip(text: String, on: Boolean, horizontal: Int = 15, icon: Painter? = null,
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TextRow(model: AppModel, t: TextItem, showCat: Boolean, onDelete: () -> Unit) {
+private fun TextRow(model: AppModel, t: TextItem, fav: Boolean, showCat: Boolean, onDelete: () -> Unit) {
     val mine = model.isMine(t)
     var menu by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf(false) }
@@ -195,7 +199,14 @@ private fun TextRow(model: AppModel, t: TextItem, showCat: Boolean, onDelete: ()
             } else if (p > 0 && total > 0) {
                 Text("${arNum(maxOf(1, p * 100 / total))}٪", color = Theme.tealSoft, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
             }
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Theme.faint, modifier = Modifier.size(20.dp))
+            Box(
+                Modifier.size(48.dp).offset(x = 12.dp).clip(CircleShape).clickable(role = Role.Button) { model.toggleFav(t) },
+                Alignment.Center,
+            ) {
+                Icon(painterResource(if (fav) R.drawable.ic_star_on else R.drawable.ic_star),
+                    if (fav) "أزل ${t.title} من المفضلة" else "أضف ${t.title} إلى المفضلة",
+                    tint = if (fav) Theme.gold else Theme.faint, modifier = Modifier.size(22.dp))
+            }
         }
         HairLine()
         DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(14.dp), containerColor = Theme.box) {

@@ -16,8 +16,11 @@ data class Mark(val t: Long, val pos: Int, val done: Boolean, val weak: List<Int
 
 data class Last(val t: Long, val title: String)
 
+/** A favourite; not [on]: taken off the list. */
+data class Fav(val t: Long, val on: Boolean)
+
 /** The account's document `users/{uid}/data/progress`. */
-data class ProgressDoc(val p: Map<String, Mark> = emptyMap(), val last: Last? = null) {
+data class ProgressDoc(val p: Map<String, Mark> = emptyMap(), val last: Last? = null, val fav: Map<String, Fav> = emptyMap()) {
     /** [this] is the phone's. */
     fun merged(account: ProgressDoc, now: Long): ProgressDoc {
         val out = account.p.toMutableMap()
@@ -31,19 +34,32 @@ data class ProgressDoc(val p: Map<String, Mark> = emptyMap(), val last: Last? = 
             } else if (m.t > o.t) out[title] = m
         }
         val l = last?.takeIf { it.t > (account.last?.t ?: -1) }?.let { if (it.t == 0L) it.copy(t = now) else it }
-        return ProgressDoc(out, l ?: account.last)
+        val favs = account.fav.toMutableMap()
+        for ((title, f) in fav) {
+            val o = favs[title]
+            if (f.t == 0L) { if (o?.on != true) favs[title] = Fav(now, true) } else if (f.t > (o?.t ?: -1)) favs[title] = f
+        }
+        return ProgressDoc(out, l ?: account.last, favs)
+    }
+
+    /** The reader's favourites with this in them: those in [here] keep their order, the rest follow. */
+    fun favs(here: List<String>): List<String> {
+        val on = fav.filterValues { it.on }
+        return here.filter { it in on } + on.entries.filter { it.key !in here }.sortedWith(compareBy({ it.value.t }, { it.key })).map { it.key }
     }
 
     fun toJson(): String = JSONObject().put("p", JSONObject().also { all ->
         for ((title, m) in p) all.put(title, JSONObject().put("t", m.t).put("pos", m.pos).put("done", m.done).put("weak", JSONArray(m.weak)))
-    }).also { if (last != null) it.put("last", JSONObject().put("t", last.t).put("title", last.title)) }.toString()
+    }).also { if (last != null) it.put("last", JSONObject().put("t", last.t).put("title", last.title)) }
+        .also { if (fav.isNotEmpty()) it.put("fav", JSONObject().also { all -> for ((title, f) in fav) all.put(title, JSONObject().put("t", f.t).put("on", f.on)) }) }
+        .toString()
 
     companion object {
         /**
          * What the phone holds now. Entries that differ from [known] (what was last agreed with
          * the account) are dated [now]; with no [known] they are dated 0, "never shared".
          */
-        fun local(here: Map<String, Mark>, last: String?, known: ProgressDoc?, now: Long): ProgressDoc {
+        fun local(here: Map<String, Mark>, last: String?, favs: List<String>, known: ProgressDoc?, now: Long): ProgressDoc {
             val t = if (known == null) 0L else now
             val out = HashMap<String, Mark>()
             for (title in here.keys + known?.p?.keys.orEmpty()) {
@@ -52,7 +68,10 @@ data class ProgressDoc(val p: Map<String, Mark> = emptyMap(), val last: Last? = 
                 if (k != null && k.same(m)) out[title] = k
                 else if (k != null || !m.same(Mark(0, 0, false, emptyList()))) out[title] = m.copy(t = t)
             }
-            return ProgressDoc(out, last?.let { if (known?.last?.title == it) known.last else Last(t, it) })
+            return ProgressDoc(out, last?.let { if (known?.last?.title == it) known.last else Last(t, it) },
+                (favs + known?.fav?.keys.orEmpty()).distinct().associateWith { title ->
+                    known?.fav?.get(title)?.takeIf { it.on == (title in favs) } ?: Fav(t, title in favs)
+                })
         }
 
         fun parse(json: String): ProgressDoc {
@@ -62,7 +81,8 @@ data class ProgressDoc(val p: Map<String, Mark> = emptyMap(), val last: Last? = 
                 val m = p.getJSONObject(k)
                 val w = m.getJSONArray("weak")
                 Mark(m.getLong("t"), m.getInt("pos"), m.getBoolean("done"), List(w.length()) { w.getInt(it) })
-            }, o.optJSONObject("last")?.let { Last(it.getLong("t"), it.getString("title")) })
+            }, o.optJSONObject("last")?.let { Last(it.getLong("t"), it.getString("title")) },
+                o.optJSONObject("fav")?.let { f -> f.keys().asSequence().associateWith { k -> f.getJSONObject(k).let { Fav(it.getLong("t"), it.getBoolean("on")) } } }.orEmpty())
         }
     }
 }

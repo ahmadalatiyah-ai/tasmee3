@@ -19,6 +19,7 @@ import kotlinx.coroutines.withContext
 
 const val ALL = "الكل"
 const val MINE = "نصوصي"
+const val FAVS = "المفضلة"
 
 /** A session the screens can watch: reading [now] in a composable redraws it after every change. */
 class LiveSession {
@@ -55,6 +56,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         override var texts
             get() = store.load()
             set(items) = store.save(items)
+        override var favs by progress::favs
         override fun put(marks: Map<String, Mark>, last: String?) = progress.put(marks, last)
         override fun remove(titles: Set<String>, last: Boolean) = progress.remove(titles, last)
         override fun arrived() {
@@ -127,7 +129,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         renames.carry(getApplication<Application>().getSharedPreferences("progress", Application.MODE_PRIVATE),
             all.flatMap { e -> e.old.filter { it !in mine }.map { it to e.text.title } })
         bundled = all.map { it.text }
-        if (cat != ALL && cat != MINE && texts.none { it.cat == cat }) cat = ALL
+        if (cat != ALL && cat != MINE && cat != FAVS && texts.none { it.cat == cat }) cat = ALL
         count(bundled)
     }
 
@@ -169,6 +171,17 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         showNewList()
     }
 
+    /** Another category starts from its top. */
+    fun pick(c: String) {
+        if (c != cat) homeList.requestScrollToItem(0)
+        cat = c
+    }
+
+    fun toggleFav(t: TextItem) {
+        progress.toggleFav(t.title)
+        account.sync()
+    }
+
     // region the reader's own texts
 
     fun isMine(t: TextItem) = userTexts.any { it.title == t.title }
@@ -196,6 +209,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         userTexts = userTexts.filter { it.title != t.title }
         store.save(userTexts)
         progress.clear(t.title)
+        progress.favs = progress.favs - t.title
         wordCounts.remove(t.title)
         account.sync()
         if (userTexts.isEmpty() && cat == MINE) cat = ALL

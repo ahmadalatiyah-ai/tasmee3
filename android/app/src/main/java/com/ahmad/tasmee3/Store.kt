@@ -33,6 +33,14 @@ class Progress(context: Context) {
 
     fun clear(title: String) = d.edit().remove("pos.$title").remove("done.$title").apply()
 
+    private var favsNow by mutableStateOf<List<String>?>(null)
+    /** Titles marked to be found quickly, in the order they were marked; the screens watch it. */
+    var favs: List<String>
+        get() = favsNow ?: readFavs(d)
+        set(titles) { favsNow = titles; d.edit().putString(FAVS, JSONArray(titles).toString()).apply() }
+
+    fun toggleFav(title: String) { favs = if (title in favs) favs - title else favs + title }
+
     /** Words (index in the whole text) the reader struggled with last time. */
     fun weak(title: String): Set<Int> =
         d.getStringSet("weak.$title", null).orEmpty().mapNotNull { it.toIntOrNull() }.toSet()
@@ -64,7 +72,12 @@ class Progress(context: Context) {
         weakVersion += 1
     }
 
-    private companion object { val PARTS = listOf("pos.", "done.", "weak.") }
+    companion object {
+        private val PARTS = listOf("pos.", "done.", "weak.")
+        const val FAVS = "favourites"
+        fun readFavs(d: SharedPreferences): List<String> =
+            runCatching { JSONArray(d.getString(FAVS, null) ?: "[]").let { a -> List(a.length()) { a.getString(it) } } }.getOrDefault(emptyList())
+    }
 
     /** Grows whenever weak words are saved, so screens showing them can look again. */
     var weakVersion by mutableIntStateOf(0)
@@ -151,6 +164,9 @@ class Renames(context: Context) {
                     remove(k + old)
                 }
             }
+            val favs = Progress.readFavs(d)
+            val to = titles.toMap()
+            if (favs.any { it in to }) putString(Progress.FAVS, JSONArray(favs.map { to[it] ?: it }.distinct()).toString())
         }.apply()
     }
 }
