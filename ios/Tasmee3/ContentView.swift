@@ -22,6 +22,7 @@ struct ContentView: View {
     @AppStorage("autoSkip") private var autoSkip = false
     @AppStorage("strict") private var strict = false
     @State private var query = ""
+    @State private var favs = Favourites.all
     @State private var cat = "الكل"
     /// Bumped when coming back from reading, so saved progress shows on the list.
     @State private var refresh = 0
@@ -55,6 +56,7 @@ struct ContentView: View {
         .onChange(of: account.arrived) { _ in
             // Your own texts at once, so adding one now can't undo what came.
             userTexts = UserTexts.load()
+            favs = Favourites.all
             rebuild()
             newList = true
             showNewList()
@@ -86,6 +88,7 @@ struct ContentView: View {
                     userTexts.removeAll { $0.title == d.title }
                     UserTexts.save(userTexts)
                     Progress.clear(d.title)
+                    if favs.contains(d.title) { Favourites.toggle(d.title); favs = Favourites.all }
                     if current?.title == d.title { current = nil; session.words = [] }
                     account.sync()
                     rebuild()
@@ -100,7 +103,7 @@ struct ContentView: View {
     // MARK: home
 
     private var cats: [String] {
-        var seen = ["الكل"]
+        var seen = ["الكل", "المفضلة"]
         if !userTexts.isEmpty { seen.append("نصوصي") }
         for t in texts where !seen.contains(t.cat) { seen.append(t.cat) }
         return seen
@@ -117,8 +120,9 @@ struct ContentView: View {
 
     private var shown: [TextItem] {
         let q = AR.stripDiacritics(query).trimmingCharacters(in: .whitespaces)
-        return texts.filter { t in
-            (cat == "الكل" || t.cat == cat || (cat == "نصوصي" && isUser(t))) &&
+        let list = cat == "المفضلة" ? favs.compactMap { f in texts.first { $0.title == f } } : texts
+        return list.filter { t in
+            (cat == "الكل" || cat == "المفضلة" || t.cat == cat || (cat == "نصوصي" && isUser(t))) &&
             (q.isEmpty || AR.stripDiacritics(t.title).contains(q))
         }
     }
@@ -147,11 +151,11 @@ struct ContentView: View {
             .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
             .padding(.horizontal, 20)
             .padding(.top, 12)
+            catTabs
 
             ScrollView {
                 VStack(spacing: 0) {
-                    if query.isEmpty { continueCard }
-                    catTabs
+                    if query.isEmpty { continueCard.padding(.bottom, 12) }
                     if cat == "نصوصي" {
                         Text("اضغط مطوّلاً على نص لنقله إلى تصنيف آخر أو حذفه")
                             .font(.system(size: 12.5)).foregroundColor(Theme.sub)
@@ -163,12 +167,15 @@ struct ContentView: View {
                     }
                     .padding(.horizontal, 20)
                     if shown.isEmpty {
-                        Text("لا يوجد نص بهذا الاسم").foregroundColor(Theme.sub).padding(.top, 40)
+                        Text(cat == "المفضلة" && query.isEmpty ? "اضغط النجمة بجانب أي نص لتجده هنا" : "لا يوجد نص بهذا الاسم")
+                            .foregroundColor(Theme.sub).padding(.top, 40)
                     }
                 }
                 .padding(.bottom, 30)
                 .id(refresh)
             }
+            // Another category starts from its top.
+            .id(cat)
             bottomBar
         }
     }
@@ -202,7 +209,7 @@ struct ContentView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 22))
             }
             .padding(.horizontal, 20)
-            .padding(.top, 16)
+            .padding(.top, 2)
         }
     }
 
@@ -232,11 +239,15 @@ struct ContentView: View {
     }
 
     private var catTabs: some View {
+        ScrollViewReader { bar in
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(cats, id: \.self) { c in
                     Button { cat = c } label: {
-                        TitleText(c, 14, ui: .semibold)
+                        HStack(spacing: 5) {
+                            if c == "المفضلة" { Image(systemName: "star.fill").font(.system(size: 12)) }
+                            TitleText(c, 14, ui: .semibold)
+                        }
                             .foregroundColor(cat == c ? Theme.bg : Theme.soft)
                             .padding(.horizontal, 15)
                             .frame(height: 38)
@@ -251,17 +262,21 @@ struct ContentView: View {
             }
             .padding(.horizontal, 20)
         }
-        .padding(.vertical, 14)
+        .onChange(of: cat) { c in withAnimation { bar.scrollTo(c) } }
+        }
+        .padding(.vertical, 12)
     }
 
     private func row(_ t: TextItem) -> some View {
         let total = wordCounts[t.title] ?? 0
         let p = Progress.pos(t.title), done = Progress.done(t.title)
-        return Button { open(t) } label: {
+        let fav = favs.contains(t.title)
+        return HStack(spacing: 0) {
+        Button { open(t) } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     TitleText(t.title, 21).foregroundColor(Theme.ink)
-                    Text(total == 0 ? t.cat : cat == "الكل" ? "\(t.cat) · \(arNum(total)) كلمة" : "\(arNum(total)) كلمة")
+                    Text(total == 0 ? t.cat : cat == "الكل" || cat == "المفضلة" ? "\(t.cat) · \(arNum(total)) كلمة" : "\(arNum(total)) كلمة")
                         .font(.system(size: 12.5)).foregroundColor(Theme.sub)
                 }
                 Spacer(minLength: 8)
@@ -270,12 +285,23 @@ struct ContentView: View {
                 } else if p > 0, total > 0 {
                     Text("\(arNum(max(1, p * 100 / total)))٪").font(.system(size: 12.5, weight: .semibold)).foregroundColor(Theme.tealSoft)
                 }
-                Image(systemName: "chevron.backward").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.faint)
             }
             .frame(minHeight: 64)
-            .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
             .contentShape(Rectangle())
         }
+        Button {
+            Favourites.toggle(t.title)
+            favs = Favourites.all
+            account.sync()
+        } label: {
+            Image(systemName: fav ? "star.fill" : "star").font(.system(size: 18))
+                .foregroundColor(fav ? Theme.gold : Theme.faint)
+                .frame(width: 48, height: 64, alignment: .trailing)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(fav ? "أزل \(t.title) من المفضلة" : "أضف \(t.title) إلى المفضلة")
+        }
+        .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
         .contextMenu {
             if isUser(t) {
                 Menu("انقل إلى…") {
@@ -331,6 +357,7 @@ struct ContentView: View {
         if let s = Catalog.saved() {
             let mine = Set(userTexts.map(\.title))
             for i in s.items { for old in i.old where !mine.contains(old) { Renames.carry(old, to: i.title) } }
+            favs = Favourites.all
             bundled = s.items.map { TextItem(cat: $0.cat, title: $0.title, lines: $0.lines) }
         } else if let arr = Catalog.shipped() {
             // Hidden for now at the owner's request; the texts stay in texts.json.

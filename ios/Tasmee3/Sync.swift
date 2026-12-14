@@ -25,6 +25,9 @@ struct ProgressDoc: SyncDoc {
     static let name = "progress"
     var p: [String: Mark] = [:]
     var last: Last?
+    /// Favourites; `on` false: taken off the list. Nil in what an app from before them wrote.
+    struct Fav: Codable, Equatable { var t: Int, on: Bool }
+    var fav: [String: Fav]?
 
     static func local(known: Self?, now: Int) -> Self {
         let d = UserDefaults.standard
@@ -38,6 +41,11 @@ struct ProgressDoc: SyncDoc {
             out.p[title] = dated(m, known?.p[title], linked: known != nil, now)
         }
         if let l = Progress.last { out.last = known?.last?.title == l ? known?.last : Last(t: known == nil ? 0 : now, title: l) }
+        var favs = known?.fav ?? [:]
+        let here = Favourites.all
+        for title in here where favs[title]?.on != true { favs[title] = Fav(t: known == nil ? 0 : now, on: true) }
+        for (title, f) in favs where f.on && !here.contains(title) { favs[title] = Fav(t: now, on: false) }
+        out.fav = favs.isEmpty ? nil : favs
         return out
     }
 
@@ -60,6 +68,12 @@ struct ProgressDoc: SyncDoc {
             } else if m.t > o.t { out.p[title] = m }
         }
         if let l = last, l.t > (a.last?.t ?? -1) { out.last = l.t == 0 ? Last(t: now, title: l.title) : l }
+        var favs = a.fav ?? [:]
+        for (title, f) in fav ?? [:] {
+            let o = favs[title]
+            if f.t == 0 { if o?.on != true { favs[title] = Fav(t: now, on: true) } } else if f.t > (o?.t ?? -1) { favs[title] = f }
+        }
+        out.fav = favs.isEmpty ? nil : favs
         return out
     }
 
@@ -71,6 +85,9 @@ struct ProgressDoc: SyncDoc {
             if Progress.weak(title).sorted() != m.weak { d.set(m.weak, forKey: "weak." + title) }
         }
         if let l = last, l.title != Progress.last { d.set(l.title, forKey: "lastTitle") }
+        let on = (fav ?? [:]).filter { $0.value.on }, had = Favourites.all
+        let new = on.filter { !had.contains($0.key) }.sorted { ($0.value.t, $0.key) < ($1.value.t, $1.key) }.map(\.key)
+        Favourites.all = had.filter { on[$0] != nil } + new
     }
 }
 
@@ -139,6 +156,7 @@ struct SyncState: Codable {
             let now = ProgressDoc.local(known: progress, now: .max)
             for (title, m) in now.p where m.t != .max { for k in ["pos.", "done.", "weak."] { d.removeObject(forKey: k + title) } }
             if now.last?.t != .max { d.removeObject(forKey: "lastTitle") }
+            Favourites.all = Favourites.all.filter { now.fav?[$0]?.t == .max }
         }
         if let texts {
             let now = TextsDoc.local(known: texts, now: .max)

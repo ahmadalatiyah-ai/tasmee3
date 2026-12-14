@@ -120,6 +120,18 @@ enum Progress {
     }
 }
 
+/// Texts the reader marked to find quickly, in the order they were marked.
+enum Favourites {
+    static var all: [String] {
+        get { UserDefaults.standard.stringArray(forKey: "favourites") ?? [] }
+        set { UserDefaults.standard.set(newValue, forKey: "favourites") }
+    }
+
+    static func toggle(_ title: String) {
+        if all.contains(title) { all.removeAll { $0 == title } } else { all.append(title) }
+    }
+}
+
 /// Titles corrected after people had progress saved under the old ones (renames.json).
 enum Renames {
     private struct File: Codable { let titles: [String: String]; let cats: [String: String] }
@@ -141,5 +153,11 @@ enum Renames {
             d.removeObject(forKey: k + old)
         }
         if d.string(forKey: "lastTitle") == old { d.set(new, forKey: "lastTitle") }
+        let favs = Favourites.all
+        if let i = favs.firstIndex(of: old) {
+            var f = favs
+            if f.contains(new) { f.remove(at: i) } else { f[i] = new }
+            Favourites.all = f
+        }
     }
 }
