@@ -84,6 +84,9 @@ enum Progress {
         if total > 0 && pos >= total { d.set(true, forKey: "done." + title) }
     }
 
+    /// Recited to the end by heart: how a narration becomes known.
+    static func markDone(_ title: String) { d.set(true, forKey: "done." + title) }
+
     static func clear(_ title: String) {
         d.removeObject(forKey: "pos." + title)
         d.removeObject(forKey: "done." + title)

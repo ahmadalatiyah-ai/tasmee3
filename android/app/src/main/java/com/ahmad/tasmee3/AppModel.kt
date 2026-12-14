@@ -82,6 +82,14 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var cat by mutableStateOf(ALL)
     val homeList = LazyListState()
 
+    /** The narrations, beside the texts on the first screen. */
+    val hadiths by lazy { Hadiths.load(app) }
+    var inHadith by mutableStateOf(false)
+    val hadithList = LazyListState()
+    /** The narration being recited, when it is one. */
+    var hadith by mutableStateOf<Hadith?>(null)
+        private set
+
     var current by mutableStateOf<TextItem?>(null)
         private set
     private var reading by mutableStateOf(false)
@@ -195,6 +203,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         account.sync()
         viewModelScope.launch { count(listOf(t)) }
         cat = MINE
+        inHadith = false
         over = null
         open(t)
     }
@@ -231,10 +240,21 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun open(t: TextItem) {
         speech.stop()
+        hadith = null
         current = t
         hint = false; peek = false
         load(t, null, null, null)
         resumeAt(if (progress.done(t.title)) 0 else progress.pos(t.title))
+        reading = true
+    }
+
+    /** A line or two: always from its beginning. */
+    fun open(h: Hadith) {
+        speech.stop()
+        hadith = h
+        current = h.item
+        hint = false; peek = false
+        load(h.item, null, null, null)
         reading = true
     }
 
@@ -299,14 +319,16 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         speech.stop()
         progress.recordWeak(live.now)
         live.act { resetProgress() }
-        if (segs == null) current?.let { progress.clear(it.title) }
+        if (segs == null && hadith == null) current?.let { progress.clear(it.title) }
     }
 
     private fun afterChange() {
         val s = live.now
-        if (reading && segs == null) progress.save(s.title, s.pos, s.words.size)
+        if (reading && segs == null && hadith == null) progress.save(s.title, s.pos, s.words.size)
         if (s.finished && over == null) {
             progress.recordWeak(s)
+            // Known by heart: to the end, covered, and without uncovering a word.
+            if (hadith != null && segs == null && !peek && s.words.none { it.revealed }) progress.markDone(s.title)
             show(Screen.RESULT)
         }
     }

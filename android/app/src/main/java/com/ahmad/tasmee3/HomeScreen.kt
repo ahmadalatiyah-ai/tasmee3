@@ -74,20 +74,22 @@ fun HomeScreen(model: AppModel) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Logo(38)
-            Text("تسميع", fontFamily = Theme.amiri, fontWeight = FontWeight.Bold, fontSize = 32.sp)
+            Text(if (model.inHadith) "الروايات" else "تسميع", fontFamily = Theme.amiri, fontWeight = FontWeight.Bold, fontSize = 32.sp)
         }
-        SearchField(query, "ابحث عن دعاء أو زيارة", Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp)) { model.query = it }
-        Categories(cats, cat) { model.pick(it) }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), model.homeList, contentPadding = PaddingValues(bottom = 30.dp)) {
-            if (query.isEmpty()) item("continue") {
-                ContinueCard(model)
-            }
-            if (cat == MINE) item("mine") {
-                Text("اضغط مطوّلاً على نص لنقله إلى تصنيف آخر أو حذفه", color = Theme.sub, fontSize = 12.5.sp, modifier = Modifier.padding(horizontal = 20.dp))
-            }
-            items(shown, key = { it.title }) { TextRow(model, it, fav = it.title in favs, showCat = cat == ALL || cat == FAVS) { deleting = it } }
-            if (shown.isEmpty() && texts.isNotEmpty()) item("none") {
-                Box(Modifier.fillMaxWidth().padding(top = 40.dp), Alignment.Center) { Text(if (cat == FAVS && query.isEmpty()) "اضغط النجمة بجانب أي نص لتجده هنا" else "لا يوجد نص بهذا الاسم", color = Theme.sub) }
+        if (model.inHadith) HadithList(model, Modifier.weight(1f)) else {
+            SearchField(query, "ابحث عن دعاء أو زيارة", Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp)) { model.query = it }
+            Categories(cats, cat) { model.pick(it) }
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), model.homeList, contentPadding = PaddingValues(bottom = 30.dp)) {
+                if (query.isEmpty()) item("continue") {
+                    ContinueCard(model)
+                }
+                if (cat == MINE) item("mine") {
+                    Text("اضغط مطوّلاً على نص لنقله إلى تصنيف آخر أو حذفه", color = Theme.sub, fontSize = 12.5.sp, modifier = Modifier.padding(horizontal = 20.dp))
+                }
+                items(shown, key = { it.title }) { TextRow(model, it, fav = it.title in favs, showCat = cat == ALL || cat == FAVS) { deleting = it } }
+                if (shown.isEmpty() && texts.isNotEmpty()) item("none") {
+                    Box(Modifier.fillMaxWidth().padding(top = 40.dp), Alignment.Center) { Text(if (cat == FAVS && query.isEmpty()) "اضغط النجمة بجانب أي نص لتجده هنا" else "لا يوجد نص بهذا الاسم", color = Theme.sub) }
+                }
             }
         }
         BottomBar(model)
@@ -103,7 +105,11 @@ private fun BottomBar(model: AppModel) {
     Column(Modifier.background(Theme.card)) {
         HairLine()
         Row(Modifier.navigationBarsPadding().padding(vertical = 6.dp)) {
-            Tab("النصوص", R.drawable.ic_book, true) { model.query = ""; model.pick(ALL) }
+            Tab("النصوص", R.drawable.ic_book, !model.inHadith) {
+                if (!model.inHadith) { model.query = ""; model.pick(ALL) }
+                model.inHadith = false
+            }
+            Tab("الروايات", R.drawable.ic_hadith, model.inHadith) { model.inHadith = true }
             Tab("اختبرني", R.drawable.ic_test, false) { if (model.texts.isNotEmpty()) model.openQuiz() }
             Tab("أضف نصاً", R.drawable.ic_add, false) { model.show(Screen.ADD) }
             Tab("الإعدادات", R.drawable.ic_settings, false) { model.show(Screen.SETTINGS) }
