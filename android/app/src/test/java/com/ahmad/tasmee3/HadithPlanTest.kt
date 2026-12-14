@@ -31,7 +31,10 @@ class HadithPlanTest {
         assertEquals(some, first.take(2).toSet())
         assertEquals(5, first.drop(2).take(5).map { t -> all.first { it.title == t }.cat }.toSet().size)
         // Later ones leave it out.
-        assertEquals(38, HadithPlan.pick(all, 2) { it in some }.size)
+        val next = HadithPlan.pick(all, 2) { it in some }
+        assertEquals(40, next.toSet().size)
+        assertTrue(next.none { it in some })
+        assertEquals(1, HadithPlan.pick(all.take(40), 2) { it != all[7].title }.size)
         assertTrue(HadithPlan.pick(all, 2) { true }.isEmpty())
         val one = all.filter { it.cat == "العلم والعقل" }
         assertEquals(one.map { it.title }, HadithPlan.pick(one, 1) { false })
@@ -41,7 +44,10 @@ class HadithPlanTest {
         for (h in all) {
             val n = HadithQuiz.opening(h, all)
             val words = com.ahmad.tasmee3.core.Session.wordsOf(h.item)
-            assertTrue("${h.title} $n/${words.size}", n >= 1 && n < words.size - 1)
+            assertTrue("${h.title} $n/${words.size}", n >= 1 && n < words.size)
+            // What is shown belongs to this one alone.
+            val shown = h.text.split(" ").take(n).map { com.ahmad.tasmee3.core.AR.norm(it) }
+            assertTrue(h.text, all.none { o -> o.title != h.title && o.text.split(" ").take(n).map { com.ahmad.tasmee3.core.AR.norm(it) } == shown })
             val who = HadithQuiz.card(h, HadithAsk.WHO, all).hadith!!
             assertEquals(4, who.names.toSet().size)
             assertTrue(h.by in who.names)

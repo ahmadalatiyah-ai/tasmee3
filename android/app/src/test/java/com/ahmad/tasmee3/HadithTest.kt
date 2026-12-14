@@ -12,8 +12,16 @@ class HadithTest {
     /** Progress is kept by title, so a narration may not share one with another text. */
     @Test fun titlesAreTheirOwn() {
         val texts = Texts.parse(File("../../ios/Tasmee3/texts.json").readText()).map { it.title }
-        assertEquals(40, all.map { it.title }.toSet().size)
+        assertEquals(all.size, all.map { it.title }.toSet().size)
         assertTrue(all.none { it.title in texts })
+    }
+
+    /** None goes in unless it is known who said it, and where it is from. */
+    @Test fun eachNamesWhoSaidIt() {
+        val who = setOf("رسول الله صلى الله عليه وآله وسلم", "أمير المؤمنين عليه السلام", "الإمام السجاد عليه السلام",
+            "الإمام الباقر عليه السلام", "الإمام الصادق عليه السلام", "الإمام الرضا عليه السلام")
+        for (h in all) assertTrue(h.title, h.by in who && h.src.isNotBlank() && h.text.isNotBlank())
+        assertEquals("the same words twice", all.size, all.map { com.ahmad.tasmee3.core.AR.stripDiacritics(it.text) }.toSet().size)
     }
 
     /** Read right, each is finished with every word heard, in the strict way too. */
