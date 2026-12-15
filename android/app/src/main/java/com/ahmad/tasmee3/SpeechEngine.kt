@@ -57,6 +57,7 @@ class SpeechEngine(private val context: Context) {
     var useHints = true
     var offline = false
     var tone = true
+    private var toneDue = false
     private var recognizer: SpeechRecognizer? = null
     private var generation = 0
     private var lastWords = emptyList<String>()
@@ -80,10 +81,11 @@ class SpeechEngine(private val context: Context) {
         listening = true
         status = LISTENING
         failStreak = 0
-        // The notes end before the recogniser opens, so it never hears them.
-        val asked = ++generation
-        if (tone && Tone.play(context)) main.postDelayed({ if (listening && asked == generation) open() }, Tone.LENGTH_MS)
-        else open()
+        // The notes play once the recogniser is ready, so the first word said after them is
+        // heard (they used to play first, and listening began about a second later).
+        ++generation
+        toneDue = tone
+        open()
     }
 
     private fun open() {
@@ -117,6 +119,7 @@ class SpeechEngine(private val context: Context) {
     fun stop() {
         generation += 1
         listening = false
+        toneDue = false
         if (status == LISTENING) status = ""
         recognizer?.cancel()
         closeMic()
@@ -226,7 +229,9 @@ class SpeechEngine(private val context: Context) {
             }
         }
 
-        override fun onReadyForSpeech(p: Bundle?) {}
+        override fun onReadyForSpeech(p: Bundle?) {
+            if (mine && toneDue) { toneDue = false; Tone.play(context) }
+        }
         override fun onBeginningOfSpeech() {}
         override fun onRmsChanged(v: Float) {}
         override fun onBufferReceived(b: ByteArray?) {}
