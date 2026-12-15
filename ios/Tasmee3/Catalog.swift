@@ -99,6 +99,14 @@ enum Catalog {
             .flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode([TextItem].self, from: $0) }
     }
 
+    /// Juz' Amma, from the Tanzil Project (tanzil.net), copied verbatim as its terms ask; the
+    /// notice is kept in quran.json. Always shown, whatever list has been published.
+    static func quran() -> [TextItem] {
+        struct File: Decodable { let items: [TextItem] }
+        return Bundle.main.url(forResource: "quran", withExtension: "json")
+            .flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode(File.self, from: $0) }?.items ?? []
+    }
+
     /// Must match hashOf in admin/admin.js.
     static func hash(_ text: String) -> String {
         String(SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined().prefix(32))

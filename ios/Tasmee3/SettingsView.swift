@@ -120,6 +120,13 @@ struct SettingsView: View {
                             .font(.system(size: 12.5)).foregroundColor(Theme.sub)
                     }
 
+                    section("المصادر") {
+                        Link(destination: URL(string: "https://tanzil.net")!) { linkRow("نص القرآن الكريم من مشروع تنزيل (tanzil.net)", "book") }
+                            .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
+                        Text("نُقل كما هو دون تغيير، وفق شروط المشروع.")
+                            .font(.system(size: 12.5)).foregroundColor(Theme.sub)
+                    }
+
                     section("مساعدة") {
                         VStack(spacing: 0) {
                             help("كيف أبدأ التسميع؟", "اختر نصاً، ثم اضغط الميكروفون واقرأ من حفظك. تظهر كل كلمة تنطقها صحيحة. وإذا نسيت كلمة فاضغط «تلميح» ليظهر أول حرف منها، أو «اكشف الكلمة».")

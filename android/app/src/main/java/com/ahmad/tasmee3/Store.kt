@@ -205,6 +205,14 @@ object Texts {
 
     fun bundled(context: Context): List<TextItem> = shipped(context).filter { it.title !in hidden }
 
+    /**
+     * Juz' Amma, from the Tanzil Project (tanzil.net), copied verbatim as its terms ask; the
+     * notice is kept in quran.json. Always shown, whatever list has been published.
+     */
+    fun quran(context: Context): List<TextItem> = runCatching {
+        parse(JSONObject(context.assets.open("quran.json").bufferedReader().use { it.readText() }).getJSONArray("items").toString())
+    }.getOrDefault(emptyList())
+
     fun parse(json: String): List<TextItem> {
         val a = JSONArray(json)
         return List(a.length()) { i ->
