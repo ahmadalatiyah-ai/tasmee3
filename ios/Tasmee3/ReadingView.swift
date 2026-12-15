@@ -166,6 +166,7 @@ struct ReadingView: View {
             textArea
             bottom
         }
+        .readable()
         .background(Theme.bg.ignoresSafeArea())
         .foregroundColor(Theme.ink)
         .onChange(of: session.pos) { p in

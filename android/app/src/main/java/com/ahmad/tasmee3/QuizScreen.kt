@@ -66,7 +66,7 @@ import com.ahmad.tasmee3.core.arNum
 
 @Composable
 fun QuizScreen(model: AppModel, q: QuizModel) {
-    Column(Modifier.fillMaxSize().background(Theme.bg).statusBarsPadding().navigationBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(Theme.bg).readable().statusBarsPadding().navigationBarsPadding()) {
         when (q.phase) {
             QuizModel.Phase.SETUP -> Setup(model, q)
             QuizModel.Phase.ASKING -> Asking(model, q)

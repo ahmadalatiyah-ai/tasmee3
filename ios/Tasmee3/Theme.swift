@@ -37,6 +37,8 @@ enum Theme {
     static let onTeal = Color(hex: 0xF3F0E8)
     static let onTealSoft = Color(hex: 0xB8D9CF)
     static let splash = Color(hex: 0x12302A)
+    /// The widest the content gets on a wide screen.
+    static let readableWidth: CGFloat = 660
 
     /// Amiri for the du'a text; bundled in Fonts/ (SIL Open Font License).
     static func text(_ size: CGFloat, bold: Bool = false) -> Font {
@@ -49,6 +51,14 @@ enum Theme {
                 CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
             }
         }
+    }
+}
+
+extension View {
+    /// On a wide screen (an open folding phone, an iPad) the content keeps a comfortable
+    /// reading width in the middle, while the screen's ground still fills it all.
+    func readable() -> some View {
+        frame(maxWidth: Theme.readableWidth).frame(maxWidth: .infinity)
     }
 }
 

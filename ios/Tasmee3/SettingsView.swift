@@ -189,6 +189,7 @@ struct SettingsView: View {
             }
         }
         .foregroundColor(Theme.ink)
+        .readable()
         .background(Theme.bg.ignoresSafeArea())
         .environment(\.layoutDirection, .rightToLeft)
         .sheet(isPresented: $suggesting) { SuggestView() }

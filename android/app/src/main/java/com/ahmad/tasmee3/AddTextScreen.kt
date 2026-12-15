@@ -42,7 +42,7 @@ fun AddTextScreen(model: AppModel) {
     val clean = title.trim()
     val taken = model.texts.any { it.title == clean }
 
-    Column(Modifier.fillMaxSize().background(Theme.bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
+    Column(Modifier.fillMaxSize().background(Theme.bg).readable().statusBarsPadding().navigationBarsPadding().imePadding()) {
         ScreenTitle("أضف نصاً") { model.close() }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(18.dp)) {
             Section("العنوان") {

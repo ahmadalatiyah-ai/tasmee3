@@ -72,6 +72,7 @@ fun HomeScreen(model: AppModel) {
     }
     var deleting by remember { mutableStateOf<TextItem?>(null) }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Column(Modifier.weight(1f).readable()) {
         Row(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Logo(38)
             Text(if (model.inHadith) "الروايات" else "تسميع", fontFamily = Theme.amiri, fontWeight = FontWeight.Bold, fontSize = 32.sp)
@@ -92,6 +93,7 @@ fun HomeScreen(model: AppModel) {
                 }
             }
         }
+        }
         BottomBar(model)
     }
     deleting?.let { t ->
@@ -102,9 +104,9 @@ fun HomeScreen(model: AppModel) {
 /** Where the thumb reaches: the test, a new text, the settings. */
 @Composable
 private fun BottomBar(model: AppModel) {
-    Column(Modifier.background(Theme.card)) {
+    Column(Modifier.fillMaxWidth().background(Theme.card)) {
         HairLine()
-        Row(Modifier.navigationBarsPadding().padding(vertical = 6.dp)) {
+        Row(Modifier.navigationBarsPadding().readable().padding(vertical = 6.dp)) {
             Tab("النصوص", R.drawable.ic_book, !model.inHadith) {
                 if (!model.inHadith) { model.query = ""; model.pick(ALL) }
                 model.inHadith = false
