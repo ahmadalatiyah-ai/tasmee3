@@ -101,7 +101,51 @@ enum Catalog {
 
     /// The Qur'an, from the Tanzil Project (tanzil.net), copied verbatim as its terms ask; the
     /// notice is kept in quran.json. Always shown, whatever list has been published.
-    static func quran() -> [TextItem] { items("quran") }
+    static func quran() -> [TextItem] { quranItems }
+
+    private static let quranItems: [TextItem] = {
+        struct File: Decodable { let items: [TextItem]; let juz: [[Int]]? }
+        guard let url = Bundle.main.url(forResource: "quran", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let file = try? JSONDecoder().decode(File.self, from: data) else { return [] }
+        var surahs = file.items
+        // Each line is one ayah. Every surah but al-Fatiha (whose basmala is its first ayah)
+        // and al-Tawba (which has none) starts with its basmala on a line of its own.
+        for k in surahs.indices {
+            let basmala = k != 0 && k != 8
+            surahs[k].marks = surahs[k].lines.indices.map { basmala ? $0 : $0 + 1 }
+        }
+        return surahs + juz(surahs, file.juz ?? [])
+    }()
+
+    static let juzNames = ["الأول", "الثاني", "الثالث", "الرابع", "الخامس", "السادس", "السابع", "الثامن", "التاسع", "العاشر",
+        "الحادي عشر", "الثاني عشر", "الثالث عشر", "الرابع عشر", "الخامس عشر", "السادس عشر", "السابع عشر", "الثامن عشر",
+        "التاسع عشر", "العشرون", "الحادي والعشرون", "الثاني والعشرون", "الثالث والعشرون", "الرابع والعشرون",
+        "الخامس والعشرون", "السادس والعشرون", "السابع والعشرون", "الثامن والعشرون", "التاسع والعشرون", "الثلاثون"]
+
+    /// The thirty ajza', from the surahs: `starts` holds where each begins, [surah, ayah].
+    /// A basmala goes with the ayah after it.
+    private static func juz(_ surahs: [TextItem], _ starts: [[Int]]) -> [TextItem] {
+        guard !surahs.isEmpty, starts.count == juzNames.count, starts.allSatisfy({ $0.count == 2 }) else { return [] }
+        return starts.indices.map { j in
+            let from = (starts[j][0], starts[j][1])
+            let to = j + 1 < starts.count ? (starts[j + 1][0], starts[j + 1][1]) : (surahs.count + 1, 1)
+            var lines: [String] = [], marks: [Int] = [], heads: [String] = []
+            for s in from.0...min(to.0, surahs.count) {
+                let sur = surahs[s - 1]
+                var first = true
+                for (i, line) in sur.lines.enumerated() {
+                    let m = sur.marks?[i] ?? 0
+                    let at = (s, max(m, 1))
+                    guard at >= from, at < to else { continue }
+                    lines.append(line); marks.append(m)
+                    heads.append(first ? sur.title : "")
+                    first = false
+                }
+            }
+            return TextItem(cat: surahs[0].cat, title: "الجزء " + juzNames[j], lines: lines, marks: marks, heads: heads, part: j + 1)
+        }
+    }
 
     /// al-Sahifa al-Sajjadiyya, its 54 du'as, from Arabic Wikisource; see sahifa.json for what was
     /// done to it. Always shown, whatever list has been published.

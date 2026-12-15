@@ -65,10 +65,13 @@ fun HomeScreen(model: AppModel) {
         (listOf(ALL, FAVS) + (if (model.userTexts.isEmpty()) emptyList() else listOf(MINE)) + texts.map { it.cat }).distinct()
     }
     val favs = model.progress.favs
-    val shown = remember(texts, query, cat, favs) {
+    val byJuz = model.quranByJuz
+    val shown = remember(texts, query, cat, favs, byJuz) {
         val q = AR.stripDiacritics(query).trim()
         val list = if (cat == FAVS) favs.mapNotNull { f -> texts.firstOrNull { it.title == f } } else texts
-        list.filter { (cat == ALL || cat == FAVS || it.cat == cat || (cat == MINE && model.isMine(it))) && (q.isEmpty() || q in AR.stripDiacritics(it.title)) }
+        // A juz' repeats surahs, so the ajza' have their own list under the Qur'an.
+        list.filter { (if (it.part == 0) !(cat == QURAN && byJuz) else if (cat == QURAN) byJuz else cat != ALL || q.isNotEmpty()) }
+            .filter { (cat == ALL || cat == FAVS || it.cat == cat || (cat == MINE && model.isMine(it))) && (q.isEmpty() || q in AR.stripDiacritics(it.title)) }
     }
     var deleting by remember { mutableStateOf<TextItem?>(null) }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -80,6 +83,7 @@ fun HomeScreen(model: AppModel) {
         if (model.inHadith) HadithHome(model, Modifier.weight(1f)) else {
             SearchField(query, "ابحث عن دعاء أو زيارة", Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp)) { model.query = it }
             Categories(cats, cat) { model.pick(it) }
+            if (cat == QURAN) QuranModes(byJuz) { model.byJuz(it) }
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), model.homeList, contentPadding = PaddingValues(bottom = 30.dp)) {
                 if (query.isEmpty()) item("continue") {
                     ContinueCard(model)
@@ -204,7 +208,7 @@ private fun TextRow(model: AppModel, t: TextItem, fav: Boolean, showCat: Boolean
             Column(Modifier.weight(1f)) {
                 TitleText(t.title, 21f)
                 val words = if (total > 0) "${arNum(total)} كلمة" else ""
-                Text(if (showCat) listOf(t.cat, words).filter { it.isNotEmpty() }.joinToString(" · ") else words,
+                Text((if (t.part > 0) juzStart(t) + " · " else "") + if (showCat) listOf(t.cat, words).filter { it.isNotEmpty() }.joinToString(" · ") else words,
                     color = Theme.sub, fontSize = 12.5.sp, lineHeight = 16.sp)
             }
             if (model.progress.done(t.title)) {
@@ -230,5 +234,31 @@ private fun TextRow(model: AppModel, t: TextItem, fav: Boolean, showCat: Boolean
     if (moving) {
         val cats = model.addCats
         PickList("انقل إلى", cats, cats.indexOf(t.cat), onPick = { model.move(t, cats[it]) }, onDismiss = { moving = false })
+    }
+}
+
+private const val QURAN = "القرآن الكريم"
+
+/** Where a juz' begins: «من سورة البقرة ١٤٢»; the mark keeps the number apart from what follows. */
+private fun juzStart(t: TextItem): String {
+    val h = t.heads?.firstOrNull() ?: return ""
+    val m = t.marks?.firstOrNull() ?: return ""
+    return "من $h ${arNum(maxOf(m, 1))}\u200F"
+}
+
+/** السور or الأجزاء, under the Qur'an. */
+@Composable
+private fun QuranModes(byJuz: Boolean, onPick: (Boolean) -> Unit) {
+    Row(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp).fillMaxWidth()
+        .background(Theme.card, RoundedCornerShape(13.dp)).padding(3.dp)) {
+        for (juz in listOf(false, true)) {
+            val on = byJuz == juz
+            Box(Modifier.weight(1f).heightIn(min = 34.dp).clip(RoundedCornerShape(10.dp))
+                .background(if (on) Theme.teal else Color.Transparent)
+                .semantics { selected = on }
+                .clickable(role = Role.Tab) { onPick(juz) }, contentAlignment = Alignment.Center) {
+                Text(if (juz) "الأجزاء" else "السور", color = if (on) Theme.bg else Theme.soft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
     }
 }

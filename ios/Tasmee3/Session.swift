@@ -28,6 +28,12 @@ struct TextItem: Codable, Identifiable {
     let cat: String
     let title: String
     let lines: [String]
+    /// The Qur'an only, filled in by Catalog.quran(): the number of the ayah each line is
+    /// (0 for a basmala line), shown after it and never read; the name of the surah that
+    /// starts at a line, in a juz'; and which juz' this text is.
+    var marks: [Int]? = nil
+    var heads: [String]? = nil
+    var part: Int? = nil
     var id: String { title }
 }
 

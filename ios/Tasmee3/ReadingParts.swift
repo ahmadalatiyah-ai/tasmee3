@@ -68,3 +68,32 @@ final class ScrollTracker {
     var viewportHeight: CGFloat = 0
 }
 
+
+/// The end-of-ayah sign with its number, as printed in the mushaf (Amiri draws U+06DD
+/// around the digits that follow it).
+struct AyahMark: View {
+    let n: Int
+    let size: CGFloat
+    var body: some View {
+        Text("\u{06DD}" + arNum(n))
+            .font(Theme.text(size))
+            .foregroundColor(Theme.gold)
+            .fixedSize()
+            .frame(height: (size * 1.7).rounded())
+            .accessibilityLabel("الآية \(arNum(n))")
+    }
+}
+
+/// The name of a surah where it begins inside a juz'.
+struct SurahHead: View {
+    let title: String
+    var body: some View {
+        Text(title)
+            .font(Theme.text(22, bold: true))
+            .foregroundColor(Theme.teal)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 12).stroke(Theme.gold.opacity(0.6), lineWidth: 1.2))
+            .padding(.top, 6)
+    }
+}
