@@ -90,6 +90,7 @@ import kotlinx.coroutines.delay
 fun ReadingScreen(model: AppModel, item: TextItem) {
     val s = model.live.now
     val set = model.settings
+    val context = LocalContext.current
     val weak = remember(item.title, model.progress.weakVersion, set.highlightWeak) {
         if (set.highlightWeak) model.progress.weak(item.title) else emptySet()
     }
@@ -113,6 +114,7 @@ fun ReadingScreen(model: AppModel, item: TextItem) {
                 RoundButton(Icons.Filled.MoreVert, "خيارات") { menu = true }
                 DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(14.dp), containerColor = Theme.box) {
                     DropdownMenuItem({ Text("مراجعة القراءة", color = Theme.ink) }, { menu = false; model.show(Screen.RESULT) })
+                    model.hadith?.let { h -> DropdownMenuItem({ Text("مشاركة الرواية", color = Theme.ink) }, { menu = false; ShareCard.share(context, h) }) }
                     if (model.hadith == null) DropdownMenuItem({ Text("اختبرني في هذا النص", color = Theme.ink) }, { menu = false; model.openQuiz(model.range) })
                     DropdownMenuItem({ Text("اقتراح أو مشكلة", color = Theme.ink) }, { menu = false; suggesting = true })
                 }

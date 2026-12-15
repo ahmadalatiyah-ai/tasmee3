@@ -60,6 +60,7 @@ struct HadithView: View {
     @AppStorage("hadithSeen") private var seen = false
     @State private var plan = HadithStore.plan
     @State private var planning = false
+    @State private var sharing: SharedPicture?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -72,6 +73,7 @@ struct HadithView: View {
             .padding(.top, 6)
             if plan == nil && !seen { welcome } else { list }
         }
+        .sheet(item: $sharing) { ShareSheet(items: [$0.image]).presentationDetents([.medium, .large]) }
         .sheet(isPresented: $planning) {
             PlanSheet(all: all, round: round) { titles in
                 HadithStore.plan = HadithPlan(t: HadithStore.now, titles: titles, round: round)
@@ -274,6 +276,9 @@ struct HadithView: View {
             .contentShape(Rectangle())
         }
         .accessibilityHint("افتحها للتسميع")
+        .contextMenu {
+            Button { sharing = SharedPicture(h) } label: { Label("مشاركة", systemImage: "square.and.arrow.up") }
+        }
     }
 }
 

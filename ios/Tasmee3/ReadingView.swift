@@ -152,6 +152,7 @@ struct ReadingView: View {
     @State private var weakSet: Set<Int> = []
     @State private var fullCount = 0
     @AppStorage(Pref.fontSize) private var fontSize = 27.0
+    @State private var sharing: SharedPicture?
     /// The size when two fingers came down, while they are pinching the text.
     @State private var pinchFrom: Double?
     @AppStorage(Pref.tashkeel) private var tashkeel = true
@@ -213,6 +214,7 @@ struct ReadingView: View {
         }
         .sheet(item: $reporting) { ReportView(target: $0) }
         .sheet(isPresented: $suggesting) { SuggestView() }
+        .sheet(item: $sharing) { ShareSheet(items: [$0.image]).presentationDetents([.medium, .large]) }
         // Following along with the open text, a word the recogniser missed mustn't hold it up.
         .onChange(of: peek) { session.autoSkip = autoSkip || $0; session.strict = strict && !$0 }
         .sheet(isPresented: $showResult) {
@@ -287,6 +289,9 @@ struct ReadingView: View {
                 Spacer(minLength: 0)
                 Menu {
                     Button { showResult = true } label: { Label("مراجعة القراءة", systemImage: "checklist") }
+                    if let h = hadith {
+                        Button { sharing = SharedPicture(h) } label: { Label("مشاركة الرواية", systemImage: "square.and.arrow.up") }
+                    }
                     if hadith == nil {
                         Button { test(range.map { $0.0...$0.1 }) } label: { Label("اختبرني في هذا النص", systemImage: "questionmark.circle") }
                     }

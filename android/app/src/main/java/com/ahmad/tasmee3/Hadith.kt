@@ -3,7 +3,12 @@ package com.ahmad.tasmee3
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -175,11 +180,21 @@ private fun HadithList(model: AppModel, modifier: Modifier, planned: List<Hadith
 @Composable
 private fun Heading(text: String) = Text(text, color = Theme.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun HadithRow(model: AppModel, h: Hadith) {
+    val context = LocalContext.current
+    var menu by remember { mutableStateOf(false) }
+    Box {
+    // A long press offers to share it as a picture.
+    DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(14.dp), containerColor = Theme.box) {
+        DropdownMenuItem({ Text("مشاركة", color = Theme.ink) }, { menu = false; ShareCard.share(context, h) })
+        if (ShareCard.canSave) DropdownMenuItem({ Text("حفظ في الصور", color = Theme.ink) }, { menu = false; ShareCard.save(context, h) })
+    }
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Theme.card)
-            .clickable(onClickLabel = "افتحها للتسميع") { model.open(h) }.padding(16.dp),
+            .combinedClickable(onClickLabel = "افتحها للتسميع", onLongClickLabel = "مشاركة", onLongClick = { menu = true }) { model.open(h) }
+            .padding(16.dp),
         Arrangement.spacedBy(6.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -188,6 +203,7 @@ private fun HadithRow(model: AppModel, h: Hadith) {
         }
         Text(h.text, fontFamily = Theme.amiri, fontSize = 22.sp, lineHeight = 40.sp)
         Text(h.src, color = Theme.sub, fontSize = 12.sp, lineHeight = 18.sp)
+    }
     }
 }
 

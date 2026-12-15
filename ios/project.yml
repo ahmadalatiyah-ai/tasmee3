@@ -22,6 +22,7 @@ targets:
         SWIFT_VERSION: "5.9"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "للتعرف على قراءتك"
+        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: "لحفظ صورة الرواية التي تشاركها"
         INFOPLIST_KEY_NSMicrophoneUsageDescription: "لسماع قراءتك، وتسجيلها في جهازك لتراجعها"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_CFBundleDisplayName: "تسميع"
