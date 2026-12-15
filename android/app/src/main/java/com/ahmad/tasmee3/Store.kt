@@ -214,8 +214,14 @@ object Texts {
      * The Qur'an, from the Tanzil Project (tanzil.net), copied verbatim as its terms ask; the
      * notice is kept in quran.json. Always shown, whatever list has been published.
      */
-    fun quran(context: Context): List<TextItem> = runCatching {
-        parse(JSONObject(context.assets.open("quran.json").bufferedReader().use { it.readText() }).getJSONArray("items").toString())
+    fun quran(context: Context): List<TextItem> = items(context, "quran.json")
+
+    /** al-Sahifa al-Sajjadiyya, its 54 du'as, from Arabic Wikisource; see sahifa.json for what was
+     *  done to it. Always shown, whatever list has been published. */
+    fun sahifa(context: Context): List<TextItem> = items(context, "sahifa.json")
+
+    private fun items(context: Context, file: String): List<TextItem> = runCatching {
+        parse(JSONObject(context.assets.open(file).bufferedReader().use { it.readText() }).getJSONArray("items").toString())
     }.getOrDefault(emptyList())
 
     fun parse(json: String): List<TextItem> {

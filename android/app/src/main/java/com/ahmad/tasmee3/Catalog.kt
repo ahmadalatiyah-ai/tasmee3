@@ -123,7 +123,7 @@ class Catalog(private val context: Context) {
     fun load(): List<Entry> {
         val list = saved()?.items ?: Texts.bundled(context).map { Entry(it, emptyList()) }
         val have = list.map { it.text.title }.toSet()
-        return list + Texts.quran(context).filter { it.title !in have }.map { Entry(it, emptyList()) }
+        return list + (Texts.sahifa(context) + Texts.quran(context)).filter { it.title !in have }.map { Entry(it, emptyList()) }
     }
 
     /**

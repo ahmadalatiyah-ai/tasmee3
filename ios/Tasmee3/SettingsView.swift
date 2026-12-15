@@ -127,6 +127,10 @@ struct SettingsView: View {
                             .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
                         Text("نُقل كما هو دون تغيير، وفق شروط المشروع.")
                             .font(.system(size: 12.5)).foregroundColor(Theme.sub)
+                        Link(destination: URL(string: "https://ar.wikisource.org/wiki/%D8%A7%D9%84%D8%B5%D8%AD%D9%8A%D9%81%D8%A9_%D8%A7%D9%84%D8%B3%D8%AC%D8%A7%D8%AF%D9%8A%D8%A9")!) { linkRow("نص الصحيفة السجادية من ويكي مصدر", "book") }
+                            .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
+                        Text("نُقل كما هو، وكُتبت الواو متصلة بما بعدها.")
+                            .font(.system(size: 12.5)).foregroundColor(Theme.sub)
                     }
 
                     section("مساعدة") {
