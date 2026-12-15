@@ -68,7 +68,7 @@ object Quiz {
     fun segments(item: TextItem, gids: Set<Int>): List<Int> {
         var from = 0
         return item.lines.indices.filter { i ->
-            val to = from + AR.wordCount(item.lines[i])
+            val to = from + AR.wordCount(item.lines[i], item.shown != null)
             val hit = gids.any { it in from until to }
             from = to
             hit

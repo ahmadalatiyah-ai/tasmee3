@@ -175,7 +175,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun count(items: List<TextItem>) {
-        wordCounts.putAll(withContext(Dispatchers.Default) { items.associate { x -> x.title to x.lines.sumOf { AR.wordCount(it) } } })
+        wordCounts.putAll(withContext(Dispatchers.Default) { items.associate { x -> x.title to x.lines.sumOf { AR.wordCount(it, x.shown != null) } } })
     }
 
     fun applySettings() {

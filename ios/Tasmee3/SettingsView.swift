@@ -9,8 +9,8 @@ enum Pref {
     static let tashkeel = "showTashkeel"
     static let haptics = "haptics"
     static let reveal = "revealMode"      // "word" or "sentence"
-    /// The Qur'an in Amiri Quran instead of the Madinah mushaf font.
-    static let quranAmiri = "quranAmiri"
+    /// The Qur'an's font: "madina", "taha" (Uthman Taha) or "amiri".
+    static let quranFont = "quranFont"
 }
 
 struct SettingsView: View {
@@ -25,7 +25,7 @@ struct SettingsView: View {
     @AppStorage(Pref.tashkeel) private var tashkeel = true
     @AppStorage(Pref.haptics) private var haptics = true
     @AppStorage(Pref.reveal) private var reveal = "word"
-    @AppStorage(Pref.quranAmiri) private var quranAmiri = false
+    @AppStorage(Pref.quranFont) private var quranFont = "madina"
     @AppStorage(Look.key) private var look = Look.auto.rawValue
     @AppStorage(Tone.key) private var tone = true
     @AppStorage(Tone.errorKey) private var errorTone = false
@@ -86,13 +86,14 @@ struct SettingsView: View {
 
                     section("خط القرآن الكريم") {
                         HStack(spacing: 6) {
-                            segButton("مصحف المدينة", on: !quranAmiri) { quranAmiri = false }
-                            segButton("أميري", on: quranAmiri) { quranAmiri = true }
+                            segButton("مصحف المدينة", on: quranFont == "madina") { quranFont = "madina" }
+                            segButton("عثمان طه", on: quranFont == "taha") { quranFont = "taha" }
+                            segButton("أميري", on: quranFont == "amiri") { quranFont = "amiri" }
                         }
                         .padding(6)
                         .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
-                        Text(quranAmiri ? "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ" : "بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ")
-                            .font(Theme.quran(24, amiri: quranAmiri)).foregroundColor(Theme.ink)
+                        Text(quranFont == "amiri" ? "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ" : "بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ")
+                            .font(Theme.quran(24, font: quranFont)).foregroundColor(Theme.ink)
                             .frame(maxWidth: .infinity)
                     }
 
