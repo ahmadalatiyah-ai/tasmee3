@@ -64,17 +64,15 @@ object Theme {
      *  (same licence as Amiri) if chosen in the settings. */
     lateinit var madina: FontFamily
         private set
-    lateinit var taha: FontFamily
-        private set
     lateinit var amiriQuran: FontFamily
         private set
-    /** The font chosen in the settings: "madina", "taha" (Uthman Taha Naskh) or "amiri". */
-    fun quran(font: String) = when (font) { "amiri" -> amiriQuran; "taha" -> taha; else -> madina }
+    /** The font chosen in the settings: "amiri", or else the Madinah font ("madina"; also
+     *  "taha" from an earlier version). */
+    fun quran(font: String) = if (font == "amiri") amiriQuran else madina
 
     fun loadFonts(assets: AssetManager) {
         if (::amiri.isInitialized) return
         madina = FontFamily(Font("fonts/KFGQPC-Hafs-V30.ttf", assets, FontWeight.Normal))
-        taha = FontFamily(Font("fonts/KFGQPC-UthmanTaha-V10.ttf", assets, FontWeight.Normal))
         amiriQuran = FontFamily(Font("fonts/AmiriQuran-Regular.ttf", assets, FontWeight.Normal))
         amiri = FontFamily(
             Font("fonts/Amiri-Regular.ttf", assets, FontWeight.Normal),
