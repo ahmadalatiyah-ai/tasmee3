@@ -106,6 +106,11 @@ class Progress(context: Context) {
 
 /** The reader's choices, kept between launches and watched by the screens. */
 class Settings(context: Context) {
+    companion object {
+        /** From the settings slider or pinching the text while reading. */
+        val FONT_RANGE = 20..56
+    }
+
     private val d: SharedPreferences = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
     var fontSize by Kept(27, d::getInt) { k, v -> putInt(k, v) }

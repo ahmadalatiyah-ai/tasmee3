@@ -4,6 +4,8 @@ import UIKit
 /// Keys for the reading settings, shared by the settings screen and the reading screen.
 enum Pref {
     static let fontSize = "fontSize"
+    /// From the settings slider or pinching the text while reading.
+    static let fontRange: ClosedRange<Double> = 20...56
     static let tashkeel = "showTashkeel"
     static let haptics = "haptics"
     static let reveal = "revealMode"      // "word" or "sentence"
@@ -71,7 +73,7 @@ struct SettingsView: View {
                                 .lineLimit(1).minimumScaleFactor(0.5)
                             HStack(spacing: 12) {
                                 Text("أ").font(Theme.text(16)).foregroundColor(Theme.sub)
-                                Slider(value: $fontSize, in: 20...38, step: 1).tint(Theme.teal)
+                                Slider(value: $fontSize, in: Pref.fontRange, step: 1).tint(Theme.teal)
                                 Text("أ").font(Theme.text(28)).foregroundColor(Theme.sub)
                             }
                         }

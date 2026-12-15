@@ -15,6 +15,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
+import kotlin.math.roundToInt
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -210,7 +214,8 @@ private fun TextArea(model: AppModel, weak: Set<Int>, modifier: Modifier, onRepo
     }
 
     LazyColumn(
-        modifier.fillMaxWidth().onGloballyPositioned { top = it.positionInRoot().y; height = it.size.height },
+        modifier.fillMaxWidth().onGloballyPositioned { top = it.positionInRoot().y; height = it.size.height }
+            .pinchToSize(set),
         state = list, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         // Above the first segment, inside its row, so that a row's number stays its segment's.
@@ -273,5 +278,26 @@ fun MicButton(speech: SpeechEngine, enabled: Boolean = true) {
             Icon(painterResource(if (speech.listening) R.drawable.ic_stop else R.drawable.ic_mic),
                 if (speech.listening) "أوقف" else "ابدأ القراءة", tint = Theme.bg, modifier = Modifier.size(32.dp))
         }
+    }
+}
+
+/** Two fingers make the text larger or smaller, and the words wrap again to fit. One finger still
+ *  scrolls: only events with two pointers down are taken. */
+private fun Modifier.pinchToSize(set: Settings) = pointerInput(Unit) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false)
+        var from = set.fontSize.toFloat()
+        var scale = 1f
+        var pinching = false
+        do {
+            val e = awaitPointerEvent()
+            if (e.changes.count { it.pressed } >= 2) {
+                if (!pinching) { pinching = true; from = set.fontSize.toFloat(); scale = 1f }
+                scale *= e.calculateZoom()
+                val size = (from * scale).roundToInt().coerceIn(Settings.FONT_RANGE)
+                if (size != set.fontSize) set.fontSize = size
+                e.changes.forEach { it.consume() }
+            }
+        } while (e.changes.any { it.pressed })
     }
 }
