@@ -91,7 +91,7 @@ fun WordView(
     /** Read, but kept covered until its segment is finished («الجملة كاملة»). */
     hold: Boolean = false,
     /** The Qur'an's font (Settings.quranFont). */
-    quranFont: String = "madina",
+    quranFont: String = "khatt",
 ) {
     val fontSize = with(LocalDensity.current) { size.dp.toSp() }
     val held = hold && !peek && word.state == WState.SHOWN

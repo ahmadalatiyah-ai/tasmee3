@@ -75,8 +75,8 @@ fun SettingsScreen(model: AppModel) {
                 }
             }
             Section("خط القرآن الكريم") {
-                Segments(listOf("madina" to "مصحف المدينة", "khatt" to "الخط الرقمي", "amiri" to "أميري"),
-                    if (set.quranFont == "amiri" || set.quranFont == "khatt") set.quranFont else "madina") { set.quranFont = it }
+                Segments(listOf("khatt" to "الخط الرقمي", "hafs" to "مصحف المدينة", "amiri" to "أميري"),
+                    if (set.quranFont == "amiri" || set.quranFont == "hafs") set.quranFont else "khatt") { set.quranFont = it }
                 Text(if (set.quranFont == "amiri") "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ" else "بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ", color = Theme.ink, fontFamily = Theme.quran(set.quranFont), fontSize = 24.sp,
                     textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             }

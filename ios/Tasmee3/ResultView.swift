@@ -2,7 +2,7 @@ import SwiftUI
 
 /// «مراجعة»: how the reading went, the segments to look at again, and what to do next.
 struct ResultView: View {
-    @AppStorage(Pref.quranFont) private var quranFont = "madina"
+    @AppStorage(Pref.quranFont) private var quranFont = "khatt"
     @ObservedObject var session: Session
     @ObservedObject var voice: Voice
     let title: String
