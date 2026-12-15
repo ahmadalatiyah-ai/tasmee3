@@ -115,6 +115,8 @@ class Settings(context: Context) {
 
     var fontSize by Kept(27, d::getInt) { k, v -> putInt(k, v) }
     var tashkeel by Kept(true, d::getBoolean) { k, v -> putBoolean(k, v) }
+    /** The Qur'an in Amiri Quran instead of the Madinah mushaf font. */
+    var quranAmiri by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }
     var haptics by Kept(true, d::getBoolean) { k, v -> putBoolean(k, v) }
     /** Show words only when their segment is finished, instead of one by one. */
     var bySentence by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }
@@ -242,7 +244,7 @@ object Texts {
             val from = starts[n]
             val to = starts.getOrElse(n + 1) { surahs.size + 1 to 1 }
             val lines = mutableListOf<String>(); val marks = mutableListOf<Int>(); val heads = mutableListOf<String>()
-            val shown = mutableListOf<String>()
+            val shown = mutableListOf<String>(); val alt = mutableListOf<String>()
             for (s in from.first..minOf(to.first, surahs.size)) {
                 val sur = surahs[s - 1]
                 var first = true
@@ -252,10 +254,12 @@ object Texts {
                     if (before(at, from) || !before(at, to)) return@forEachIndexed
                     lines += line; marks += m; heads += if (first) sur.title else ""
                     sur.shown?.getOrNull(i)?.let { shown += it }
+                    sur.shownAlt?.getOrNull(i)?.let { alt += it }
                     first = false
                 }
             }
-            TextItem(surahs[0].cat, "الجزء " + juzNames[n], lines, marks, heads, n + 1, shown.takeIf { it.size == lines.size })
+            TextItem(surahs[0].cat, "الجزء " + juzNames[n], lines, marks, heads, n + 1, shown.takeIf { it.size == lines.size },
+                alt.takeIf { it.size == lines.size })
         }
         return surahs + parts
     }
@@ -274,8 +278,10 @@ object Texts {
             val o = a.getJSONObject(i)
             val l = o.getJSONArray("lines")
             val sh = o.optJSONArray("shown")
+            val alt = o.optJSONArray("shownAlt")
             TextItem(o.getString("cat"), o.getString("title"), List(l.length()) { l.getString(it) },
-                shown = sh?.let { a2 -> List(a2.length()) { a2.getString(it) } })
+                shown = sh?.let { a2 -> List(a2.length()) { a2.getString(it) } },
+                shownAlt = alt?.let { a2 -> List(a2.length()) { a2.getString(it) } })
         }
     }
 }

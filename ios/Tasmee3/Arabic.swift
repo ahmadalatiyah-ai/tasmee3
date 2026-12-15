@@ -3,7 +3,7 @@ import Foundation
 /// Arabic normalisation and fuzzy word matching (port of the web page's JavaScript).
 enum AR {
     private static func isDia(_ v: UInt32) -> Bool {
-        return (0x064B...0x065F).contains(v) || v == 0x0670 || v == 0x0640 || (0x06D6...0x06ED).contains(v)
+        return (0x064B...0x065F).contains(v) || v == 0x0670 || v == 0x0640 || (0x06D6...0x06ED).contains(v) || (0x08F0...0x08F2).contains(v)
     }
 
     /// Removes diacritics only, keeps spaces and letters (used for speech hints).

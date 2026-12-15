@@ -100,7 +100,8 @@ enum Catalog {
     }
 
     /// The Qur'an, from the Tanzil Project (tanzil.net), copied verbatim as its terms ask; the
-    /// notice is kept in quran.json. Always shown, whatever list has been published.
+    /// notice is kept in quran.json. On screen it is in the King Fahd Complex's Uthmani text
+    /// (`shown`), or Tanzil's (`shownAlt`) with Amiri Quran. Always shown, whatever list has been published.
     static func quran() -> [TextItem] { quranItems }
 
     private static let quranItems: [TextItem] = {
@@ -130,7 +131,7 @@ enum Catalog {
         return starts.indices.map { j in
             let from = (starts[j][0], starts[j][1])
             let to = j + 1 < starts.count ? (starts[j + 1][0], starts[j + 1][1]) : (surahs.count + 1, 1)
-            var lines: [String] = [], marks: [Int] = [], heads: [String] = [], shown: [String] = []
+            var lines: [String] = [], marks: [Int] = [], heads: [String] = [], shown: [String] = [], alt: [String] = []
             for s in from.0...min(to.0, surahs.count) {
                 let sur = surahs[s - 1]
                 var first = true
@@ -140,12 +141,13 @@ enum Catalog {
                     guard at >= from, at < to else { continue }
                     lines.append(line); marks.append(m)
                     if let s = sur.shown, i < s.count { shown.append(s[i]) }
+                    if let s = sur.shownAlt, i < s.count { alt.append(s[i]) }
                     heads.append(first ? sur.title : "")
                     first = false
                 }
             }
             return TextItem(cat: surahs[0].cat, title: "الجزء " + juzNames[j], lines: lines, marks: marks, heads: heads, part: j + 1,
-                            shown: shown.count == lines.count ? shown : nil)
+                            shown: shown.count == lines.count ? shown : nil, shownAlt: alt.count == lines.count ? alt : nil)
         }
     }
 

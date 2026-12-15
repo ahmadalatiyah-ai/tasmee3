@@ -128,9 +128,9 @@ private fun SegmentRow(model: AppModel, s: Session, seg: Int, weak: List<Int>) {
                     w.opt -> Theme.optional
                     else -> Theme.ink.copy(alpha = 0.75f)
                 }
-                withStyle(SpanStyle(c)) { append(w.display + " ") }
+                withStyle(SpanStyle(c)) { append(w.display(model.settings.quranAmiri) + " ") }
             }
-        }, fontFamily = if (s.words.any { it.seg == seg && it.shown.isNotEmpty() }) Theme.amiriQuran else Theme.amiri, fontSize = 20.sp, lineHeight = 36.sp)
+        }, fontFamily = if (s.words.any { it.seg == seg && it.shown.isNotEmpty() }) Theme.quran(model.settings.quranAmiri) else Theme.amiri, fontSize = 20.sp, lineHeight = 36.sp)
         for (run in model.voice.runs(weak)) RunRow(model, s, run)
         HairLine(Modifier.padding(top = 8.dp))
     }

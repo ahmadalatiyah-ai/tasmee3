@@ -45,11 +45,14 @@ enum Theme {
         .custom(bold ? "Amiri-Bold" : "Amiri-Regular", size: size)
     }
 
-    /// Amiri Quran, made for the Uthmani script of the mushaf (same licence).
-    static func quran(_ size: CGFloat) -> Font { .custom("AmiriQuran-Regular", size: size) }
+    /// The Qur'an: the King Fahd Complex's Hafs font (the Madinah mushaf), or Amiri Quran
+    /// (SIL Open Font License) if chosen in the settings (`Pref.quranAmiri`).
+    static func quran(_ size: CGFloat, amiri: Bool) -> Font {
+        .custom(amiri ? "AmiriQuran-Regular" : "KFGQPCHAFSUthmanicScript-Regula", size: size)
+    }
 
     static func registerFonts() {
-        for name in ["Amiri-Regular", "Amiri-Bold", "AmiriQuran-Regular"] {
+        for name in ["Amiri-Regular", "Amiri-Bold", "AmiriQuran-Regular", "KFGQPC-Hafs-V30"] {
             if let url = Bundle.main.url(forResource: name, withExtension: "ttf") {
                 CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
             }

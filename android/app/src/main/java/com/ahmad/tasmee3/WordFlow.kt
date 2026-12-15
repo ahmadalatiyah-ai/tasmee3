@@ -90,6 +90,8 @@ fun WordView(
     size: Float, tashkeel: Boolean, modifier: Modifier = Modifier, tint: Color? = null,
     /** Read, but kept covered until its segment is finished («الجملة كاملة»). */
     hold: Boolean = false,
+    /** The Qur'an in Amiri Quran rather than the Madinah mushaf font. */
+    amiri: Boolean = false,
 ) {
     val fontSize = with(LocalDensity.current) { size.dp.toSp() }
     val held = hold && !peek && word.state == WState.SHOWN
@@ -127,8 +129,8 @@ fun WordView(
                 } else if (!peek && weak && !covered && word.state == WState.SHOWN) Modifier.background(Theme.weakBg.copy(alpha = 0.6f), RoundedCornerShape(6.dp)) else Modifier),
             Alignment.Center,
         ) {
-            Text(if (tashkeel) word.display else AR.stripDiacritics(word.display), color = color,
-                fontFamily = if (word.shown.isEmpty()) Theme.amiri else Theme.amiriQuran, fontSize = fontSize,
+            Text(if (tashkeel) word.display(amiri) else AR.stripDiacritics(word.display(amiri)), color = color,
+                fontFamily = if (word.shown.isEmpty()) Theme.amiri else Theme.quran(amiri), fontSize = fontSize,
                 maxLines = 1, softWrap = false, modifier = Modifier.wrapContentHeight(unbounded = true).alpha(1f - cover))
             if (cover > 0f) Box(
                 Modifier.matchParentSize().alpha(cover), Alignment.Center,

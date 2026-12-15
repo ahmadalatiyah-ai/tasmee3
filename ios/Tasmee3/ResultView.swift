@@ -2,6 +2,7 @@ import SwiftUI
 
 /// «مراجعة»: how the reading went, the segments to look at again, and what to do next.
 struct ResultView: View {
+    @AppStorage(Pref.quranAmiri) private var amiri = false
     @ObservedObject var session: Session
     @ObservedObject var voice: Voice
     let title: String
@@ -135,11 +136,11 @@ struct ResultView: View {
             else if w.revealed { c = Theme.weakInk }
             else if w.opt { c = Theme.optional }
             else { c = Theme.ink.opacity(weak.contains(w.id) ? 1 : 0.75) }
-            return acc + Text(w.display + " ").foregroundColor(c)
+            return acc + Text(w.display(amiri: amiri) + " ").foregroundColor(c)
         }
         return VStack(alignment: .leading, spacing: 4) {
             Text("مقطع \(arNum(seg + 1))").font(.system(size: 12)).foregroundColor(Theme.sub)
-            line.font(quran ? Theme.quran(20) : Theme.text(20)).lineSpacing(2)
+            line.font(quran ? Theme.quran(20, amiri: amiri) : Theme.text(20)).lineSpacing(2)
             ForEach(voice.runs(ws.map(\.id).filter(weak.contains)), id: \.self) { runRow($0) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

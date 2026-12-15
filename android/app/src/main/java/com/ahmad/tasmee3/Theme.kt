@@ -59,12 +59,18 @@ object Theme {
 
     /** Amiri for the du'a text (SIL Open Font License); the file is shared with the iOS app. */
     lateinit var amiri: FontFamily
-    /** Amiri Quran, made for the Uthmani script of the mushaf (same licence). */
+        private set
+    /** The Qur'an: the King Fahd Complex's Hafs font (the Madinah mushaf), or Amiri Quran
+     *  (same licence as Amiri) if chosen in the settings. */
+    lateinit var madina: FontFamily
+        private set
     lateinit var amiriQuran: FontFamily
         private set
+    fun quran(amiri: Boolean) = if (amiri) amiriQuran else madina
 
     fun loadFonts(assets: AssetManager) {
         if (::amiri.isInitialized) return
+        madina = FontFamily(Font("fonts/KFGQPC-Hafs-V30.ttf", assets, FontWeight.Normal))
         amiriQuran = FontFamily(Font("fonts/AmiriQuran-Regular.ttf", assets, FontWeight.Normal))
         amiri = FontFamily(
             Font("fonts/Amiri-Regular.ttf", assets, FontWeight.Normal),
