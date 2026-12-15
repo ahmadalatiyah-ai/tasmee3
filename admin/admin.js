@@ -4,6 +4,7 @@
 // bodies/{hash}       a text's segments, never changed once written; the name is hashOf(text)
 // published/current   { json }: the list the apps read — {v, at, items:[{id,title,cat,hash,old}]}
 // history/{v}         { v, json }: a copy of each published list, to go back to
+// published/hadith    { json }: narrations added to the apps from the archive (archive.json) — {v, at, items:[{title,cat,by,text,src}]}
 // reports/{id}        sent by the apps
 // log/{id}            { at, by, name, what, id?, title?, v?, json? }: every change made here and who made it
 // helpers/{email}     who the head let in: everything here but the accounts and the helpers
@@ -82,6 +83,7 @@ function ask(title, content, buttons) {
 const S = {
   user: null, tab: "texts", drafts: new Map(), live: null, reports: [], open: null, goto: null,
   query: "", cat: "", form: null, loaded: false, showDone: false,
+  added: { v: 0, items: [] }, arch: null, archView: "wait", archQuery: "", archCat: "", archMost: 100, sel: new Set(),
   head: false, helpers: [], log: null, logMost: 200, logWho: "", logQuery: "", accounts: null, who: "all", whoQuery: "", listY: 0,
 };
 let stops = [];
@@ -129,13 +131,14 @@ A.onAuthStateChanged(auth, async (u) => {
     if (!S.head && !(u.email && u.emailVerified && (await F.getDoc(F.doc(db, "helpers", u.email))).exists())) return drawDenied(u);
   } catch (e) { return drawFailed(e); }
   let first = 0;
-  const ready = () => { first += 1; if (first >= 3) { S.loaded = true; draw(); } };
+  const ready = () => { first += 1; if (first >= 4) { S.loaded = true; draw(); } };
   const watch = (q, f) => {
     let seen = false;
     stops.push(F.onSnapshot(q, (s) => { f(s); if (!seen) { seen = true; ready(); } else if (S.loaded) refresh(); }, drawFailed));
   };
   watch(F.collection(db, "drafts"), (s) => { for (const c of s.docChanges()) c.type === "removed" ? S.drafts.delete(c.doc.id) : S.drafts.set(c.doc.id, { ...c.doc.data(), id: c.doc.id }); });
   watch(F.doc(db, "published", "current"), (s) => { S.live = s.exists() ? JSON.parse(s.data().json) : null; });
+  watch(F.doc(db, "published", "hadith"), (s) => { S.added = s.exists() ? JSON.parse(s.data().json) : { v: 0, items: [] }; });
   watch(F.query(F.collection(db, "reports"), F.orderBy("at", "desc"), F.limit(400)), (s) => { S.reports = s.docs.map((d) => ({ ...d.data(), id: d.id })); });
 });
 
@@ -171,7 +174,7 @@ function draw() {
   } }, label, count ? h("span.count", {}, num(count)) : null);
   $("app").replaceChildren(
     h("header", {}, h("span.brand", {}, "تسميع"),
-      h("nav", {}, tab("texts", "النصوص"), tab("reports", "البلاغات", n), S.head ? tab("log", "السجل") : null, S.head ? tab("accounts", "الحسابات") : null, tab("history", "الإصدارات")),
+      h("nav", {}, tab("texts", "النصوص"), tab("reports", "البلاغات", n), tab("hadith", "أرشيف الروايات"), S.head ? tab("log", "السجل") : null, S.head ? tab("accounts", "الحسابات") : null, tab("history", "الإصدارات")),
       h("button.bare.who", { onclick: async () => { if (await leaveForm()) { S.form = null; signOut(); } } }, "خروج")),
     h("main", { id: "main" }));
   refresh();
@@ -185,6 +188,7 @@ function refresh() {
   else if (badge) badge.textContent = num(n);
   if (S.tab === "reports") return drawReports();
   if (S.tab === "history") return drawHistory();
+  if (S.tab === "hadith") return drawArchive();
   if (S.tab === "accounts") return drawAccounts();
   if (S.tab === "log") return $("log") ? null : drawLog();
   if (!S.drafts.size) return drawImport();
@@ -616,6 +620,87 @@ function settle(r) {
 }
 const find = (title) => kept().find((d) => d.title === title) ?? (() => { const i = S.live?.items.find((x) => x.old?.includes(title)); return i && kept().find((d) => d.id === i.id); })();
 
+// ---------- the narrations' archive
+
+/**
+ * Narrations kept aside (archive.json, made in the repository) to be added to the apps when
+ * the owner wants, and those already added from here. Taking some back returns them here.
+ */
+function drawArchive() {
+  if (!S.arch) {
+    $("main").replaceChildren(h("p.wait", {}, "جارٍ التحميل…"));
+    if (S.arch === null) {
+      S.arch = undefined;
+      fetch("archive.json", { cache: "no-cache" }).then((r) => r.ok ? r.json() : Promise.reject({ say: "تعذّر تحميل ملف الأرشيف." }))
+        .then((j) => { S.arch = j.items; if (S.tab === "hadith") drawArchive(); })
+        .catch((e) => { S.arch = null; if (S.tab === "hadith") $("main").replaceChildren(h("p.empty.err", {}, explain(e))); });
+    }
+    return;
+  }
+  if (!$("arch")) {
+    $("main").replaceChildren(h("div", { id: "archTop" }), h("div.tools", {},
+      h("input", { type: "search", placeholder: "ابحث في نص الرواية أو قائلها أو مصدرها", "aria-label": "بحث", value: S.archQuery,
+        oninput: (e) => { S.archQuery = e.target.value; S.archMost = 100; drawArchive(); } }),
+      h("div.row", {}, h("div.grow", {}, h("select", { id: "archCat", "aria-label": "التصنيف", onchange: (e) => { S.archCat = e.target.value; S.archMost = 100; drawArchive(); } })))),
+      h("div", { id: "archBar" }), h("div", { id: "arch" }));
+  }
+  const added = new Set(S.added.items.map((x) => x.title));
+  const waiting = S.arch.filter((x) => !added.has(x.title));
+  if (S.archView === "wait" && !waiting.length && S.added.items.length) S.archView = "added";
+  const pool = S.archView === "added" ? S.added.items : waiting;
+  for (const t of [...S.sel]) if (!pool.some((x) => x.title === t)) S.sel.delete(t);
+  const view = (id, label, n) => h("button.tile", { "aria-pressed": S.archView === id ? "true" : "false",
+    onclick: () => { S.archView = id; S.sel.clear(); S.archCat = ""; S.archMost = 100; drawArchive(); } }, h("strong", {}, num(n)), h("small", {}, label));
+  $("archTop").replaceChildren(h("div.tiles", {}, view("wait", "في الأرشيف، لم تُضف بعد", waiting.length), view("added", "أُضيفت إلى التطبيق من هنا", S.added.items.length)),
+    h("p.hint", {}, S.archView === "wait" ? "اختر ما تريد إضافته ثم اضغط «أضف إلى التطبيق». تظهر في التطبيقين عند فتحهما التالي، ولا تحتاج تحديثاً جديداً للتطبيق."
+      : "هذه أُضيفت من الأرشيف. إن أعدتها إلى الأرشيف اختفت من التطبيقين، ويبقى حفظ من حفظها محفوظاً إن أُضيفت مرة أخرى."));
+  const cats = [...new Set(pool.map((x) => x.cat))];
+  if (S.archCat && !cats.includes(S.archCat)) S.archCat = "";
+  $("archCat").replaceChildren(h("option", { value: "" }, `كل التصنيفات (${num(pool.length)})`),
+    ...cats.map((c) => h("option", { value: c }, `${c} (${num(pool.filter((x) => x.cat === c).length)})`)));
+  $("archCat").value = S.archCat;
+  const q = plain(S.archQuery.trim());
+  const shown = pool.filter((x) => (!S.archCat || x.cat === S.archCat) && (!q || [x.text, x.by, x.src, x.title].some((t) => plain(t).includes(q))));
+  const n = S.sel.size, adding = S.archView === "wait";
+  $("archBar").replaceChildren(h("div.row", { style: "margin-bottom:.8rem" },
+    h("span.grow.hint", {}, `الظاهر: ${num(shown.length)} · المحدد: ${num(n)}`),
+    h("button", { onclick: () => { shown.forEach((x) => S.sel.add(x.title)); drawArchive(); }, disabled: !shown.length }, "تحديد كل الظاهر"),
+    n ? h("button.bare", { onclick: () => { S.sel.clear(); drawArchive(); } }, "إلغاء التحديد") : null,
+    h("button." + (adding ? "go" : "bad"), { disabled: !n, onclick: () => moveHadith(adding) }, adding ? `أضف إلى التطبيق (${num(n)})` : `أعد إلى الأرشيف (${num(n)})`)));
+  const card = (x) => {
+    const box = h("input", { type: "checkbox", checked: S.sel.has(x.title), "aria-label": "تحديد", style: "width:auto;margin:0" });
+    box.onchange = () => { box.checked ? S.sel.add(x.title) : S.sel.delete(x.title); drawArchive(); };
+    return h("label.card.entry", { style: "display:flex;gap:.8rem;align-items:flex-start;cursor:pointer;font-weight:400;font-size:15px;color:inherit" }, box,
+      h("div", { style: "flex:1" }, h("div.row", {}, h("span.tag.grey", {}, x.cat), h("span.hint", {}, `${x.by} · عدد الكلمات: ${num(words(x.text))}`)),
+        h("p", { style: "font-family:Amiri,serif;font-size:21px;line-height:1.9;margin:.3rem 0" }, x.text), h("div.hint", {}, x.src)));
+  };
+  const out = shown.slice(0, S.archMost).map(card);
+  if (shown.length > S.archMost) out.push(h("button", { onclick: () => { S.archMost += 200; drawArchive(); } }, `عرض المزيد (${num(shown.length - S.archMost)})`));
+  $("arch").replaceChildren(...(out.length ? out : [h("p.empty", {}, adding && !waiting.length ? "أُضيف كل ما في الأرشيف." : "لا توجد نتائج")]));
+}
+
+/** Adds the chosen ones to published/hadith, or takes them back out; the log says which. */
+async function moveHadith(adding) {
+  const titles = [...S.sel], n = titles.length;
+  const a = await ask(adding ? `إضافة ${num(n)} رواية إلى التطبيق` : `إعادة ${num(n)} رواية إلى الأرشيف`,
+    h("p", {}, adding ? "ستظهر في التطبيقين لكل المستخدمين عند فتحهما التالي." : "ستختفي من التطبيقين عند فتحهما التالي، وتعود إلى الأرشيف هنا."),
+    [[adding ? "أضف" : "أعدها", "go", adding ? "go" : "bad"], ["إلغاء", null]]);
+  if (a !== "go") return;
+  try {
+    await F.runTransaction(db, async (t) => {
+      const ref = F.doc(db, "published", "hadith"), cur = await t.get(ref);
+      const now = cur.exists() ? JSON.parse(cur.data().json) : { v: 0, items: [] };
+      const have = new Set(now.items.map((x) => x.title));
+      const items = adding ? [...now.items, ...S.arch.filter((x) => S.sel.has(x.title) && !have.has(x.title))] : now.items.filter((x) => !S.sel.has(x.title));
+      const v = now.v + 1;
+      t.set(ref, { json: JSON.stringify({ v, at: Date.now(), items }) });
+      note(t, { what: adding ? "hadithAdd" : "hadithBack", title: `${num(n)} رواية`, json: { texts: titles.map((x) => [x, adding ? "new" : "gone"]) } });
+    });
+    S.sel.clear();
+    toast(adding ? "أُضيفت إلى التطبيق" : "أُعيدت إلى الأرشيف");
+  } catch (e) { toast(explain(e)); }
+}
+
 // ---------- accounts
 
 const DAY = 86400000, MOST = 2000;
@@ -724,7 +809,7 @@ function changes(a, b) {
 const DID = {
   new: ["أضاف", "green"], edit: ["عدّل", ""], delete: ["حذف", "red"], restore: ["استعاد", "green"], up: ["قدّم", "grey"], down: ["أخّر", "grey"],
   report: ["عالج بلاغاً", "grey"], reopen: ["أعاد فتح بلاغ", "grey"],
-  category: ["غيّر اسم تصنيف إلى", ""], import: ["استورد نصوص التطبيق", "grey"], publish: ["نشر للمستخدمين", "green"], back: ["رجع إلى إصدار سابق ونشره", "red"],
+  category: ["غيّر اسم تصنيف إلى", ""], import: ["استورد نصوص التطبيق", "grey"], publish: ["نشر للمستخدمين", "green"], hadithAdd: ["أضاف روايات من الأرشيف", "green"], hadithBack: ["أعاد روايات إلى الأرشيف", "red"], back: ["رجع إلى إصدار سابق ونشره", "red"],
 };
 const person = (e) => h("span", {}, e.name ? h("b", {}, e.name, " ") : null, h("bdi", {}, e.by));
 

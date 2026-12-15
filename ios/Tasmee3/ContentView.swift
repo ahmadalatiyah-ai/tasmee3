@@ -396,6 +396,7 @@ struct ContentView: View {
     private func checkCatalog() {
         Task { @MainActor in
             if await Catalog.update() { newList = true; showNewList() }
+            if await Hadiths.update() { refresh += 1 }
         }
     }
 

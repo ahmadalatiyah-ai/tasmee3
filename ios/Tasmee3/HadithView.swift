@@ -15,7 +15,32 @@ enum Hadiths {
     private static let file = Bundle.main.url(forResource: "hadith", withExtension: "json")
         .flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode(File.self, from: $0) }
     static var top: Top? { file?.top }
-    static var all: [Hadith] { file?.items ?? [] }
+    /// Those the app came with, and those added since from the control panel's archive.
+    private(set) static var all: [Hadith] = merged()
+
+    /// published/hadith: {v, items}, as admin/admin.js writes it.
+    private struct Added: Codable { let v: Int; let items: [Hadith] }
+    private static var addedFile: URL? {
+        guard let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("hadith-added.json")
+    }
+    private static func saved() -> Added? {
+        addedFile.flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode(Added.self, from: $0) }
+    }
+    private static func merged() -> [Hadith] {
+        let mine = file?.items ?? [], have = Set(mine.map(\.title))
+        return mine + (saved()?.items ?? []).filter { !have.contains($0.title) }
+    }
+
+    /// Looks for narrations newly added from the panel and keeps them. True when they changed.
+    @MainActor static func update() async -> Bool {
+        guard let json = await Cloud.text("published/hadith", "json"),
+              let new = try? JSONDecoder().decode(Added.self, from: Data(json.utf8)), new.v != saved()?.v,
+              let f = addedFile, (try? Data(json.utf8).write(to: f, options: .atomic)) != nil else { return false }
+        all = merged()
+        return true
+    }
 }
 
 /// «الروايات»: why to learn them, the forty being learnt, what is due today, and the list.

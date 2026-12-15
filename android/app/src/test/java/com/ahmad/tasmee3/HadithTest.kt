@@ -7,7 +7,9 @@ import org.junit.Test
 import java.io.File
 
 class HadithTest {
-    private val all = Hadiths.parse(File("../../ios/Tasmee3/hadith.json").readText()).all
+    /** With the archive (admin/archive.json): any of it may be added from the panel later. */
+    private val all = Hadiths.parse(File("../../ios/Tasmee3/hadith.json").readText()).all +
+        Hadiths.parse(File("../../admin/archive.json").readText()).all
 
     /** Progress is kept by title, so a narration may not share one with another text. */
     @Test fun titlesAreTheirOwn() {
