@@ -64,15 +64,19 @@ object Theme {
      *  (same licence as Amiri) if chosen in the settings. */
     lateinit var madina: FontFamily
         private set
+    lateinit var khatt: FontFamily
+        private set
     lateinit var amiriQuran: FontFamily
         private set
-    /** The font chosen in the settings: "amiri", or else the Madinah font ("madina"; also
+    /** The font chosen in the settings: "amiri", "khatt" (DigitalKhatt New Madina, closest to
+     *  the printed mushaf; SIL Open Font License), or else the Madinah font ("madina"; also
      *  "taha" from an earlier version). */
-    fun quran(font: String) = if (font == "amiri") amiriQuran else madina
+    fun quran(font: String) = when (font) { "amiri" -> amiriQuran; "khatt" -> khatt; else -> madina }
 
     fun loadFonts(assets: AssetManager) {
         if (::amiri.isInitialized) return
         madina = FontFamily(Font("fonts/KFGQPC-Hafs-V30.ttf", assets, FontWeight.Normal))
+        khatt = FontFamily(Font("fonts/DigitalKhattNewMadina-VF.ttf", assets, FontWeight.Normal))
         amiriQuran = FontFamily(Font("fonts/AmiriQuran-Regular.ttf", assets, FontWeight.Normal))
         amiri = FontFamily(
             Font("fonts/Amiri-Regular.ttf", assets, FontWeight.Normal),
