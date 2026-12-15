@@ -36,6 +36,7 @@ struct AccountView: View {
             .scrollDismissesKeyboard(.interactively)
         }
         .foregroundColor(Theme.ink)
+        .readable()
         .background(Theme.bg.ignoresSafeArea())
         .environment(\.layoutDirection, .rightToLeft)
         .confirmationDialog("هل تريد حذف حسابك؟", isPresented: $deleting, titleVisibility: .visible) {

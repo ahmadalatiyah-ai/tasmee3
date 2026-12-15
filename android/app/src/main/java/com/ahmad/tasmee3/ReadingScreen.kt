@@ -106,7 +106,7 @@ fun ReadingScreen(model: AppModel, item: TextItem) {
         onDispose { view.keepScreenOn = false }
     }
 
-    Column(Modifier.fillMaxSize().background(Theme.bg).statusBarsPadding().navigationBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(Theme.bg).readable().statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             RoundButton(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") { model.leave() }
             TitleText(item.title, 18f, Modifier.weight(1f), FontWeight.Bold, ui = true)

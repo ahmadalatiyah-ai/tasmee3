@@ -51,7 +51,7 @@ fun SettingsScreen(model: AppModel) {
     var clearing by remember { mutableStateOf(false) }
     if (suggesting) SuggestSheet(model.outbox) { suggesting = false }
     if (clearing) Confirm("هل تريد مسح الملاحظات التي لم تُرسل؟", "مسح", onYes = { model.outbox.clear() }, onDismiss = { clearing = false })
-    Column(Modifier.fillMaxSize().background(Theme.bg).statusBarsPadding().navigationBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(Theme.bg).readable().statusBarsPadding().navigationBarsPadding()) {
         ScreenTitle("الإعدادات") { model.close() }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(22.dp)) {
             Section("الحساب") {

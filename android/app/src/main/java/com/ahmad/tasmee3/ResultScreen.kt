@@ -49,7 +49,7 @@ fun ResultScreen(model: AppModel) {
     val held = s.pos.takeIf { it < s.words.size && s.words[it].state == WState.BAD && model.voice.runs(listOf(it)).isNotEmpty() }
     val weak = s.weakIDs + listOfNotNull(held)
     val segs = weak.map { s.words[it].seg }.distinct()
-    Column(Modifier.fillMaxSize().background(Theme.bg).statusBarsPadding().navigationBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(Theme.bg).readable().statusBarsPadding().navigationBarsPadding()) {
         ScreenTitle(if (s.finished) "النتيجة" else "مراجعة") { model.close() }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
             item {

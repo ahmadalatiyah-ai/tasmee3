@@ -127,6 +127,7 @@ struct AddTextView: View {
             .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
         }
         .foregroundColor(Theme.ink)
+        .readable()
         .background(Theme.bg.ignoresSafeArea())
         .environment(\.layoutDirection, .rightToLeft)
     }

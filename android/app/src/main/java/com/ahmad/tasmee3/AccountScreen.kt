@@ -93,7 +93,7 @@ fun AccountScreen(model: AppModel) {
     if (deleting) Confirm("هل تريد حذف حسابك؟", "حذف الحساب", "يُحذف الحساب وكل ما حُفظ فيه نهائياً، ويبقى ما على هذا الجهاز.",
         onYes = { run { account.delete(); note = "حُذف الحساب." } }, onDismiss = { deleting = false })
 
-    Column(Modifier.fillMaxSize().background(Theme.bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
+    Column(Modifier.fillMaxSize().background(Theme.bg).readable().statusBarsPadding().navigationBarsPadding().imePadding()) {
         ScreenTitle("الحساب") { model.show(Screen.SETTINGS) }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp), Arrangement.spacedBy(16.dp)) {
             val signedIn = account.email

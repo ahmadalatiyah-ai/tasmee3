@@ -42,11 +42,14 @@ struct ContentView: View {
             Theme.bg.ignoresSafeArea()
             // The lists stay underneath while reading, so coming back finds them where they were left.
             VStack(spacing: 0) {
-                if inHadith {
-                    HadithView(refresh: refresh, query: $hadithQuery, cat: $hadithCat,
-                               onTest: { speech.stop(); quiz = QuizStart(hadith: $0) },
-                               onPlan: { account.sync() }) { open($0.item, hadith: $0) }
-                } else { home }
+                Group {
+                    if inHadith {
+                        HadithView(refresh: refresh, query: $hadithQuery, cat: $hadithCat,
+                                   onTest: { speech.stop(); quiz = QuizStart(hadith: $0) },
+                                   onPlan: { account.sync() }) { open($0.item, hadith: $0) }
+                    } else { home }
+                }
+                .readable()
                 bottomBar
             }
             .opacity(reading ? 0 : 1)
@@ -246,6 +249,7 @@ struct ContentView: View {
             tab("الإعدادات", "gearshape") { showSettings = true }
         }
         .padding(.top, 8).padding(.bottom, 2)
+        .readable()
         .background(Theme.card.ignoresSafeArea().overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) })
     }
 

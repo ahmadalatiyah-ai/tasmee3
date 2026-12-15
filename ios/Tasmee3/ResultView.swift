@@ -100,6 +100,7 @@ struct ResultView: View {
             .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
         }
         .foregroundColor(Theme.ink)
+        .readable()
         .background(Theme.bg.ignoresSafeArea())
         .onDisappear { voice.stopPlaying() }
         .environment(\.layoutDirection, .rightToLeft)

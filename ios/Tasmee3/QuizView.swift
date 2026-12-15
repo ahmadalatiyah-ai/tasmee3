@@ -88,6 +88,7 @@ struct QuizView: View {
             }
         }
         .foregroundColor(Theme.ink)
+        .readable()
         .background(Theme.bg.ignoresSafeArea())
         .environment(\.layoutDirection, .rightToLeft)
         .onAppear(perform: prepare)
@@ -684,6 +685,7 @@ private struct TextPicker: View {
             }
         }
         .foregroundColor(Theme.ink)
+        .readable()
         .background(Theme.bg.ignoresSafeArea())
         .environment(\.layoutDirection, .rightToLeft)
     }

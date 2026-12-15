@@ -8,6 +8,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 
 /** Colours and fonts from the design: a dark green-black ground, or warm paper in light. Same as iOS. */
 object Theme {
@@ -48,6 +54,8 @@ object Theme {
     val onTeal = Color(0xFFF3F0E8)
     val onTealSoft = Color(0xFFB8D9CF)
     val splash = Color(0xFF12302A)
+    /** The widest the content gets on a wide screen. */
+    val readableWidth = 660.dp
 
     /** Amiri for the du'a text (SIL Open Font License); the file is shared with the iOS app. */
     lateinit var amiri: FontFamily
@@ -61,3 +69,9 @@ object Theme {
         )
     }
 }
+
+/** On a wide screen (an open folding phone, a tablet) the content keeps a comfortable reading
+ *  width in the middle, while the screen's ground still fills it all. As readable() on the iPhone. */
+fun Modifier.readable(): Modifier =
+    fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = Theme.readableWidth).fillMaxWidth()
+

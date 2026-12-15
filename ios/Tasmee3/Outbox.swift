@@ -241,6 +241,7 @@ private struct NoteSheet<C: View>: View {
             }
         }
         .foregroundColor(Theme.ink)
+        .readable()
         .background(Theme.bg.ignoresSafeArea())
         .environment(\.layoutDirection, .rightToLeft)
     }

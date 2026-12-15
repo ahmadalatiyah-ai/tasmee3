@@ -98,6 +98,7 @@ struct RangeSheet: View {
         }
         .padding(20)
         .foregroundColor(Theme.ink)
+        .readable()
         .background(Theme.sheet.ignoresSafeArea())
         .environment(\.layoutDirection, .rightToLeft)
         .confirmationDialog("هل تريد مسح موضع توقّفك في «\(item.title)»؟", isPresented: $confirmClear, titleVisibility: .visible) {
