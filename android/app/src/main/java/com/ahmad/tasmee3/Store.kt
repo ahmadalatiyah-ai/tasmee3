@@ -206,7 +206,7 @@ object Texts {
     fun bundled(context: Context): List<TextItem> = shipped(context).filter { it.title !in hidden }
 
     /**
-     * Juz' Amma, from the Tanzil Project (tanzil.net), copied verbatim as its terms ask; the
+     * The Qur'an, from the Tanzil Project (tanzil.net), copied verbatim as its terms ask; the
      * notice is kept in quran.json. Always shown, whatever list has been published.
      */
     fun quran(context: Context): List<TextItem> = runCatching {

@@ -12,10 +12,11 @@ class QuranTest {
     private val file = JSONObject(File("../../ios/Tasmee3/quran.json").readText())
     private val all = Texts.parse(file.getJSONArray("items").toString())
 
-    /** Juz' Amma whole, with Tanzil's notice kept, as its terms ask. */
+    /** The whole Qur'an, with Tanzil's notice kept, as its terms ask. Every surah but the first and
+     *  ninth has the basmala as a line of its own. */
     @Test fun wholeWithItsNotice() {
-        assertEquals(37, all.size)
-        assertEquals(564 + 37, all.sumOf { it.lines.size })
+        assertEquals(114, all.size)
+        assertEquals(6236 + 112, all.sumOf { it.lines.size })
         assertTrue(file.getJSONArray("notice").toString().contains("Tanzil Project"))
     }
 
