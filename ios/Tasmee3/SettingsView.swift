@@ -139,23 +139,6 @@ struct SettingsView: View {
                             .font(.system(size: 12.5)).foregroundColor(Theme.sub)
                     }
 
-                    section("المصادر") {
-                        Link(destination: URL(string: "https://tanzil.net")!) { linkRow("نص القرآن الكريم من مشروع تنزيل (tanzil.net)", "book") }
-                            .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
-                        Text("نُقل كما هو دون تغيير، وفق شروط المشروع. ومنه الرسم العثماني بخط أميري.")
-                            .font(.system(size: 12.5)).foregroundColor(Theme.sub)
-                        Link(destination: URL(string: "https://qurancomplex.gov.sa/fonts")!) { linkRow("الرسم العثماني وخطه من مجمع الملك فهد لطباعة المصحف الشريف", "book") }
-                            .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
-                        Link(destination: URL(string: "https://github.com/DigitalKhatt/typesetting")!) { linkRow("الخط الرقمي لمصحف المدينة (DigitalKhatt)", "book") }
-                            .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
-                        Link(destination: URL(string: "https://ar.wikisource.org/wiki/%D8%A7%D9%84%D8%B5%D8%AD%D9%8A%D9%81%D8%A9_%D8%A7%D9%84%D8%B3%D8%AC%D8%A7%D8%AF%D9%8A%D8%A9")!) { linkRow("نص الصحيفة السجادية من ويكي مصدر", "book") }
-                            .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
-                        Text("نُقل كما هو، وكُتبت الواو متصلة بما بعدها.")
-                            .font(.system(size: 12.5)).foregroundColor(Theme.sub)
-                        Link(destination: URL(string: "https://hmomen.com")!) { linkRow("أدعية المعصومين وزياراتهم من تطبيق «حقيبة المؤمن»، بإذن أصحابه", "book") }
-                            .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
-                    }
-
                     section("مساعدة") {
                         VStack(spacing: 0) {
                             help("كيف أبدأ التسميع؟", "اختر نصاً، ثم اضغط الميكروفون واقرأ من حفظك. تظهر كل كلمة تنطقها صحيحة. وإذا نسيت كلمة فاضغط «تلميح» ليظهر أول حرف منها، أو «اكشف الكلمة».")
