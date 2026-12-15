@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -150,13 +152,35 @@ fun WordView(
 @Composable
 private fun Bracket(b: String) = Text(b, color = Theme.optional, fontSize = with(LocalDensity.current) { 24.dp.toSp() }, modifier = Modifier.padding(horizontal = 2.dp))
 
-/** The end-of-ayah sign with its number, as printed in the mushaf (Amiri draws U+06DD around
- *  the digits that follow it). */
+/** The ayah's number in a round ornamented sign, in the ink of the text, as in printed mushafs;
+ *  drawn as on iOS (AyahRing in ReadingParts.swift). */
 @Composable
 fun AyahMark(n: Int, size: Float) {
-    val fontSize = with(LocalDensity.current) { size.dp.toSp() }
+    val ink = Theme.ink
+    val digits = with(LocalDensity.current) { (size * if (n >= 100) 0.4f else 0.5f).dp.toSp() }
+    val d = (size * 1.18f).dp
     Box(Modifier.height((size * 1.7f).dp).semantics { contentDescription = "الآية ${arNum(n)}" }, contentAlignment = Alignment.Center) {
-        Text("\u06DD" + arNum(n), color = Theme.gold, fontFamily = Theme.amiri, fontSize = fontSize, softWrap = false)
+        Box(Modifier.size(d).drawBehind {
+            val stroke = Stroke(maxOf(0.9f, size / 30f).dp.toPx())
+            val c = center
+            val r = minOf(this.size.width, this.size.height) / 2 * 0.8f
+            val color = ink.copy(alpha = 0.8f)
+            drawCircle(color, r, c, style = stroke)
+            drawCircle(color, r * 0.8f, c, style = stroke)
+            val l = r * 0.22f
+            for (dy in listOf(-1f, 1f)) {
+                val y = c.y + dy * (r + l * 0.55f)
+                drawOval(color, Offset(c.x - l * 1.3f, y - l * 0.7f), Size(l * 1.2f, l * 1.4f), style = stroke)
+                drawOval(color, Offset(c.x + l * 0.1f, y - l * 0.7f), Size(l * 1.2f, l * 1.4f), style = stroke)
+            }
+            for (dx in listOf(-1f, 1f)) {
+                val x = c.x + dx * (r + l * 0.5f)
+                drawOval(color, Offset(x - l * 0.3f, c.y - l * 0.3f), Size(l * 0.6f, l * 0.6f), style = stroke)
+            }
+        }, contentAlignment = Alignment.Center) {
+            Text(arNum(n), color = ink, fontFamily = Theme.amiri, fontWeight = FontWeight.Bold, fontSize = digits, softWrap = false,
+                modifier = Modifier.offset(y = (size * 0.03f).dp))
+        }
     }
 }
 
