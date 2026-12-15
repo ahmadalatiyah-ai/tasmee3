@@ -19,9 +19,12 @@ struct WordView: View, Equatable {
     /// box turns into text.
     private var wordHeight: CGFloat { (size * 1.7).rounded() }
     private var textSize: CGFloat { size }
-    /// The Qur'an in Amiri Quran rather than the Madinah mushaf font.
-    var amiri = false
-    private var shownText: String { tashkeel ? word.display(amiri: amiri) : AR.stripDiacritics(word.display(amiri: amiri)) }
+    /// The Qur'an's font (`Pref.quranFont`).
+    var quranFont = "madina"
+    private var shownText: String {
+        let s = word.display(amiri: quranFont == "amiri")
+        return tashkeel ? s : AR.stripDiacritics(s)
+    }
 
     var body: some View {
         HStack(spacing: 4) {
@@ -74,7 +77,7 @@ struct WordView: View, Equatable {
     /// over it and never takes part in layout, so uncovering a word cannot move anything.
     private var wordBody: some View {
         Text(shownText)
-            .font(word.shown.isEmpty ? Theme.text(textSize) : Theme.quran(textSize, amiri: amiri))
+            .font(word.shown.isEmpty ? Theme.text(textSize) : Theme.quran(textSize, font: quranFont))
             .lineLimit(1)
             .fixedSize()
             .foregroundColor(textColor)
@@ -158,7 +161,7 @@ struct ReadingView: View {
     /// The size when two fingers came down, while they are pinching the text.
     @State private var pinchFrom: Double?
     @AppStorage(Pref.tashkeel) private var tashkeel = true
-    @AppStorage(Pref.quranAmiri) private var amiri = false
+    @AppStorage(Pref.quranFont) private var quranFont = "madina"
     @AppStorage(Pref.haptics) private var haptics = true
     @AppStorage(Pref.reveal) private var reveal = "word"
 
@@ -194,7 +197,7 @@ struct ReadingView: View {
         }
         .onAppear {
             weakSet = Progress.weak(item.title)
-            fullCount = item.lines.reduce(0) { $0 + AR.wordCount($1) }
+            fullCount = item.lines.reduce(0) { $0 + AR.wordCount($1, quran: item.shown != nil) }
         }
         .onChange(of: refresh) { _ in weakSet = Progress.weak(item.title) }
         .sheet(isPresented: $showRange, onDismiss: {
@@ -460,7 +463,7 @@ struct ReadingView: View {
         let hold = holdSeg == w.seg && !w.prior && !w.revealed
         return WordView(word: w, isCursor: cursor, hint: hint, peek: peek,
                         weak: highlightWeak && weakSet.contains(w.gid),
-                        size: fontSize, tashkeel: tashkeel, hold: hold, amiri: amiri)
+                        size: fontSize, tashkeel: tashkeel, hold: hold, quranFont: quranFont)
             .equatable()
             .contentShape(Rectangle())
             .contextMenu {

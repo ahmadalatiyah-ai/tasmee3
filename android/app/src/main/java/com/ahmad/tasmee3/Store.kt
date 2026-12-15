@@ -115,8 +115,8 @@ class Settings(context: Context) {
 
     var fontSize by Kept(27, d::getInt) { k, v -> putInt(k, v) }
     var tashkeel by Kept(true, d::getBoolean) { k, v -> putBoolean(k, v) }
-    /** The Qur'an in Amiri Quran instead of the Madinah mushaf font. */
-    var quranAmiri by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }
+    /** The Qur'an's font: "madina", "taha" (Uthman Taha) or "amiri". */
+    var quranFont by Kept("madina", { k, def -> d.getString(k, def) ?: def }) { k, v -> putString(k, v) }
     var haptics by Kept(true, d::getBoolean) { k, v -> putBoolean(k, v) }
     /** Show words only when their segment is finished, instead of one by one. */
     var bySentence by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }

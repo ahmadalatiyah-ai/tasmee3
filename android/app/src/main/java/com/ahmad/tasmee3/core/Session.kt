@@ -188,6 +188,10 @@ class Session {
     private fun same(heard: String, i: Int): Boolean {
         if (i >= words.size) return false
         val e = words[i].n
+        // A letter of a surah's opening letters, by its name: that name and nothing close to it
+        // («الم» said as one word isn't «ألف»).
+        if (AR.isLetterName(words[i].txt) && (words[i].glue || words[i].shown.isNotEmpty()))
+            return heard == e || AR.sameLetter(heard, e)
         if (AR.same(heard, e)) return true
         // «ابن» is often heard as «أبناء» ("يا أبناء أمير", "وأبناء آكلة").
         if (dropWaw(e) in ibn && dropWaw(heard) in ibnHeard) return true
@@ -682,7 +686,7 @@ class Session {
             var gid = 0
             item.lines.forEachIndexed { si, line ->
                 if (segs != null && si !in segs) {
-                    gid += AR.wordCount(line)
+                    gid += AR.wordCount(line, item.shown != null)
                     return@forEachIndexed
                 }
                 var opt = false
@@ -693,6 +697,7 @@ class Session {
                 val disp = item.shown?.getOrNull(si)?.split(' ')
                     ?.takeIf { d -> d.size == toks.count { it.isNotEmpty() && it != "[" && it != "]" && AR.norm(it).isNotEmpty() } }
                 val alt = item.shownAlt?.getOrNull(si)?.split(' ')?.takeIf { disp != null && it.size == disp.size }
+                var di = 0   // the word of the line, in disp/alt
                 for (t in toks) {
                     if (t.isEmpty()) continue
                     if (t == "[") { opt = true; pendingOpen = true; continue }
@@ -704,12 +709,18 @@ class Session {
                     }
                     val n = AR.norm(t)
                     if (n.isEmpty()) continue
-                    val d = disp?.get(out.size - lineStart)
-                    out.add(Word(out.size, si, t, n, opt, open = pendingOpen, gid = gid,
-                        shown = if (d == null || d == "+") "" else d, glue = d == "+",
-                        shownAlt = alt?.get(out.size - lineStart)?.takeIf { it != "+" } ?: ""))
-                    gid += 1
-                    pendingOpen = false
+                    // The letters opening a surah are read letter by letter: one word for each
+                    // name, drawn together as the one word of the mushaf.
+                    val names = if (disp != null && out.size == lineStart) AR.openingLetters(t) else null
+                    val d = disp?.get(di)
+                    (names ?: listOf(t)).forEachIndexed { k, txt ->
+                        out.add(Word(out.size, si, txt, if (names == null) n else AR.norm(txt), opt, open = pendingOpen, gid = gid,
+                            shown = if (d == null || d == "+" || k > 0) "" else d, glue = d == "+" || (d != null && k > 0),
+                            shownAlt = if (k == 0) alt?.get(di)?.takeIf { it != "+" } ?: "" else ""))
+                        gid += 1
+                        pendingOpen = false
+                    }
+                    di += 1
                 }
             }
             return out

@@ -75,8 +75,8 @@ fun SettingsScreen(model: AppModel) {
                 }
             }
             Section("خط القرآن الكريم") {
-                Segments(listOf(false to "مصحف المدينة", true to "أميري"), set.quranAmiri) { set.quranAmiri = it }
-                Text(if (set.quranAmiri) "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ" else "بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ", color = Theme.ink, fontFamily = Theme.quran(set.quranAmiri), fontSize = 24.sp,
+                Segments(listOf("madina" to "مصحف المدينة", "taha" to "عثمان طه", "amiri" to "أميري"), set.quranFont) { set.quranFont = it }
+                Text(if (set.quranFont == "amiri") "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ" else "بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ", color = Theme.ink, fontFamily = Theme.quran(set.quranFont), fontSize = 24.sp,
                     textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             }
             Section("الكشف بعد القراءة") {

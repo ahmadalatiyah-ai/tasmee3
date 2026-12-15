@@ -459,7 +459,7 @@ struct ContentView: View {
         let all = texts
         DispatchQueue.global(qos: .userInitiated).async {
             var counts: [String: Int] = [:]
-            for t in all { counts[t.title] = t.lines.reduce(0) { $0 + AR.wordCount($1) } }
+            for t in all { counts[t.title] = t.lines.reduce(0) { $0 + AR.wordCount($1, quran: t.shown != nil) } }
             DispatchQueue.main.async { wordCounts = counts }
         }
     }

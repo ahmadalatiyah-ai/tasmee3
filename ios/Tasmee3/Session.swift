@@ -140,7 +140,7 @@ final class Session: ObservableObject {
         var gid = 0
         for (si, line) in item.lines.enumerated() {
             if let segs, !segs.contains(si) {
-                gid += AR.wordCount(line)
+                gid += AR.wordCount(line, quran: item.shown != nil)
                 continue
             }
             // Same as the web version: brackets become their own tokens wherever they are
@@ -156,6 +156,7 @@ final class Session: ObservableObject {
             if disp.count != words { disp = [] }
             var alt = item.shownAlt.flatMap { si < $0.count ? $0[si].split(separator: " ").map(String.init) : nil } ?? []
             if disp.isEmpty || alt.count != words { alt = [] }
+            var di = 0   // the word of the line, in `disp`/`alt`
             for tok in AR.tokens(spaced) {
                 let t = tok
                 if t == "[" { opt = true; pendingOpen = true; continue }
@@ -167,15 +168,21 @@ final class Session: ObservableObject {
                 }
                 let n = AR.norm(t)
                 if n.isEmpty { continue }
-                var w = Word(id: out.count, seg: si, txt: t, n: n, opt: opt)
-                if !disp.isEmpty {
-                    let d = disp[out.count - lineStart]
-                    if d == "+" { w.glue = true } else { w.shown = d }
-                    if !alt.isEmpty, alt[out.count - lineStart] != "+" { w.shownAlt = alt[out.count - lineStart] }
+                // The letters opening a surah are read letter by letter: one word for each name,
+                // drawn together as the one word of the mushaf.
+                let names = !disp.isEmpty && out.count == lineStart ? AR.openingLetters(t) : nil
+                for (k, txt) in (names ?? [t]).enumerated() {
+                    var w = Word(id: out.count, seg: si, txt: txt, n: names == nil ? n : AR.norm(txt), opt: opt)
+                    if !disp.isEmpty {
+                        let d = disp[di]
+                        if d == "+" || k > 0 { w.glue = true } else { w.shown = d }
+                        if k == 0, !alt.isEmpty, alt[di] != "+" { w.shownAlt = alt[di] }
+                    }
+                    w.gid = gid; gid += 1
+                    if pendingOpen { w.open = true; pendingOpen = false }
+                    out.append(w)
                 }
-                w.gid = gid; gid += 1
-                if pendingOpen { w.open = true; pendingOpen = false }
-                out.append(w)
+                di += 1
             }
         }
         words = out
@@ -247,6 +254,11 @@ final class Session: ObservableObject {
     private func same(_ heard: String, _ i: Int) -> Bool {
         guard i < words.count else { return false }
         let e = words[i].n
+        // A letter of a surah's opening letters, by its name: that name and nothing close to it
+        // («الم» said as one word isn't «ألف»).
+        if AR.isLetterName(words[i].txt) && (words[i].glue || !words[i].shown.isEmpty) {
+            return heard == e || AR.sameLetter(heard, e)
+        }
         if AR.same(heard, e) { return true }
         // Apple often hears «ابن» as «أبناء» ("يا أبناء أمير", "وأبناء آكلة").
         if Session.ibn.contains(dropWaw(e)) && Session.ibnHeard.contains(dropWaw(heard)) { return true }

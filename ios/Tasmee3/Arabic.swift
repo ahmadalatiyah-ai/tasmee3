@@ -128,9 +128,37 @@ enum AR {
     }
 
     /// Words in a line the way Session.load counts them (brackets and empty tokens left out).
-    static func wordCount(_ line: String) -> Int {
-        tokens(line.replacingOccurrences(of: "[", with: " ").replacingOccurrences(of: "]", with: " "))
-            .filter { !norm($0).isEmpty }.count
+    /// In the Qur'an the letters that open some surahs count one word for each letter.
+    static func wordCount(_ line: String, quran: Bool = false) -> Int {
+        let ws = tokens(line.replacingOccurrences(of: "[", with: " ").replacingOccurrences(of: "]", with: " "))
+            .filter { !norm($0).isEmpty }
+        guard quran, let first = ws.first, let l = openingLetters(first) else { return ws.count }
+        return ws.count + l.count - 1
+    }
+
+    /// The names of the letters if `word` is a surah's opening letters: written bare, with no
+    /// diacritics, in the plain text («الم», not «أَلَمْ»).
+    static func openingLetters(_ word: String) -> [String]? {
+        stripDiacritics(word) == word ? letters[norm(word)] : nil
+    }
+
+    /// The letters that open 29 surahs («الٓمٓ», «كٓهيعٓصٓ»…), as they are read: each letter by
+    /// its name. Only these are taken, never the letters said as one word. Keyed by `norm`.
+    static let letters: [String: [String]] = [
+        "الم": ["ألف", "لام", "ميم"], "المص": ["ألف", "لام", "ميم", "صاد"], "الر": ["ألف", "لام", "را"],
+        "المر": ["ألف", "لام", "ميم", "را"], "كهيعص": ["كاف", "ها", "يا", "عين", "صاد"], "طه": ["طا", "ها"],
+        "طسم": ["طا", "سين", "ميم"], "طس": ["طا", "سين"], "يس": ["يا", "سين"], "ص": ["صاد"], "حم": ["حا", "ميم"],
+        "عسق": ["عين", "سين", "قاف"], "ق": ["قاف"], "ن": ["نون"],
+    ]
+
+    static let letterNames = Set(letters.values.joined())
+    static func isLetterName(_ txt: String) -> Bool { letterNames.contains(txt) }
+
+    /// A letter's name as the recogniser may write it: «را», «راء» or the letter alone
+    /// (for the opening letters only, see Session.same).
+    static func sameLetter(_ heard: String, _ name: String) -> Bool {
+        guard ["را", "ها", "يا", "طا", "حا"].contains(name) else { return false }
+        return heard == name + "ء" || heard == String(name.prefix(1))
     }
 
     /// Splits at spaces, by scalar: to Swift a space followed by a stray diacritic («الله ُعليه»)

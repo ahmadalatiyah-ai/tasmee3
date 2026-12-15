@@ -115,8 +115,33 @@ object AR {
     }
 
     /** Words in a line the way Session.load counts them (brackets and empty tokens left out). */
-    fun wordCount(line: String): Int =
-        line.replace('[', ' ').replace(']', ' ').split(' ', '\n', '\t').count { norm(it).isNotEmpty() }
+    /** In the Qur'an the letters that open some surahs count one word for each letter. */
+    fun wordCount(line: String, quran: Boolean = false): Int {
+        val ws = line.replace('[', ' ').replace(']', ' ').split(' ', '\n', '\t').filter { norm(it).isNotEmpty() }
+        val l = if (quran) ws.firstOrNull()?.let { openingLetters(it) } else null
+        return ws.size + (l?.size?.minus(1) ?: 0)
+    }
+
+    /** The names of the letters if [word] is a surah's opening letters: written bare, with no
+     *  diacritics, in the plain text («الم», not «أَلَمْ»). */
+    fun openingLetters(word: String): List<String>? = if (stripDiacritics(word) == word) letters[norm(word)] else null
+
+    /** The letters that open 29 surahs («الٓمٓ», «كٓهيعٓصٓ»…), as they are read: each letter by
+     *  its name. Only these are taken, never the letters said as one word. Keyed by [norm]. */
+    val letters: Map<String, List<String>> = mapOf(
+        "الم" to listOf("ألف", "لام", "ميم"), "المص" to listOf("ألف", "لام", "ميم", "صاد"), "الر" to listOf("ألف", "لام", "را"),
+        "المر" to listOf("ألف", "لام", "ميم", "را"), "كهيعص" to listOf("كاف", "ها", "يا", "عين", "صاد"), "طه" to listOf("طا", "ها"),
+        "طسم" to listOf("طا", "سين", "ميم"), "طس" to listOf("طا", "سين"), "يس" to listOf("يا", "سين"), "ص" to listOf("صاد"),
+        "حم" to listOf("حا", "ميم"), "عسق" to listOf("عين", "سين", "قاف"), "ق" to listOf("قاف"), "ن" to listOf("نون"),
+    )
+
+    private val letterNames = letters.values.flatten().toSet()
+    fun isLetterName(txt: String) = txt in letterNames
+
+    /** A letter's name as the recogniser may write it: «را», «راء» or the letter alone
+     *  (for the opening letters only, see Session.same). */
+    fun sameLetter(heard: String, name: String): Boolean =
+        name in setOf("را", "ها", "يا", "طا", "حا") && (heard == name + "ء" || heard == name.take(1))
 }
 
 private val arabicDigits = "٠١٢٣٤٥٦٧٨٩"

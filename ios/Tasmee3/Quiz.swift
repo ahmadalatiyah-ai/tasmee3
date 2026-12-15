@@ -74,7 +74,7 @@ enum Quiz {
     static func segments(of item: TextItem, holding gids: Set<Int>) -> [Int] {
         var out: [Int] = [], from = 0
         for (i, line) in item.lines.enumerated() {
-            let to = from + AR.wordCount(line)
+            let to = from + AR.wordCount(line, quran: item.shown != nil)
             if gids.contains(where: { $0 >= from && $0 < to }) { out.append(i) }
             from = to
         }

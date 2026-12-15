@@ -74,11 +74,13 @@ class QuranTest {
             assertTrue(t.title, words.firstOrNull()?.glue != true)
             glued += words.count { it.glue }
         }
-        assertEquals(2 * 368, glued)
+        // each glued word once in its surah and once in its juz': 368 in the text, and 48
+        // letter names drawn with the first letter of the opening letters («ألف» «لام» «ميم»)
+        assertEquals(2 * (368 + 48), glued)
         // On screen, the Complex's text with its own sukun (ۡ); for Amiri, Tanzil's.
         val fatiha = Session.wordsOf(built.first { it.title == "سورة الفاتحة" })
         assertEquals("بِسۡمِ", fatiha[0].shown)
-        assertEquals("بِسْمِ", fatiha[0].shownAlt)   // each glued word once in its surah and once in its juz'
+        assertEquals("بِسْمِ", fatiha[0].shownAlt)
         assertTrue(file.getString("notice_uthmani").contains("Tanzil Quran Text (Uthmani"))
     }
 
@@ -91,5 +93,37 @@ class QuranTest {
             assertTrue("${t.title} $strict ${s.pos}/${s.words.size}", s.finished)
             assertTrue(t.title, s.errs == 0 && s.missedCount == 0)
         }
+    }
+
+    /** The letters opening 29 surahs (30 places, with «عسق») are read by their names, one
+     *  word each; said as one word («الم») they are a mistake. */
+    @Test fun openingLetters() {
+        val surahs = all
+        var places = 0
+        for (t in surahs) {
+            val ws = Session.wordsOf(t)
+            for (si in t.lines.indices) {
+                val line = ws.filter { it.seg == si }
+                val first = t.lines[si].split(' ').first()
+                val names = AR.openingLetters(first) ?: continue
+                places++
+                assertEquals(t.title, names, line.take(names.size).map { it.txt })
+                assertTrue(t.title, line[0].shown.isNotEmpty() && line.drop(1).take(names.size - 1).all { it.glue })
+            }
+        }
+        assertEquals(30, places)
+        fun read(title: String, said: List<String>): Session {
+            val s = Session().apply { load(surahs.first { it.title == title }, setOf(0, 1)); taskStarted() }
+            for (n in 1..said.size) s.feed(said.take(n), n == said.size)
+            return s
+        }
+        val basmala = listOf("بسم", "الله", "الرحمن", "الرحيم")
+        assertEquals(0, read("سورة البقرة", basmala + listOf("ألف", "لام", "ميم")).errs)
+        assertEquals(0, read("سورة يونس", basmala + "ألف لام راء تلك آيات الكتاب الحكيم".split(" ")).errs)
+        assertEquals(0, read("سورة مريم", basmala + "كاف ها يا عين صاد".split(" ")).errs)
+        // Said as one word and read on: a mistake on the letters.
+        for ((title, said) in listOf("سورة البقرة" to "الم ذلك الكتاب لا ريب فيه", "سورة مريم" to "كهيعص ذكر رحمة ربك عبده",
+                "سورة يس" to "يس والقرآن الحكيم", "سورة الرعد" to "المر تلك آيات الكتاب"))
+            read(title, basmala + said.split(" ")).let { assertTrue("$title ${it.pos} ${it.log}", it.errs > 0) }
     }
 }
