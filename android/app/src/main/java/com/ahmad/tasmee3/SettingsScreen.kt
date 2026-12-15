@@ -67,7 +67,7 @@ fun SettingsScreen(model: AppModel) {
                         fontSize = with(LocalDensity.current) { set.fontSize.dp.toSp() }, lineHeight = with(LocalDensity.current) { 64.dp.toSp() })
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("أ", color = Theme.sub, fontFamily = Theme.amiri, fontSize = 16.sp)
-                        Slider(set.fontSize.toFloat(), { set.fontSize = it.roundToInt() }, Modifier.weight(1f), valueRange = 20f..38f,
+                        Slider(set.fontSize.toFloat(), { set.fontSize = it.roundToInt() }, Modifier.weight(1f), valueRange = Settings.FONT_RANGE.first.toFloat()..Settings.FONT_RANGE.last.toFloat(),
                             colors = SliderDefaults.colors(thumbColor = Theme.ink, activeTrackColor = Theme.teal, inactiveTrackColor = Theme.box))
                         Text("أ", color = Theme.sub, fontFamily = Theme.amiri, fontSize = 28.sp)
                     }

@@ -152,6 +152,8 @@ struct ReadingView: View {
     @State private var weakSet: Set<Int> = []
     @State private var fullCount = 0
     @AppStorage(Pref.fontSize) private var fontSize = 27.0
+    /// The size when two fingers came down, while they are pinching the text.
+    @State private var pinchFrom: Double?
     @AppStorage(Pref.tashkeel) private var tashkeel = true
     @AppStorage(Pref.haptics) private var haptics = true
     @AppStorage(Pref.reveal) private var reveal = "word"
@@ -384,6 +386,15 @@ struct ReadingView: View {
                 .padding(.vertical, 8)
             }
             .coordinateSpace(name: "scroll")
+            // Two fingers make the text larger or smaller, and the words wrap again to fit.
+            .simultaneousGesture(MagnificationGesture()
+                .onChanged { scale in
+                    let from = pinchFrom ?? fontSize
+                    pinchFrom = from
+                    let size = min(max((from * Double(scale)).rounded(), Pref.fontRange.lowerBound), Pref.fontRange.upperBound)
+                    if size != fontSize { fontSize = size }
+                }
+                .onEnded { _ in pinchFrom = nil })
             .background {
                 GeometryReader { g in
                     Color.clear
