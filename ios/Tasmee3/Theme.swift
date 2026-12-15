@@ -45,8 +45,11 @@ enum Theme {
         .custom(bold ? "Amiri-Bold" : "Amiri-Regular", size: size)
     }
 
+    /// Amiri Quran, made for the Uthmani script of the mushaf (same licence).
+    static func quran(_ size: CGFloat) -> Font { .custom("AmiriQuran-Regular", size: size) }
+
     static func registerFonts() {
-        for name in ["Amiri-Regular", "Amiri-Bold"] {
+        for name in ["Amiri-Regular", "Amiri-Bold", "AmiriQuran-Regular"] {
             if let url = Bundle.main.url(forResource: name, withExtension: "ttf") {
                 CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
             }

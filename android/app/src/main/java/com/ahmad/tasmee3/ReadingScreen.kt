@@ -82,6 +82,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.ahmad.tasmee3.core.TextItem
 import com.ahmad.tasmee3.core.Word
+import com.ahmad.tasmee3.core.WState
 import com.ahmad.tasmee3.core.arNum
 import kotlinx.coroutines.delay
 
@@ -232,14 +233,29 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, modifier: 
                 val y = 3.dp.toPx()
                 drawRoundRect(Theme.band, Offset(-x, -y), Size(size.width + 2 * x, size.height + 2 * y), CornerRadius(12.dp.toPx()))
             } else Modifier)) {
-                for (i in range) if (i < now.words.size) {
-                    val w: Word = now.words[i]
+                for (i in range) if (i < now.words.size && !now.words[i].glue) {
+                    // A word written together with this one on screen: shown as one, covered
+                    // until both are read, and marked as the next word while either is.
+                    var w: Word = now.words[i]
+                    var atCursor = i == cursor
+                    var j = i + 1
+                    while (j < now.words.size && now.words[j].glue) {
+                        val g = now.words[j]
+                        atCursor = atCursor || j == cursor
+                        w = when {
+                            g.state == WState.BAD || w.state == WState.BAD -> w.copy(state = WState.BAD)
+                            g.state == WState.HIDDEN -> w.copy(state = WState.HIDDEN)
+                            g.state == WState.MISSED -> w.copy(state = WState.MISSED)
+                            else -> w
+                        }
+                        j++
+                    }
                     Box(Modifier.pointerInput(i) { detectTapGestures(onLongPress = { held = i }) }) {
                     if (held == i) DropdownMenu(true, { held = -1 }, shape = RoundedCornerShape(14.dp), containerColor = Theme.box) {
                         DropdownMenuItem({ Text("إبلاغ عن الكلمة", color = Theme.ink) }, { held = -1; onReport(w) })
                     }
-                    WordView(w, i == cursor, model.hint, model.peek, w.gid in weak, set.fontSize.toFloat(), set.tashkeel,
-                        if (i == cursor) Modifier.onGloballyPositioned {
+                    WordView(w, atCursor, model.hint, model.peek, w.gid in weak, set.fontSize.toFloat(), set.tashkeel,
+                        if (atCursor) Modifier.onGloballyPositioned {
                             spot.id = i; spot.top = it.positionInRoot().y; spot.bottom = spot.top + it.size.height
                         } else Modifier,
                         hold = w.seg == holdSeg && !w.prior && !w.revealed)

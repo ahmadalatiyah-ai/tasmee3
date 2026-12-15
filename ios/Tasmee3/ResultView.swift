@@ -125,19 +125,21 @@ struct ResultView: View {
     /// One segment, with the words to look at coloured.
     private func segRow(_ seg: Int) -> some View {
         let ws = session.words.filter { $0.seg == seg }
+        let quran = ws.contains { !$0.shown.isEmpty }
         let weak = Set(weakIDs)
         let line = ws.reduce(Text("")) { acc, w in
+            if w.glue { return acc }
             let c: Color
             if session.errAt.contains(w.id) { c = Theme.red }
             else if w.state == .missed { c = Theme.orange }
             else if w.revealed { c = Theme.weakInk }
             else if w.opt { c = Theme.optional }
             else { c = Theme.ink.opacity(weak.contains(w.id) ? 1 : 0.75) }
-            return acc + Text(w.txt + " ").foregroundColor(c)
+            return acc + Text(w.display + " ").foregroundColor(c)
         }
         return VStack(alignment: .leading, spacing: 4) {
             Text("مقطع \(arNum(seg + 1))").font(.system(size: 12)).foregroundColor(Theme.sub)
-            line.font(Theme.text(20)).lineSpacing(2)
+            line.font(quran ? Theme.quran(20) : Theme.text(20)).lineSpacing(2)
             ForEach(voice.runs(ws.map(\.id).filter(weak.contains)), id: \.self) { runRow($0) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

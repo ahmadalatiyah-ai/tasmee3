@@ -120,7 +120,7 @@ private fun SegmentRow(model: AppModel, s: Session, seg: Int, weak: List<Int>) {
     Column(Modifier.padding(top = 12.dp)) {
         Text("مقطع ${arNum(seg + 1)}", color = Theme.sub, fontSize = 12.sp)
         Text(buildAnnotatedString {
-            for (w in s.words) if (w.seg == seg) {
+            for (w in s.words) if (w.seg == seg && !w.glue) {
                 val c = when {
                     w.id in s.errAt -> Theme.red
                     w.state == WState.MISSED -> Theme.orange
@@ -128,9 +128,9 @@ private fun SegmentRow(model: AppModel, s: Session, seg: Int, weak: List<Int>) {
                     w.opt -> Theme.optional
                     else -> Theme.ink.copy(alpha = 0.75f)
                 }
-                withStyle(SpanStyle(c)) { append(w.txt + " ") }
+                withStyle(SpanStyle(c)) { append(w.display + " ") }
             }
-        }, fontFamily = Theme.amiri, fontSize = 20.sp, lineHeight = 36.sp)
+        }, fontFamily = if (s.words.any { it.seg == seg && it.shown.isNotEmpty() }) Theme.amiriQuran else Theme.amiri, fontSize = 20.sp, lineHeight = 36.sp)
         for (run in model.voice.runs(weak)) RunRow(model, s, run)
         HairLine(Modifier.padding(top = 8.dp))
     }

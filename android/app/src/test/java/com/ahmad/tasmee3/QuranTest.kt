@@ -63,6 +63,20 @@ class QuranTest {
         }
     }
 
+    /** Every word has its Uthmani form on screen, or is written together with the word before
+     *  it («يَـٰٓأَيُّهَا»); none falls back to the plain script. */
+    @Test fun uthmaniForEveryWord() {
+        var glued = 0
+        for (t in built) {
+            val words = Session.wordsOf(t)
+            assertTrue(t.title, words.all { it.shown.isNotEmpty() || it.glue })
+            assertTrue(t.title, words.firstOrNull()?.glue != true)
+            glued += words.count { it.glue }
+        }
+        assertEquals(2 * 367, glued)   // each glued word once in its surah and once in its juz'
+        assertTrue(file.getString("notice_uthmani").contains("Tanzil Quran Text (Uthmani"))
+    }
+
     /** Read right, each surah is finished with every word heard, in the strict way too. */
     @Test fun readRightEachIsFinished() {
         for (strict in listOf(false, true)) for (t in all) {

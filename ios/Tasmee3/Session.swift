@@ -22,6 +22,12 @@ struct Word: Identifiable, Equatable {
     var gid = 0
     /// Read in an earlier sitting (restored), so it doesn't count in this sitting's numbers.
     var prior = false
+    /// How the word is written on screen when that differs from `txt`, which is what is
+    /// matched against speech: the Qur'an is shown in the Uthmani script.
+    var shown = ""
+    /// Written together with the word before it on screen (Uthmani «يَـٰٓأَيُّهَا» for «يَا أَيُّهَا»).
+    var glue = false
+    var display: String { shown.isEmpty ? txt : shown }
 }
 
 struct TextItem: Codable, Identifiable {
@@ -34,6 +40,9 @@ struct TextItem: Codable, Identifiable {
     var marks: [Int]? = nil
     var heads: [String]? = nil
     var part: Int? = nil
+    /// The lines in the Uthmani script, one token for each word of `lines` ("+" for a word
+    /// written together with the one before, a no-break space inside a token before a pause mark).
+    var shown: [String]? = nil
     var id: String { title }
 }
 
@@ -136,6 +145,9 @@ final class Session: ObservableObject {
             let lineStart = out.count
             let spaced = line.replacingOccurrences(of: "[", with: " [ ")
                              .replacingOccurrences(of: "]", with: " ] ")
+            // The Uthmani tokens, used only when there is exactly one for each word.
+            var disp = item.shown.flatMap { si < $0.count ? $0[si].split(separator: " ").map(String.init) : nil } ?? []
+            if disp.count != AR.tokens(spaced).filter({ $0 != "[" && $0 != "]" && !AR.norm($0).isEmpty }).count { disp = [] }
             for tok in AR.tokens(spaced) {
                 let t = tok
                 if t == "[" { opt = true; pendingOpen = true; continue }
@@ -148,6 +160,10 @@ final class Session: ObservableObject {
                 let n = AR.norm(t)
                 if n.isEmpty { continue }
                 var w = Word(id: out.count, seg: si, txt: t, n: n, opt: opt)
+                if !disp.isEmpty {
+                    let d = disp[out.count - lineStart]
+                    if d == "+" { w.glue = true } else { w.shown = d }
+                }
                 w.gid = gid; gid += 1
                 if pendingOpen { w.open = true; pendingOpen = false }
                 out.append(w)
