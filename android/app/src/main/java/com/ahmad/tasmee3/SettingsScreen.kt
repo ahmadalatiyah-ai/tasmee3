@@ -109,6 +109,8 @@ fun SettingsScreen(model: AppModel) {
                 val uri = LocalUriHandler.current
                 Card { LinkRow("نص القرآن الكريم من مشروع تنزيل (tanzil.net)", Theme.ink) { uri.openUri("https://tanzil.net") } }
                 Text("نُقل كما هو دون تغيير، وفق شروط المشروع.", color = Theme.sub, fontSize = 12.5.sp, lineHeight = 18.sp)
+                Card { LinkRow("نص الصحيفة السجادية من ويكي مصدر", Theme.ink) { uri.openUri("https://ar.wikisource.org/wiki/%D8%A7%D9%84%D8%B5%D8%AD%D9%8A%D9%81%D8%A9_%D8%A7%D9%84%D8%B3%D8%AC%D8%A7%D8%AF%D9%8A%D8%A9") } }
+                Text("نُقل كما هو، وكُتبت الواو متصلة بما بعدها.", color = Theme.sub, fontSize = 12.5.sp, lineHeight = 18.sp)
             }
             Section("مساعدة") {
                 Card {

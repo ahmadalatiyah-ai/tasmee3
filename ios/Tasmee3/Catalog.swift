@@ -101,9 +101,15 @@ enum Catalog {
 
     /// The Qur'an, from the Tanzil Project (tanzil.net), copied verbatim as its terms ask; the
     /// notice is kept in quran.json. Always shown, whatever list has been published.
-    static func quran() -> [TextItem] {
+    static func quran() -> [TextItem] { items("quran") }
+
+    /// al-Sahifa al-Sajjadiyya, its 54 du'as, from Arabic Wikisource; see sahifa.json for what was
+    /// done to it. Always shown, whatever list has been published.
+    static func sahifa() -> [TextItem] { items("sahifa") }
+
+    private static func items(_ file: String) -> [TextItem] {
         struct File: Decodable { let items: [TextItem] }
-        return Bundle.main.url(forResource: "quran", withExtension: "json")
+        return Bundle.main.url(forResource: file, withExtension: "json")
             .flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode(File.self, from: $0) }?.items ?? []
     }
 
