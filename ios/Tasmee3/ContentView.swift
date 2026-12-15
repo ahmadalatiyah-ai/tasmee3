@@ -40,22 +40,25 @@ struct ContentView: View {
     var body: some View {
         ZStack {
             Theme.bg.ignoresSafeArea()
+            // The lists stay underneath while reading, so coming back finds them where they were left.
+            VStack(spacing: 0) {
+                if inHadith {
+                    HadithView(refresh: refresh, query: $hadithQuery, cat: $hadithCat,
+                               onTest: { speech.stop(); quiz = QuizStart(hadith: $0) },
+                               onPlan: { account.sync() }) { open($0.item, hadith: $0) }
+                } else { home }
+                bottomBar
+            }
+            .opacity(reading ? 0 : 1)
+            .allowsHitTesting(!reading)
+            .accessibilityHidden(reading)
             if reading, let t = current {
                 ReadingView(session: session, speech: speech, voice: voice, item: t, hadith: hadith, refresh: refresh,
                             onTest: { quiz = QuizStart(text: t, range: $0) }) {
                     withAnimation(.easeInOut(duration: 0.25)) { reading = false; refresh += 1 }
                 }
+                .background(Theme.bg.ignoresSafeArea())
                 .transition(.move(edge: .leading))
-            } else {
-                VStack(spacing: 0) {
-                    if inHadith { 
-                        HadithView(refresh: refresh, query: $hadithQuery, cat: $hadithCat,
-                                   onTest: { speech.stop(); quiz = QuizStart(hadith: $0) },
-                                   onPlan: { account.sync() }) { open($0.item, hadith: $0) }
-                    } else { home }
-                    bottomBar
-                }
-                .transition(.move(edge: .trailing))
             }
         }
         .foregroundColor(Theme.ink)
@@ -188,7 +191,6 @@ struct ContentView: View {
                     }
                 }
                 .padding(.bottom, 30)
-                .id(refresh)
             }
             // Another category starts from its top.
             .id(cat)
