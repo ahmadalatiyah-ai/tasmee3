@@ -228,6 +228,7 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, modifier: 
             val si = now.words.getOrNull(range.first)?.seg ?: -1
             val mark = item.marks?.getOrNull(si) ?: 0
             item.heads?.getOrNull(si)?.takeIf { it.isNotEmpty() }?.let { SurahHead(it) }
+            item.notes?.getOrNull(si)?.takeIf { it.isNotEmpty() }?.let { LineNote(it) }
             WordFlow(Modifier.fillMaxWidth().then(if (model.peek && cursor in range) Modifier.drawBehind {
                 val x = 10.dp.toPx()
                 val y = 3.dp.toPx()

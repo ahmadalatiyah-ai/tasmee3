@@ -431,8 +431,10 @@ struct ReadingView: View {
         let si = ids.first.map { session.words[$0].seg } ?? -1
         let mark = item.marks.flatMap { si >= 0 && si < $0.count ? $0[si] : nil } ?? 0
         let head = item.heads.flatMap { si >= 0 && si < $0.count ? $0[si] : nil } ?? ""
+        let note = item.notes.flatMap { si >= 0 && si < $0.count ? $0[si] : nil } ?? ""
         return VStack(spacing: 12) {
             if !head.isEmpty { SurahHead(title: head) }
+            if !note.isEmpty { LineNote(text: note) }
             FlowLayout(spacing: 7, lineSpacing: 2) {
                 ForEach(ids.filter { !session.words[$0].glue }, id: \.self) { i in wordView(i).id(i) }
                 // The ayah's number, as in the mushaf: always shown, never read.

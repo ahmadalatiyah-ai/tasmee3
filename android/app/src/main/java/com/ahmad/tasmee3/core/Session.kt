@@ -48,6 +48,9 @@ data class TextItem(
      *  together with the one before, a no-break space inside a token before a pause mark). */
     val shown: List<String>? = null,
     val shownAlt: List<String>? = null,
+    /** Instructions and narrations around a du'a or ziyara (from Haqibat al-Mumin), shown in small
+     *  type above the line they go before, and never read: one for each line, "" for none. */
+    val notes: List<String>? = null,
 )
 
 /**

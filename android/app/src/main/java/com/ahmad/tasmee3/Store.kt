@@ -269,6 +269,10 @@ object Texts {
      *  done to it. Always shown, whatever list has been published. */
     fun sahifa(context: Context): List<TextItem> = items(context, "sahifa.json")
 
+    /** The du'as and ziyarat of the Ma'sumin from Haqibat al-Mumin (hmomen.com), by its makers'
+     *  leave; see haqiba.json for what was done to them. Always shown, whatever list has been published. */
+    fun haqiba(context: Context): List<TextItem> = items(context, "haqiba.json")
+
     private fun items(context: Context, file: String): List<TextItem> = runCatching {
         parse(JSONObject(context.assets.open(file).bufferedReader().use { it.readText() }).getJSONArray("items").toString())
     }.getOrDefault(emptyList())
@@ -280,9 +284,11 @@ object Texts {
             val l = o.getJSONArray("lines")
             val sh = o.optJSONArray("shown")
             val alt = o.optJSONArray("shownAlt")
+            val nt = o.optJSONArray("notes")
             TextItem(o.getString("cat"), o.getString("title"), List(l.length()) { l.getString(it) },
                 shown = sh?.let { a2 -> List(a2.length()) { a2.getString(it) } },
-                shownAlt = alt?.let { a2 -> List(a2.length()) { a2.getString(it) } })
+                shownAlt = alt?.let { a2 -> List(a2.length()) { a2.getString(it) } },
+                notes = nt?.let { a2 -> List(a2.length()) { a2.getString(it) } })
         }
     }
 }

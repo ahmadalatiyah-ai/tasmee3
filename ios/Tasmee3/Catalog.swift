@@ -155,6 +155,10 @@ enum Catalog {
     /// done to it. Always shown, whatever list has been published.
     static func sahifa() -> [TextItem] { items("sahifa") }
 
+    /// The du'as and ziyarat of the Ma'sumin from Haqibat al-Mumin (hmomen.com), by its makers'
+    /// leave; see haqiba.json for what was done to them. Always shown, whatever list has been published.
+    static func haqiba() -> [TextItem] { items("haqiba") }
+
     private static func items(_ file: String) -> [TextItem] {
         struct File: Decodable { let items: [TextItem] }
         return Bundle.main.url(forResource: file, withExtension: "json")
