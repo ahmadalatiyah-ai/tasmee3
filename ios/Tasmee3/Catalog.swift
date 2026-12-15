@@ -99,7 +99,7 @@ enum Catalog {
             .flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode([TextItem].self, from: $0) }
     }
 
-    /// Juz' Amma, from the Tanzil Project (tanzil.net), copied verbatim as its terms ask; the
+    /// The Qur'an, from the Tanzil Project (tanzil.net), copied verbatim as its terms ask; the
     /// notice is kept in quran.json. Always shown, whatever list has been published.
     static func quran() -> [TextItem] {
         struct File: Decodable { let items: [TextItem] }
