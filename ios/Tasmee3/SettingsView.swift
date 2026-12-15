@@ -9,7 +9,7 @@ enum Pref {
     static let tashkeel = "showTashkeel"
     static let haptics = "haptics"
     static let reveal = "revealMode"      // "word" or "sentence"
-    /// The Qur'an's font: "madina", "taha" (Uthman Taha) or "amiri".
+    /// The Qur'an's font: "madina" or "amiri".
     static let quranFont = "quranFont"
 }
 
@@ -86,8 +86,7 @@ struct SettingsView: View {
 
                     section("خط القرآن الكريم") {
                         HStack(spacing: 6) {
-                            segButton("مصحف المدينة", on: quranFont == "madina") { quranFont = "madina" }
-                            segButton("عثمان طه", on: quranFont == "taha") { quranFont = "taha" }
+                            segButton("مصحف المدينة", on: quranFont != "amiri") { quranFont = "madina" }
                             segButton("أميري", on: quranFont == "amiri") { quranFont = "amiri" }
                         }
                         .padding(6)
