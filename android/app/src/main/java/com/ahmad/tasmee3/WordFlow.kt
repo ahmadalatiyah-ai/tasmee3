@@ -3,6 +3,7 @@ package com.ahmad.tasmee3
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +29,11 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.ahmad.tasmee3.core.arNum
 import com.ahmad.tasmee3.core.AR
 import com.ahmad.tasmee3.core.WState
 import com.ahmad.tasmee3.core.Word
@@ -143,3 +149,22 @@ fun WordView(
 
 @Composable
 private fun Bracket(b: String) = Text(b, color = Theme.optional, fontSize = with(LocalDensity.current) { 24.dp.toSp() }, modifier = Modifier.padding(horizontal = 2.dp))
+
+/** The end-of-ayah sign with its number, as printed in the mushaf (Amiri draws U+06DD around
+ *  the digits that follow it). */
+@Composable
+fun AyahMark(n: Int, size: Float) {
+    val fontSize = with(LocalDensity.current) { size.dp.toSp() }
+    Box(Modifier.height((size * 1.7f).dp).semantics { contentDescription = "الآية ${arNum(n)}" }, contentAlignment = Alignment.Center) {
+        Text("\u06DD" + arNum(n), color = Theme.gold, fontFamily = Theme.amiri, fontSize = fontSize, softWrap = false)
+    }
+}
+
+/** The name of a surah where it begins inside a juz'. */
+@Composable
+fun SurahHead(title: String) {
+    Box(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 12.dp).border(1.2.dp, Theme.gold.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+        .padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+        Text(title, color = Theme.teal, fontFamily = Theme.amiri, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+    }
+}

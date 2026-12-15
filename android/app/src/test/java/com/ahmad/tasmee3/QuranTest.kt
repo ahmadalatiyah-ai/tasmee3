@@ -28,6 +28,41 @@ class QuranTest {
         assertTrue(all.none { it.title in others })
     }
 
+    private val built = Texts.quranFrom(File("../../ios/Tasmee3/quran.json").readText())
+    private val parts = built.filter { it.part > 0 }
+
+    /** Every ayah has its number, counting from 1 in each surah; a basmala line has none. */
+    @Test fun ayahNumbers() {
+        val surahs = built.filter { it.part == 0 }
+        assertEquals(114, surahs.size)
+        surahs.forEachIndexed { k, s ->
+            val m = s.marks!!
+            val first = if (k == 0 || k == 8) 1 else 0
+            assertEquals(s.title, (first until first + m.size).toList(), m)
+        }
+        assertEquals(6236, surahs.sumOf { s -> s.marks!!.count { it > 0 } })
+    }
+
+    /** The thirty ajza' hold the whole Qur'an once, in order, each starting where it should. */
+    @Test fun thirtyAjzaa() {
+        assertEquals(30, parts.size)
+        assertEquals((1..30).toList(), parts.map { it.part })
+        assertEquals(all.flatMap { it.lines }, parts.flatMap { it.lines })
+        assertEquals("الجزء الثلاثون", parts.last().title)
+        assertEquals(listOf("سورة الفاتحة", "سورة البقرة"), parts[0].heads!!.filter { it.isNotEmpty() })
+        assertEquals("سورة البقرة" to 142, parts[1].heads!![0] to parts[1].marks!![0])
+        assertEquals("سورة النبأ" to 0, parts[29].heads!![0] to parts[29].marks!![0])
+        assertEquals(37, parts[29].heads!!.count { it.isNotEmpty() })
+        val others = all.map { it.title } + Texts.parse(File("../../ios/Tasmee3/texts.json").readText()).map { it.title }
+        assertTrue(parts.none { it.title in others })
+        for (t in parts) {
+            val s = Session().apply { load(t, null); taskStarted() }
+            val said = s.words.map { AR.stripDiacritics(it.txt) }
+            for (n in 1..said.size) s.feed(said.take(n), n == said.size)
+            assertTrue(t.title, s.finished && s.errs == 0 && s.missedCount == 0)
+        }
+    }
+
     /** Read right, each surah is finished with every word heard, in the strict way too. */
     @Test fun readRightEachIsFinished() {
         for (strict in listOf(false, true)) for (t in all) {

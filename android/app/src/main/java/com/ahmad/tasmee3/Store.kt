@@ -214,7 +214,49 @@ object Texts {
      * The Qur'an, from the Tanzil Project (tanzil.net), copied verbatim as its terms ask; the
      * notice is kept in quran.json. Always shown, whatever list has been published.
      */
-    fun quran(context: Context): List<TextItem> = items(context, "quran.json")
+    fun quran(context: Context): List<TextItem> =
+        runCatching { quranFrom(context.assets.open("quran.json").bufferedReader().use { it.readText() }) }.getOrDefault(emptyList())
+
+    val juzNames = listOf("الأول", "الثاني", "الثالث", "الرابع", "الخامس", "السادس", "السابع", "الثامن", "التاسع", "العاشر",
+        "الحادي عشر", "الثاني عشر", "الثالث عشر", "الرابع عشر", "الخامس عشر", "السادس عشر", "السابع عشر", "الثامن عشر",
+        "التاسع عشر", "العشرون", "الحادي والعشرون", "الثاني والعشرون", "الثالث والعشرون", "الرابع والعشرون",
+        "الخامس والعشرون", "السادس والعشرون", "السابع والعشرون", "الثامن والعشرون", "التاسع والعشرون", "الثلاثون")
+
+    /**
+     * The 114 surahs with their ayah numbers, then the thirty ajza' built from them, as
+     * Catalog.quran() does on iOS. Each line is one ayah; every surah but al-Fatiha (whose
+     * basmala is its first ayah) and al-Tawba (which has none) starts with its basmala on a
+     * line of its own, and a basmala goes with the ayah after it.
+     */
+    fun quranFrom(json: String): List<TextItem> {
+        val o = JSONObject(json)
+        val surahs = parse(o.getJSONArray("items").toString()).mapIndexed { k, s ->
+            val basmala = k != 0 && k != 8
+            s.copy(marks = s.lines.indices.map { if (basmala) it else it + 1 })
+        }
+        val j = o.optJSONArray("juz") ?: return surahs
+        val starts = List(j.length()) { val p = j.getJSONArray(it); p.getInt(0) to p.getInt(1) }
+        if (surahs.isEmpty() || starts.size != juzNames.size) return surahs
+        fun before(a: Pair<Int, Int>, b: Pair<Int, Int>) = a.first < b.first || (a.first == b.first && a.second < b.second)
+        val parts = starts.indices.map { n ->
+            val from = starts[n]
+            val to = starts.getOrElse(n + 1) { surahs.size + 1 to 1 }
+            val lines = mutableListOf<String>(); val marks = mutableListOf<Int>(); val heads = mutableListOf<String>()
+            for (s in from.first..minOf(to.first, surahs.size)) {
+                val sur = surahs[s - 1]
+                var first = true
+                sur.lines.forEachIndexed { i, line ->
+                    val m = sur.marks!![i]
+                    val at = s to maxOf(m, 1)
+                    if (before(at, from) || !before(at, to)) return@forEachIndexed
+                    lines += line; marks += m; heads += if (first) sur.title else ""
+                    first = false
+                }
+            }
+            TextItem(surahs[0].cat, "الجزء " + juzNames[n], lines, marks, heads, n + 1)
+        }
+        return surahs + parts
+    }
 
     /** al-Sahifa al-Sajjadiyya, its 54 du'as, from Arabic Wikisource; see sahifa.json for what was
      *  done to it. Always shown, whatever list has been published. */

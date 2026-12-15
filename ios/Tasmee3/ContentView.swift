@@ -30,6 +30,8 @@ struct ContentView: View {
     @State private var query = ""
     @State private var favs = Favourites.all
     @State private var cat = "الكل"
+    /// Under «القرآن الكريم»: the ajza' rather than the surahs.
+    @AppStorage("quranByJuz") private var byJuz = false
     /// Bumped when coming back from reading, so saved progress shows on the list.
     @State private var refresh = 0
     /// A newer list was downloaded while reading; it shows once the reader is back.
@@ -144,6 +146,8 @@ struct ContentView: View {
         let q = AR.stripDiacritics(query).trimmingCharacters(in: .whitespaces)
         let list = cat == "المفضلة" ? favs.compactMap { f in texts.first { $0.title == f } } : texts
         return list.filter { t in
+            // A juz' repeats surahs, so the ajza' have their own list under the Qur'an.
+            (t.part == nil ? !(cat == "القرآن الكريم" && byJuz) : cat == "القرآن الكريم" ? byJuz : cat != "الكل" || !q.isEmpty) &&
             (cat == "الكل" || cat == "المفضلة" || t.cat == cat || (cat == "نصوصي" && isUser(t))) &&
             (q.isEmpty || AR.stripDiacritics(t.title).contains(q))
         }
@@ -174,6 +178,7 @@ struct ContentView: View {
             .padding(.horizontal, 20)
             .padding(.top, 12)
             catTabs
+            if cat == "القرآن الكريم" { quranModes }
 
             ScrollView {
                 VStack(spacing: 0) {
@@ -196,7 +201,7 @@ struct ContentView: View {
                 .padding(.bottom, 30)
             }
             // Another category starts from its top.
-            .id(cat)
+            .id(cat + (byJuz ? "·ج" : ""))
         }
     }
 
@@ -295,6 +300,34 @@ struct ContentView: View {
         .padding(.vertical, 12)
     }
 
+    /// Where a juz' begins: «من سورة البقرة ١٤٢».
+    private func juzStart(_ t: TextItem) -> String {
+        guard let h = t.heads?.first, let m = t.marks?.first else { return "" }
+        // The mark keeps the ayah number apart from the word count that follows it.
+        return "من \(h) \(arNum(max(m, 1)))\u{200F}"
+    }
+
+    /// السور or الأجزاء, under the Qur'an.
+    private var quranModes: some View {
+        HStack(spacing: 0) {
+            ForEach([false, true], id: \.self) { juz in
+                Button { byJuz = juz } label: {
+                    Text(juz ? "الأجزاء" : "السور")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(byJuz == juz ? Theme.bg : Theme.soft)
+                        .frame(maxWidth: .infinity, minHeight: 34)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(byJuz == juz ? Theme.teal : Color.clear))
+                        .contentShape(Rectangle())
+                }
+                .accessibilityAddTraits(byJuz == juz ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(RoundedRectangle(cornerRadius: 13).fill(Theme.card))
+        .padding(.horizontal, 20)
+        .padding(.bottom, 10)
+    }
+
     private func row(_ t: TextItem) -> some View {
         let total = wordCounts[t.title] ?? 0
         let p = Progress.pos(t.title), done = Progress.done(t.title)
@@ -304,7 +337,7 @@ struct ContentView: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     TitleText(t.title, 21).foregroundColor(Theme.ink)
-                    Text(total == 0 ? t.cat : cat == "الكل" || cat == "المفضلة" ? "\(t.cat) · \(arNum(total)) كلمة" : "\(arNum(total)) كلمة")
+                    Text((t.part == nil ? "" : juzStart(t) + " · ") + (total == 0 ? t.cat : cat == "الكل" || cat == "المفضلة" ? "\(t.cat) · \(arNum(total)) كلمة" : "\(arNum(total)) كلمة"))
                         .font(.system(size: 12.5)).foregroundColor(Theme.sub)
                 }
                 Spacer(minLength: 8)

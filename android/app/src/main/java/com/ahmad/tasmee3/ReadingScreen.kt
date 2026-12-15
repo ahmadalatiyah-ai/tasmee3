@@ -129,7 +129,7 @@ fun ReadingScreen(model: AppModel, item: TextItem) {
             model.scopeLabel?.let { Text(it, color = Theme.weakInk, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
             Text("${arNum(s.pos)}/${arNum(s.words.size)}", color = Theme.sub, fontSize = 13.sp)
         }
-        TextArea(model, weak, Modifier.weight(1f)) { reporting = it }
+        TextArea(model, item, weak, Modifier.weight(1f)) { reporting = it }
         Spacer(Modifier.fillMaxWidth().height(1.dp).background(Theme.hairline))
         Column(Modifier.padding(top = 10.dp, bottom = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
             Column(Modifier.padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -184,7 +184,7 @@ private fun Badge(text: String, color: Color, ground: Color) = Text(text, color 
 private class CursorSpot { var id = -1; var top = 0f; var bottom = 0f }
 
 @Composable
-private fun TextArea(model: AppModel, weak: Set<Int>, modifier: Modifier, onReport: (Word) -> Unit) {
+private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, modifier: Modifier, onReport: (Word) -> Unit) {
     var held by remember { mutableIntStateOf(-1) }
     val s = model.live.now
     val set = model.settings
@@ -224,6 +224,9 @@ private fun TextArea(model: AppModel, weak: Set<Int>, modifier: Modifier, onRepo
         itemsIndexed(segments, key = { _, r -> r.first }) { n, range ->
             if (n == 0) model.hadith?.let { Text(it.by, color = Theme.teal, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp)) }
             val now = model.live.now
+            val si = now.words.getOrNull(range.first)?.seg ?: -1
+            val mark = item.marks?.getOrNull(si) ?: 0
+            item.heads?.getOrNull(si)?.takeIf { it.isNotEmpty() }?.let { SurahHead(it) }
             WordFlow(Modifier.fillMaxWidth().then(if (model.peek && cursor in range) Modifier.drawBehind {
                 val x = 10.dp.toPx()
                 val y = 3.dp.toPx()
@@ -242,6 +245,8 @@ private fun TextArea(model: AppModel, weak: Set<Int>, modifier: Modifier, onRepo
                         hold = w.seg == holdSeg && !w.prior && !w.revealed)
                     }
                 }
+                // The ayah's number, as in the mushaf: always shown, never read.
+                if (mark > 0) AyahMark(mark, set.fontSize.toFloat())
             }
         }
         model.hadith?.let { item("src") { Text(it.src, color = Theme.sub, fontSize = 13.sp) } }

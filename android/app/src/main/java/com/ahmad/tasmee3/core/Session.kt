@@ -25,7 +25,15 @@ data class Word(
     val prior: Boolean = false,
 )
 
-data class TextItem(val cat: String, val title: String, val lines: List<String>)
+/**
+ * [marks], [heads] and [part] are for the Qur'an only (see Texts.quranFrom): the number of the
+ * ayah each line is (0 for a basmala line), shown after it and never read; the name of the
+ * surah that starts at a line, in a juz'; and which juz' this text is (0: not one).
+ */
+data class TextItem(
+    val cat: String, val title: String, val lines: List<String>,
+    val marks: List<Int>? = null, val heads: List<String>? = null, val part: Int = 0,
+)
 
 /**
  * One memorisation session: hidden words, matching against what the recogniser heard.

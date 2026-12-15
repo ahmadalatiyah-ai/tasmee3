@@ -86,6 +86,15 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     // Kept here so the list is as it was left after a reading.
     var query by mutableStateOf("")
     var cat by mutableStateOf(ALL)
+    private val ui = app.getSharedPreferences("ui", Application.MODE_PRIVATE)
+    /** Under «القرآن الكريم»: the ajza' rather than the surahs. */
+    var quranByJuz by mutableStateOf(ui.getBoolean("quranByJuz", false))
+        private set
+    fun byJuz(on: Boolean) {
+        if (on != quranByJuz) homeList.requestScrollToItem(0)
+        quranByJuz = on
+        ui.edit().putBoolean("quranByJuz", on).apply()
+    }
     val homeList = LazyListState()
 
     /** The narrations, beside the texts on the first screen. */
