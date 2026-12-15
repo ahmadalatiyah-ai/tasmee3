@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -103,6 +104,11 @@ fun SettingsScreen(model: AppModel) {
                     }
                 }
                 Text("إذا وجدت مشكلة في كلمة، فاضغط عليها مطوّلاً أثناء القراءة واختر «إبلاغ عن الكلمة».", color = Theme.sub, fontSize = 12.5.sp, lineHeight = 18.sp)
+            }
+            Section("المصادر") {
+                val uri = LocalUriHandler.current
+                Card { LinkRow("نص القرآن الكريم من مشروع تنزيل (tanzil.net)", Theme.ink) { uri.openUri("https://tanzil.net") } }
+                Text("نُقل كما هو دون تغيير، وفق شروط المشروع.", color = Theme.sub, fontSize = 12.5.sp, lineHeight = 18.sp)
             }
             Section("مساعدة") {
                 Card {

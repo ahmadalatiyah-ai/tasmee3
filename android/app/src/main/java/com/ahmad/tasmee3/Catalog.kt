@@ -120,7 +120,11 @@ class Catalog(private val context: Context) {
         })
     }.getOrNull()?.takeIf { it.items.isNotEmpty() }
 
-    fun load(): List<Entry> = saved()?.items ?: Texts.bundled(context).map { Entry(it, emptyList()) }
+    fun load(): List<Entry> {
+        val list = saved()?.items ?: Texts.bundled(context).map { Entry(it, emptyList()) }
+        val have = list.map { it.text.title }.toSet()
+        return list + Texts.quran(context).filter { it.title !in have }.map { Entry(it, emptyList()) }
+    }
 
     /**
      * Looks for a newer list and keeps it on the phone, whole or not at all. Only texts the
