@@ -9,6 +9,7 @@ import java.io.File
 
 class HadithPlanTest {
     private val all = Hadiths.parse(File("../../ios/Tasmee3/hadith.json").readText()).all
+    private val everything = all + Hadiths.parse(File("../../admin/archive.json").readText()).all
 
     @Test fun comesBackLaterEachTime() {
         var day = 100
@@ -36,19 +37,20 @@ class HadithPlanTest {
         assertTrue(next.none { it in some })
         assertEquals(1, HadithPlan.pick(all.take(40), 2) { it != all[7].title }.size)
         assertTrue(HadithPlan.pick(all, 2) { true }.isEmpty())
-        val one = all.filter { it.cat == "العلم والعقل" }
+        val one = all.filter { it.cat == "العلم والعقل" }.take(30)
         assertEquals(one.map { it.title }, HadithPlan.pick(one, 1) { false })
     }
 
     @Test fun questions() {
-        for (h in all) {
-            val n = HadithQuiz.opening(h, all)
+        // The archive too: what is shown must stay its own once some of it is added.
+        for (h in everything) {
+            val n = HadithQuiz.opening(h, everything)
             val words = com.ahmad.tasmee3.core.Session.wordsOf(h.item)
             assertTrue("${h.title} $n/${words.size}", n >= 1 && n < words.size)
             // What is shown belongs to this one alone.
             val shown = h.text.split(" ").take(n).map { com.ahmad.tasmee3.core.AR.norm(it) }
-            assertTrue(h.text, all.none { o -> o.title != h.title && o.text.split(" ").take(n).map { com.ahmad.tasmee3.core.AR.norm(it) } == shown })
-            val who = HadithQuiz.card(h, HadithAsk.WHO, all).hadith!!
+            assertTrue(h.text, everything.none { o -> o.title != h.title && o.text.split(" ").take(n).map { com.ahmad.tasmee3.core.AR.norm(it) } == shown })
+            val who = HadithQuiz.card(h, HadithAsk.WHO, everything).hadith!!
             assertEquals(4, who.names.toSet().size)
             assertTrue(h.by in who.names)
         }

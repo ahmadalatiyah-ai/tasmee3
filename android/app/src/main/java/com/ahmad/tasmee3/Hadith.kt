@@ -67,7 +67,31 @@ class Hadiths(val top: Hadith, val all: List<Hadith>) {
             return Hadiths(one(o.getJSONObject("top")), List(a.length()) { one(a.getJSONObject(it)) })
         }
 
-        fun load(context: Context) = parse(context.assets.open("hadith.json").bufferedReader().use { it.readText() })
+        /** Those the app came with, and those added since from the control panel's archive. */
+        fun load(context: Context): Hadiths {
+            val mine = parse(context.assets.open("hadith.json").bufferedReader().use { it.readText() })
+            val have = mine.all.map { it.title }.toSet()
+            val added = runCatching { parse(JSONObject(added(context).readText()).put("top", JSONObject(TOP)).toString()).all }.getOrDefault(emptyList())
+            return Hadiths(mine.top, mine.all + added.filter { it.title !in have })
+        }
+
+        private const val TOP = """{"by":"","text":"","src":""}"""
+        private fun added(context: Context) = java.io.File(context.filesDir, "hadith-added.json")
+
+        /**
+         * Looks for narrations added from the panel (published/hadith: {v, items}) and keeps
+         * them on the phone. True when they changed.
+         */
+        fun update(context: Context): Boolean = runCatching {
+            val json = Cloud.text("published/hadith", "json") ?: return false
+            val v = JSONObject(json).getInt("v")
+            val file = added(context)
+            if (file.exists() && runCatching { JSONObject(file.readText()).getInt("v") }.getOrNull() == v) return false
+            parse(JSONObject(json).put("top", JSONObject(TOP)).toString())
+            val next = java.io.File(file.path + ".new")
+            next.writeText(json)
+            next.renameTo(file)
+        }.getOrDefault(false)
     }
 }
 

@@ -89,7 +89,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val homeList = LazyListState()
 
     /** The narrations, beside the texts on the first screen. */
-    val hadiths by lazy { Hadiths.load(app) }
+    var hadiths by mutableStateOf(Hadiths.load(app))
+        private set
     var inHadith by mutableStateOf(false)
     val hadithList = LazyListState()
     var hadithQuery by mutableStateOf("")
@@ -154,6 +155,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun checkCatalog() {
         viewModelScope.launch {
             if (withContext(Dispatchers.IO) { catalog.update() }) { newList = true; showNewList() }
+            if (withContext(Dispatchers.IO) { Hadiths.update(getApplication()) }) hadiths = withContext(Dispatchers.IO) { Hadiths.load(getApplication()) }
         }
     }
 
