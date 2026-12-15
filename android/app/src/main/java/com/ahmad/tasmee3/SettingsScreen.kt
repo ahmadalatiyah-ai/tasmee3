@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -73,6 +74,11 @@ fun SettingsScreen(model: AppModel) {
                     }
                 }
             }
+            Section("خط القرآن الكريم") {
+                Segments(listOf(false to "مصحف المدينة", true to "أميري"), set.quranAmiri) { set.quranAmiri = it }
+                Text(if (set.quranAmiri) "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ" else "بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ", color = Theme.ink, fontFamily = Theme.quran(set.quranAmiri), fontSize = 24.sp,
+                    textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            }
             Section("الكشف بعد القراءة") {
                 Segments(listOf(false to "كلمة بكلمة", true to "الجملة كاملة"), set.bySentence) { set.bySentence = it }
                 Text(if (set.bySentence) "تظهر كلمات المقطع كلها بعد إتمامه، كي لا تراها أثناء القراءة." else "تظهر كل كلمة بعد أن تقرأها.",
@@ -108,7 +114,8 @@ fun SettingsScreen(model: AppModel) {
             Section("المصادر") {
                 val uri = LocalUriHandler.current
                 Card { LinkRow("نص القرآن الكريم من مشروع تنزيل (tanzil.net)", Theme.ink) { uri.openUri("https://tanzil.net") } }
-                Text("نُقل كما هو دون تغيير، وفق شروط المشروع.", color = Theme.sub, fontSize = 12.5.sp, lineHeight = 18.sp)
+                Text("نُقل كما هو دون تغيير، وفق شروط المشروع. ومنه الرسم العثماني بخط أميري.", color = Theme.sub, fontSize = 12.5.sp, lineHeight = 18.sp)
+                Card { LinkRow("الرسم العثماني وخطه من مجمع الملك فهد لطباعة المصحف الشريف", Theme.ink) { uri.openUri("https://qurancomplex.gov.sa/fonts") } }
                 Card { LinkRow("نص الصحيفة السجادية من ويكي مصدر", Theme.ink) { uri.openUri("https://ar.wikisource.org/wiki/%D8%A7%D9%84%D8%B5%D8%AD%D9%8A%D9%81%D8%A9_%D8%A7%D9%84%D8%B3%D8%AC%D8%A7%D8%AF%D9%8A%D8%A9") } }
                 Text("نُقل كما هو، وكُتبت الواو متصلة بما بعدها.", color = Theme.sub, fontSize = 12.5.sp, lineHeight = 18.sp)
             }

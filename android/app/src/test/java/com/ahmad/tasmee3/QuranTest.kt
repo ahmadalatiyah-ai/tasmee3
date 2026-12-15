@@ -70,10 +70,15 @@ class QuranTest {
         for (t in built) {
             val words = Session.wordsOf(t)
             assertTrue(t.title, words.all { it.shown.isNotEmpty() || it.glue })
+            assertTrue(t.title, words.all { it.glue || it.shownAlt.isNotEmpty() })
             assertTrue(t.title, words.firstOrNull()?.glue != true)
             glued += words.count { it.glue }
         }
-        assertEquals(2 * 367, glued)   // each glued word once in its surah and once in its juz'
+        assertEquals(2 * 368, glued)
+        // On screen, the Complex's text with its own sukun (ۡ); for Amiri, Tanzil's.
+        val fatiha = Session.wordsOf(built.first { it.title == "سورة الفاتحة" })
+        assertEquals("بِسۡمِ", fatiha[0].shown)
+        assertEquals("بِسْمِ", fatiha[0].shownAlt)   // each glued word once in its surah and once in its juz'
         assertTrue(file.getString("notice_uthmani").contains("Tanzil Quran Text (Uthmani"))
     }
 

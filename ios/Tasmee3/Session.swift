@@ -27,7 +27,11 @@ struct Word: Identifiable, Equatable {
     var shown = ""
     /// Written together with the word before it on screen (Uthmani «يَـٰٓأَيُّهَا» for «يَا أَيُّهَا»).
     var glue = false
+    /// The same in Tanzil's Uthmani text, for Amiri Quran, which doesn't draw every mark of the
+    /// Complex's text.
+    var shownAlt = ""
     var display: String { shown.isEmpty ? txt : shown }
+    func display(amiri: Bool) -> String { amiri && !shownAlt.isEmpty ? shownAlt : display }
 }
 
 struct TextItem: Codable, Identifiable {
@@ -43,6 +47,7 @@ struct TextItem: Codable, Identifiable {
     /// The lines in the Uthmani script, one token for each word of `lines` ("+" for a word
     /// written together with the one before, a no-break space inside a token before a pause mark).
     var shown: [String]? = nil
+    var shownAlt: [String]? = nil
     var id: String { title }
 }
 
@@ -146,8 +151,11 @@ final class Session: ObservableObject {
             let spaced = line.replacingOccurrences(of: "[", with: " [ ")
                              .replacingOccurrences(of: "]", with: " ] ")
             // The Uthmani tokens, used only when there is exactly one for each word.
+            let words = AR.tokens(spaced).filter({ $0 != "[" && $0 != "]" && !AR.norm($0).isEmpty }).count
             var disp = item.shown.flatMap { si < $0.count ? $0[si].split(separator: " ").map(String.init) : nil } ?? []
-            if disp.count != AR.tokens(spaced).filter({ $0 != "[" && $0 != "]" && !AR.norm($0).isEmpty }).count { disp = [] }
+            if disp.count != words { disp = [] }
+            var alt = item.shownAlt.flatMap { si < $0.count ? $0[si].split(separator: " ").map(String.init) : nil } ?? []
+            if disp.isEmpty || alt.count != words { alt = [] }
             for tok in AR.tokens(spaced) {
                 let t = tok
                 if t == "[" { opt = true; pendingOpen = true; continue }
@@ -163,6 +171,7 @@ final class Session: ObservableObject {
                 if !disp.isEmpty {
                     let d = disp[out.count - lineStart]
                     if d == "+" { w.glue = true } else { w.shown = d }
+                    if !alt.isEmpty, alt[out.count - lineStart] != "+" { w.shownAlt = alt[out.count - lineStart] }
                 }
                 w.gid = gid; gid += 1
                 if pendingOpen { w.open = true; pendingOpen = false }

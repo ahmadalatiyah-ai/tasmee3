@@ -258,7 +258,7 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, modifier: 
                         if (atCursor) Modifier.onGloballyPositioned {
                             spot.id = i; spot.top = it.positionInRoot().y; spot.bottom = spot.top + it.size.height
                         } else Modifier,
-                        hold = w.seg == holdSeg && !w.prior && !w.revealed)
+                        hold = w.seg == holdSeg && !w.prior && !w.revealed, amiri = set.quranAmiri)
                     }
                 }
                 // The ayah's number, as in the mushaf: always shown, never read.

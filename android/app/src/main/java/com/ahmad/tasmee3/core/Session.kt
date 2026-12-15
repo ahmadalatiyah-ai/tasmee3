@@ -28,8 +28,12 @@ data class Word(
     val shown: String = "",
     /** Written together with the word before it on screen (Uthmani «يَـٰٓأَيُّهَا» for «يَا أَيُّهَا»). */
     val glue: Boolean = false,
+    /** The same in Tanzil's Uthmani text, for Amiri Quran, which doesn't draw every mark of
+     *  the Complex's text. */
+    val shownAlt: String = "",
 ) {
     val display: String get() = shown.ifEmpty { txt }
+    fun display(amiri: Boolean): String = if (amiri && shownAlt.isNotEmpty()) shownAlt else display
 }
 
 /**
@@ -43,6 +47,7 @@ data class TextItem(
     /** The lines in the Uthmani script, one token for each word of [lines] ("+" for a word written
      *  together with the one before, a no-break space inside a token before a pause mark). */
     val shown: List<String>? = null,
+    val shownAlt: List<String>? = null,
 )
 
 /**
@@ -687,6 +692,7 @@ class Session {
                 // The Uthmani tokens, used only when there is exactly one for each word.
                 val disp = item.shown?.getOrNull(si)?.split(' ')
                     ?.takeIf { d -> d.size == toks.count { it.isNotEmpty() && it != "[" && it != "]" && AR.norm(it).isNotEmpty() } }
+                val alt = item.shownAlt?.getOrNull(si)?.split(' ')?.takeIf { disp != null && it.size == disp.size }
                 for (t in toks) {
                     if (t.isEmpty()) continue
                     if (t == "[") { opt = true; pendingOpen = true; continue }
@@ -700,7 +706,8 @@ class Session {
                     if (n.isEmpty()) continue
                     val d = disp?.get(out.size - lineStart)
                     out.add(Word(out.size, si, t, n, opt, open = pendingOpen, gid = gid,
-                        shown = if (d == null || d == "+") "" else d, glue = d == "+"))
+                        shown = if (d == null || d == "+") "" else d, glue = d == "+",
+                        shownAlt = alt?.get(out.size - lineStart)?.takeIf { it != "+" } ?: ""))
                     gid += 1
                     pendingOpen = false
                 }

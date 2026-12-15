@@ -4,7 +4,7 @@ package com.ahmad.tasmee3.core
 object AR {
     private fun isDia(c: Char): Boolean {
         val v = c.code
-        return v in 0x064B..0x065F || v == 0x0670 || v == 0x0640 || v in 0x06D6..0x06ED
+        return v in 0x064B..0x065F || v == 0x0670 || v == 0x0640 || v in 0x06D6..0x06ED || v in 0x08F0..0x08F2
     }
 
     /** Removes diacritics only, keeps spaces and letters (used for speech hints). */

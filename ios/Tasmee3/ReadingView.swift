@@ -19,7 +19,9 @@ struct WordView: View, Equatable {
     /// box turns into text.
     private var wordHeight: CGFloat { (size * 1.7).rounded() }
     private var textSize: CGFloat { size }
-    private var shownText: String { tashkeel ? word.display : AR.stripDiacritics(word.display) }
+    /// The Qur'an in Amiri Quran rather than the Madinah mushaf font.
+    var amiri = false
+    private var shownText: String { tashkeel ? word.display(amiri: amiri) : AR.stripDiacritics(word.display(amiri: amiri)) }
 
     var body: some View {
         HStack(spacing: 4) {
@@ -72,7 +74,7 @@ struct WordView: View, Equatable {
     /// over it and never takes part in layout, so uncovering a word cannot move anything.
     private var wordBody: some View {
         Text(shownText)
-            .font(word.shown.isEmpty ? Theme.text(textSize) : Theme.quran(textSize))
+            .font(word.shown.isEmpty ? Theme.text(textSize) : Theme.quran(textSize, amiri: amiri))
             .lineLimit(1)
             .fixedSize()
             .foregroundColor(textColor)
@@ -156,6 +158,7 @@ struct ReadingView: View {
     /// The size when two fingers came down, while they are pinching the text.
     @State private var pinchFrom: Double?
     @AppStorage(Pref.tashkeel) private var tashkeel = true
+    @AppStorage(Pref.quranAmiri) private var amiri = false
     @AppStorage(Pref.haptics) private var haptics = true
     @AppStorage(Pref.reveal) private var reveal = "word"
 
@@ -457,7 +460,7 @@ struct ReadingView: View {
         let hold = holdSeg == w.seg && !w.prior && !w.revealed
         return WordView(word: w, isCursor: cursor, hint: hint, peek: peek,
                         weak: highlightWeak && weakSet.contains(w.gid),
-                        size: fontSize, tashkeel: tashkeel, hold: hold)
+                        size: fontSize, tashkeel: tashkeel, hold: hold, amiri: amiri)
             .equatable()
             .contentShape(Rectangle())
             .contextMenu {
