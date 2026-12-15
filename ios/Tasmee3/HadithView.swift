@@ -176,7 +176,6 @@ struct HadithView: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 30)
-                .id(refresh)
             }
             // Another category starts from its top.
             .id(cat)
