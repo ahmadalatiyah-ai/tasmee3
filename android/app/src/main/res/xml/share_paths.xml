@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The picture of a narration being shared, handed to the chosen app by ShareCard.share. -->
+<paths>
+    <cache-path name="shared" path="shared/"/>
+</paths>
