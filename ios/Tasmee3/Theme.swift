@@ -46,14 +46,19 @@ enum Theme {
     }
 
     /// The Qur'an, in the font chosen in the settings (`Pref.quranFont`): the King Fahd
-    /// Complex's Hafs font (the Madinah mushaf), or Amiri Quran (SIL Open Font License).
-    /// Anything else, like "taha" from an earlier version, is the Madinah font.
+    /// Complex's Hafs font (the Madinah mushaf), DigitalKhatt New Madina (closest to the printed
+    /// mushaf; SIL Open Font License) or Amiri Quran (same licence). Anything else, like "taha"
+    /// from an earlier version, is the Madinah font.
     static func quran(_ size: CGFloat, font: String) -> Font {
-        .custom(font == "amiri" ? "AmiriQuran-Regular" : "KFGQPCHAFSUthmanicScript-Regula", size: size)
+        switch font {
+        case "amiri": return .custom("AmiriQuran-Regular", size: size)
+        case "khatt": return .custom("DigitalKhattNewMadina-Regular", size: size)
+        default: return .custom("KFGQPCHAFSUthmanicScript-Regula", size: size)
+        }
     }
 
     static func registerFonts() {
-        for name in ["Amiri-Regular", "Amiri-Bold", "AmiriQuran-Regular", "KFGQPC-Hafs-V30"] {
+        for name in ["Amiri-Regular", "Amiri-Bold", "AmiriQuran-Regular", "KFGQPC-Hafs-V30", "DigitalKhattNewMadina-VF"] {
             if let url = Bundle.main.url(forResource: name, withExtension: "ttf") {
                 CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
             }
