@@ -45,15 +45,14 @@ enum Theme {
         .custom(bold ? "Amiri-Bold" : "Amiri-Regular", size: size)
     }
 
-    /// The Qur'an, in the font chosen in the settings (`Pref.quranFont`): the King Fahd
-    /// Complex's Hafs font (the Madinah mushaf), DigitalKhatt New Madina (closest to the printed
-    /// mushaf; SIL Open Font License) or Amiri Quran (same licence). Anything else, like "taha"
-    /// from an earlier version, is the Madinah font.
+    /// The Qur'an, in the font chosen in the settings (`Pref.quranFont`): DigitalKhatt New Madina,
+    /// made to match the printed Madinah mushaf (SIL Open Font License; the default), the King Fahd
+    /// Complex's Hafs font ("hafs"), or Amiri Quran ("amiri"; SIL Open Font License).
     static func quran(_ size: CGFloat, font: String) -> Font {
         switch font {
         case "amiri": return .custom("AmiriQuran-Regular", size: size)
-        case "khatt": return .custom("DigitalKhattNewMadina-Regular", size: size)
-        default: return .custom("KFGQPCHAFSUthmanicScript-Regula", size: size)
+        case "hafs": return .custom("KFGQPCHAFSUthmanicScript-Regula", size: size)
+        default: return .custom("DigitalKhattNewMadina-Regular", size: size)
         }
     }
 

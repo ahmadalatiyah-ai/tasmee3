@@ -20,7 +20,7 @@ struct WordView: View, Equatable {
     private var wordHeight: CGFloat { (size * 1.7).rounded() }
     private var textSize: CGFloat { size }
     /// The Qur'an's font (`Pref.quranFont`).
-    var quranFont = "madina"
+    var quranFont = "khatt"
     private var shownText: String {
         let s = word.display(amiri: quranFont == "amiri")
         return tashkeel ? s : AR.stripDiacritics(s)
@@ -161,7 +161,7 @@ struct ReadingView: View {
     /// The size when two fingers came down, while they are pinching the text.
     @State private var pinchFrom: Double?
     @AppStorage(Pref.tashkeel) private var tashkeel = true
-    @AppStorage(Pref.quranFont) private var quranFont = "madina"
+    @AppStorage(Pref.quranFont) private var quranFont = "khatt"
     @AppStorage(Pref.haptics) private var haptics = true
     @AppStorage(Pref.reveal) private var reveal = "word"
 

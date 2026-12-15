@@ -115,8 +115,9 @@ class Settings(context: Context) {
 
     var fontSize by Kept(27, d::getInt) { k, v -> putInt(k, v) }
     var tashkeel by Kept(true, d::getBoolean) { k, v -> putBoolean(k, v) }
-    /** The Qur'an's font: "madina", "khatt" (DigitalKhatt) or "amiri". */
-    var quranFont by Kept("madina", { k, def -> d.getString(k, def) ?: def }) { k, v -> putString(k, v) }
+    /** The Qur'an's font: "khatt" (DigitalKhatt, the default), "hafs" (the Complex's Madinah
+     *  font) or "amiri". Older values ("madina", "taha") fall back to the default. */
+    var quranFont by Kept("khatt", { k, def -> d.getString(k, def) ?: def }) { k, v -> putString(k, v) }
     var haptics by Kept(true, d::getBoolean) { k, v -> putBoolean(k, v) }
     /** Show words only when their segment is finished, instead of one by one. */
     var bySentence by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }

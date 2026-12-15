@@ -9,7 +9,8 @@ enum Pref {
     static let tashkeel = "showTashkeel"
     static let haptics = "haptics"
     static let reveal = "revealMode"      // "word" or "sentence"
-    /// The Qur'an's font: "madina", "khatt" (DigitalKhatt) or "amiri".
+    /// The Qur'an's font: "khatt" (DigitalKhatt, the default), "hafs" (the Complex's Madinah
+    /// font) or "amiri". Older values ("madina", "taha") fall back to the default.
     static let quranFont = "quranFont"
 }
 
@@ -25,7 +26,7 @@ struct SettingsView: View {
     @AppStorage(Pref.tashkeel) private var tashkeel = true
     @AppStorage(Pref.haptics) private var haptics = true
     @AppStorage(Pref.reveal) private var reveal = "word"
-    @AppStorage(Pref.quranFont) private var quranFont = "madina"
+    @AppStorage(Pref.quranFont) private var quranFont = "khatt"
     @AppStorage(Look.key) private var look = Look.auto.rawValue
     @AppStorage(Tone.key) private var tone = true
     @AppStorage(Tone.errorKey) private var errorTone = false
@@ -86,8 +87,8 @@ struct SettingsView: View {
 
                     section("خط القرآن الكريم") {
                         HStack(spacing: 6) {
-                            segButton("مصحف المدينة", on: quranFont != "amiri" && quranFont != "khatt") { quranFont = "madina" }
-                            segButton("الخط الرقمي", on: quranFont == "khatt") { quranFont = "khatt" }
+                            segButton("الخط الرقمي", on: quranFont != "amiri" && quranFont != "hafs") { quranFont = "khatt" }
+                            segButton("مصحف المدينة", on: quranFont == "hafs") { quranFont = "hafs" }
                             segButton("أميري", on: quranFont == "amiri") { quranFont = "amiri" }
                         }
                         .padding(6)
