@@ -28,7 +28,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -111,16 +110,6 @@ fun SettingsScreen(model: AppModel) {
                     }
                 }
                 Text("إذا وجدت مشكلة في كلمة، فاضغط عليها مطوّلاً أثناء القراءة واختر «إبلاغ عن الكلمة».", color = Theme.sub, fontSize = 12.5.sp, lineHeight = 18.sp)
-            }
-            Section("المصادر") {
-                val uri = LocalUriHandler.current
-                Card { LinkRow("نص القرآن الكريم من مشروع تنزيل (tanzil.net)", Theme.ink) { uri.openUri("https://tanzil.net") } }
-                Text("نُقل كما هو دون تغيير، وفق شروط المشروع. ومنه الرسم العثماني بخط أميري.", color = Theme.sub, fontSize = 12.5.sp, lineHeight = 18.sp)
-                Card { LinkRow("الرسم العثماني وخطه من مجمع الملك فهد لطباعة المصحف الشريف", Theme.ink) { uri.openUri("https://qurancomplex.gov.sa/fonts") } }
-                Card { LinkRow("الخط الرقمي لمصحف المدينة (DigitalKhatt)", Theme.ink) { uri.openUri("https://github.com/DigitalKhatt/typesetting") } }
-                Card { LinkRow("نص الصحيفة السجادية من ويكي مصدر", Theme.ink) { uri.openUri("https://ar.wikisource.org/wiki/%D8%A7%D9%84%D8%B5%D8%AD%D9%8A%D9%81%D8%A9_%D8%A7%D9%84%D8%B3%D8%AC%D8%A7%D8%AF%D9%8A%D8%A9") } }
-                Text("نُقل كما هو، وكُتبت الواو متصلة بما بعدها.", color = Theme.sub, fontSize = 12.5.sp, lineHeight = 18.sp)
-                Card { LinkRow("أدعية المعصومين وزياراتهم من تطبيق «حقيبة المؤمن»، بإذن أصحابه", Theme.ink) { uri.openUri("https://hmomen.com") } }
             }
             Section("مساعدة") {
                 Card {
