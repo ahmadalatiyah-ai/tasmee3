@@ -7,7 +7,6 @@ enum Tone {
     static let key = "startTone"
     static var on: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
     static let length = 0.42
-    private static var player: AVAudioPlayer?
 
     /// Two soft notes, going up.
     private static let wav = make([(0.0, 659.26), (0.13, 987.77)], level: 0.3)
@@ -55,13 +54,18 @@ enum Tone {
         if UserDefaults.standard.bool(forKey: errorKey), errorSound != 0 { AudioServicesPlaySystemSound(errorSound) }
     }
 
-    /// Plays before the microphone opens, so it is never taken for the reader's voice. The
-    /// ambient category keeps it silent when the phone is on silent.
-    static func start(then go: @escaping () -> Void) {
-        guard on else { go(); return }
-        try? AVAudioSession.sharedInstance().setCategory(.ambient, options: .mixWithOthers)
-        player = try? AVAudioPlayer(data: wav)
-        player?.play()
-        DispatchQueue.main.asyncAfter(deadline: .now() + length) { player = nil; go() }
+    /// The same two notes as a system sound, which can play while the microphone is open.
+    private static let startSound: SystemSoundID = {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("start.wav")
+        var id: SystemSoundID = 0
+        guard (try? wav.write(to: url)) != nil else { return 0 }
+        AudioServicesCreateSystemSoundID(url as CFURL, &id)
+        return id
+    }()
+
+    /// Played once the microphone is already listening, so the first word said after it is
+    /// heard (it used to play first, and listening began about a second later). Silent on silent.
+    static func ready() {
+        if on, startSound != 0 { AudioServicesPlaySystemSound(startSound) }
     }
 }

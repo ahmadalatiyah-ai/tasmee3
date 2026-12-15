@@ -62,11 +62,8 @@ final class SpeechEngine: NSObject, ObservableObject {
                 self.status = "التعرف على الكلام غير متاح الآن (تحقق من الإنترنت)."
                 return
             }
-            Tone.start { [weak self] in
-                guard let self = self, asked == self.generation else { return }
-                self.starting = false
-                self.open()
-            }
+            self.starting = false
+            self.open()
         }
     }
 
@@ -95,6 +92,7 @@ final class SpeechEngine: NSObject, ObservableObject {
             self.listening = true
             self.status = "اقرأ الآن…"
             self.beginTask()
+            Tone.ready()
         } catch {
             self.status = "تعذّر تشغيل الميكروفون: \(error.localizedDescription)"
             self.stop()
