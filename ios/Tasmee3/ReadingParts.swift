@@ -69,18 +69,47 @@ final class ScrollTracker {
 }
 
 
-/// The end-of-ayah sign with its number, as printed in the mushaf (Amiri draws U+06DD
-/// around the digits that follow it).
+/// The ayah's number in a round ornamented sign, in the ink of the text, as in printed mushafs.
 struct AyahMark: View {
     let n: Int
     let size: CGFloat
     var body: some View {
-        Text("\u{06DD}" + arNum(n))
-            .font(Theme.text(size))
-            .foregroundColor(Theme.gold)
-            .fixedSize()
-            .frame(height: (size * 1.7).rounded())
-            .accessibilityLabel("الآية \(arNum(n))")
+        let d = (size * 1.18).rounded()
+        ZStack {
+            AyahRing().stroke(Theme.ink.opacity(0.8), lineWidth: max(0.9, size / 30))
+            Text(arNum(n))
+                .font(Theme.text(size * (n >= 100 ? 0.4 : 0.5), bold: true))
+                .foregroundColor(Theme.ink)
+                .fixedSize()
+                .offset(y: size * 0.03)
+        }
+        .frame(width: d, height: d)
+        .frame(height: (size * 1.7).rounded())
+        .accessibilityElement()
+        .accessibilityLabel("الآية \(arNum(n))")
+    }
+}
+
+/// Two rings, with small loops above and below and dots at the sides.
+struct AyahRing: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        let c = CGPoint(x: rect.midX, y: rect.midY)
+        let r = min(rect.width, rect.height) / 2 * 0.8
+        p.addEllipse(in: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r))
+        let r2 = r * 0.8
+        p.addEllipse(in: CGRect(x: c.x - r2, y: c.y - r2, width: 2 * r2, height: 2 * r2))
+        let l = r * 0.22
+        for dy in [-1.0, 1.0] {
+            let y = c.y + dy * (r + l * 0.55)
+            p.addEllipse(in: CGRect(x: c.x - l * 1.3, y: y - l * 0.7, width: l * 1.2, height: l * 1.4))
+            p.addEllipse(in: CGRect(x: c.x + l * 0.1, y: y - l * 0.7, width: l * 1.2, height: l * 1.4))
+        }
+        for dx in [-1.0, 1.0] {
+            let x = c.x + dx * (r + l * 0.5)
+            p.addEllipse(in: CGRect(x: x - l * 0.3, y: c.y - l * 0.3, width: l * 0.6, height: l * 0.6))
+        }
+        return p
     }
 }
 
