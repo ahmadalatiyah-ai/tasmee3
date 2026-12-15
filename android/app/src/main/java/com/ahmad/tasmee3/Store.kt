@@ -242,6 +242,7 @@ object Texts {
             val from = starts[n]
             val to = starts.getOrElse(n + 1) { surahs.size + 1 to 1 }
             val lines = mutableListOf<String>(); val marks = mutableListOf<Int>(); val heads = mutableListOf<String>()
+            val shown = mutableListOf<String>()
             for (s in from.first..minOf(to.first, surahs.size)) {
                 val sur = surahs[s - 1]
                 var first = true
@@ -250,10 +251,11 @@ object Texts {
                     val at = s to maxOf(m, 1)
                     if (before(at, from) || !before(at, to)) return@forEachIndexed
                     lines += line; marks += m; heads += if (first) sur.title else ""
+                    sur.shown?.getOrNull(i)?.let { shown += it }
                     first = false
                 }
             }
-            TextItem(surahs[0].cat, "الجزء " + juzNames[n], lines, marks, heads, n + 1)
+            TextItem(surahs[0].cat, "الجزء " + juzNames[n], lines, marks, heads, n + 1, shown.takeIf { it.size == lines.size })
         }
         return surahs + parts
     }
@@ -271,7 +273,9 @@ object Texts {
         return List(a.length()) { i ->
             val o = a.getJSONObject(i)
             val l = o.getJSONArray("lines")
-            TextItem(o.getString("cat"), o.getString("title"), List(l.length()) { l.getString(it) })
+            val sh = o.optJSONArray("shown")
+            TextItem(o.getString("cat"), o.getString("title"), List(l.length()) { l.getString(it) },
+                shown = sh?.let { a2 -> List(a2.length()) { a2.getString(it) } })
         }
     }
 }

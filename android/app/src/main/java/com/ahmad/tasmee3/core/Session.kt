@@ -23,7 +23,14 @@ data class Word(
     val gid: Int = 0,
     /** Read in an earlier sitting (restored), so it doesn't count in this sitting's numbers. */
     val prior: Boolean = false,
-)
+    /** How the word is written on screen when that differs from [txt], which is what is
+     *  matched against speech: the Qur'an is shown in the Uthmani script. */
+    val shown: String = "",
+    /** Written together with the word before it on screen (Uthmani «يَـٰٓأَيُّهَا» for «يَا أَيُّهَا»). */
+    val glue: Boolean = false,
+) {
+    val display: String get() = shown.ifEmpty { txt }
+}
 
 /**
  * [marks], [heads] and [part] are for the Qur'an only (see Texts.quranFrom): the number of the
@@ -33,6 +40,9 @@ data class Word(
 data class TextItem(
     val cat: String, val title: String, val lines: List<String>,
     val marks: List<Int>? = null, val heads: List<String>? = null, val part: Int = 0,
+    /** The lines in the Uthmani script, one token for each word of [lines] ("+" for a word written
+     *  together with the one before, a no-break space inside a token before a pause mark). */
+    val shown: List<String>? = null,
 )
 
 /**
@@ -673,7 +683,11 @@ class Session {
                 var opt = false
                 var pendingOpen = false
                 val lineStart = out.size
-                for (t in line.replace("[", " [ ").replace("]", " ] ").split(' ', '\n', '\t')) {
+                val toks = line.replace("[", " [ ").replace("]", " ] ").split(' ', '\n', '\t')
+                // The Uthmani tokens, used only when there is exactly one for each word.
+                val disp = item.shown?.getOrNull(si)?.split(' ')
+                    ?.takeIf { d -> d.size == toks.count { it.isNotEmpty() && it != "[" && it != "]" && AR.norm(it).isNotEmpty() } }
+                for (t in toks) {
                     if (t.isEmpty()) continue
                     if (t == "[") { opt = true; pendingOpen = true; continue }
                     if (t == "]") {
@@ -684,7 +698,9 @@ class Session {
                     }
                     val n = AR.norm(t)
                     if (n.isEmpty()) continue
-                    out.add(Word(out.size, si, t, n, opt, open = pendingOpen, gid = gid))
+                    val d = disp?.get(out.size - lineStart)
+                    out.add(Word(out.size, si, t, n, opt, open = pendingOpen, gid = gid,
+                        shown = if (d == null || d == "+") "" else d, glue = d == "+"))
                     gid += 1
                     pendingOpen = false
                 }

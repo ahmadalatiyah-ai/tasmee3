@@ -19,7 +19,7 @@ struct WordView: View, Equatable {
     /// box turns into text.
     private var wordHeight: CGFloat { (size * 1.7).rounded() }
     private var textSize: CGFloat { size }
-    private var shownText: String { tashkeel ? word.txt : AR.stripDiacritics(word.txt) }
+    private var shownText: String { tashkeel ? word.display : AR.stripDiacritics(word.display) }
 
     var body: some View {
         HStack(spacing: 4) {
@@ -72,7 +72,7 @@ struct WordView: View, Equatable {
     /// over it and never takes part in layout, so uncovering a word cannot move anything.
     private var wordBody: some View {
         Text(shownText)
-            .font(Theme.text(textSize))
+            .font(word.shown.isEmpty ? Theme.text(textSize) : Theme.quran(textSize))
             .lineLimit(1)
             .fixedSize()
             .foregroundColor(textColor)
@@ -415,7 +415,7 @@ struct ReadingView: View {
                 DispatchQueue.main.async { followCursor(c, proxy: proxy) }
             }
             .onAppear {
-                let c = session.cursor
+                let c = onScreen(session.cursor)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { proxy.scrollTo(c, anchor: UnitPoint(x: 0.5, y: 0.3)) }
             }
         }
@@ -428,7 +428,7 @@ struct ReadingView: View {
         return VStack(spacing: 12) {
             if !head.isEmpty { SurahHead(title: head) }
             FlowLayout(spacing: 7, lineSpacing: 2) {
-                ForEach(ids, id: \.self) { i in wordView(i).id(i) }
+                ForEach(ids.filter { !session.words[$0].glue }, id: \.self) { i in wordView(i).id(i) }
                 // The ayah's number, as in the mushaf: always shown, never read.
                 if mark > 0 { AyahMark(n: mark, size: fontSize) }
             }
@@ -441,9 +441,21 @@ struct ReadingView: View {
     }
 
     private func wordView(_ i: Int) -> some View {
-        let w = session.words[i]
+        var w = session.words[i]
+        // A word written together with this one on screen: shown as one, covered until both
+        // are read, and marked as the next word while either is.
+        var cursor = i == session.cursor
+        var j = i + 1
+        while j < session.words.count, session.words[j].glue {
+            let g = session.words[j]
+            cursor = cursor || j == session.cursor
+            if g.state == .bad || w.state == .bad { w.state = .bad }
+            else if g.state == .hidden { w.state = .hidden }
+            else if g.state == .missed { w.state = .missed }
+            j += 1
+        }
         let hold = holdSeg == w.seg && !w.prior && !w.revealed
-        return WordView(word: w, isCursor: i == session.cursor, hint: hint, peek: peek,
+        return WordView(word: w, isCursor: cursor, hint: hint, peek: peek,
                         weak: highlightWeak && weakSet.contains(w.gid),
                         size: fontSize, tashkeel: tashkeel, hold: hold)
             .equatable()
@@ -460,8 +472,16 @@ struct ReadingView: View {
         guard h > 0 else { return }
         if let f = tracker.cursorFrame, f.minY >= 0, f.maxY <= h * 0.8 { return }
         withAnimation(.easeInOut(duration: 0.35)) {
-            proxy.scrollTo(c, anchor: UnitPoint(x: 0.5, y: 0.25))
+            proxy.scrollTo(onScreen(c), anchor: UnitPoint(x: 0.5, y: 0.25))
         }
+    }
+
+    /// The word drawn on screen for word `c`: a word written together with the one before
+    /// it has no view of its own.
+    private func onScreen(_ c: Int) -> Int {
+        var c = c
+        while c > 0, c < session.words.count, session.words[c].glue { c -= 1 }
+        return c
     }
 
     // MARK: bottom

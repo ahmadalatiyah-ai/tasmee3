@@ -130,7 +130,7 @@ enum Catalog {
         return starts.indices.map { j in
             let from = (starts[j][0], starts[j][1])
             let to = j + 1 < starts.count ? (starts[j + 1][0], starts[j + 1][1]) : (surahs.count + 1, 1)
-            var lines: [String] = [], marks: [Int] = [], heads: [String] = []
+            var lines: [String] = [], marks: [Int] = [], heads: [String] = [], shown: [String] = []
             for s in from.0...min(to.0, surahs.count) {
                 let sur = surahs[s - 1]
                 var first = true
@@ -139,11 +139,13 @@ enum Catalog {
                     let at = (s, max(m, 1))
                     guard at >= from, at < to else { continue }
                     lines.append(line); marks.append(m)
+                    if let s = sur.shown, i < s.count { shown.append(s[i]) }
                     heads.append(first ? sur.title : "")
                     first = false
                 }
             }
-            return TextItem(cat: surahs[0].cat, title: "الجزء " + juzNames[j], lines: lines, marks: marks, heads: heads, part: j + 1)
+            return TextItem(cat: surahs[0].cat, title: "الجزء " + juzNames[j], lines: lines, marks: marks, heads: heads, part: j + 1,
+                            shown: shown.count == lines.count ? shown : nil)
         }
     }
 
