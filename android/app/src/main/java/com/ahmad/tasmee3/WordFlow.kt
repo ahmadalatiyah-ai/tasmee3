@@ -187,6 +187,12 @@ fun AyahMark(n: Int, size: Float) {
     }
 }
 
+@Composable
+fun LineNote(text: String) {
+    // An instruction or narration above a line (see TextItem.notes): small and grey, never read.
+    Text(text, color = Theme.sub, fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp))
+}
+
 /** The name of a surah where it begins inside a juz'. */
 @Composable
 fun SurahHead(title: String) {

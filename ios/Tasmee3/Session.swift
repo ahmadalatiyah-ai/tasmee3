@@ -48,6 +48,9 @@ struct TextItem: Codable, Identifiable {
     /// written together with the one before, a no-break space inside a token before a pause mark).
     var shown: [String]? = nil
     var shownAlt: [String]? = nil
+    /// Instructions and narrations around a du'a or ziyara (from Haqibat al-Mumin), shown in
+    /// small type above the line they go before, and never read: one for each line, "" for none.
+    var notes: [String]? = nil
     var id: String { title }
 }
 

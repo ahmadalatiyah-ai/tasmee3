@@ -428,7 +428,7 @@ struct ContentView: View {
             speech.status = "ملف texts.json غير موجود في المشروع"
         }
         let have = Set(bundled.map(\.title))
-        bundled += (Catalog.sahifa() + Catalog.quran()).filter { !have.contains($0.title) }
+        bundled += (Catalog.haqiba() + Catalog.sahifa() + Catalog.quran()).filter { !have.contains($0.title) }
         rebuild()
     }
 

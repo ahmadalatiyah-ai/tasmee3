@@ -152,6 +152,8 @@ struct SettingsView: View {
                             .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
                         Text("نُقل كما هو، وكُتبت الواو متصلة بما بعدها.")
                             .font(.system(size: 12.5)).foregroundColor(Theme.sub)
+                        Link(destination: URL(string: "https://hmomen.com")!) { linkRow("أدعية المعصومين وزياراتهم من تطبيق «حقيبة المؤمن»، بإذن أصحابه", "book") }
+                            .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
                     }
 
                     section("مساعدة") {

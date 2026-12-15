@@ -114,6 +114,19 @@ struct AyahRing: Shape {
 }
 
 /// The name of a surah where it begins inside a juz'.
+/// An instruction or narration above a line (see TextItem.notes): small and grey, never read.
+struct LineNote: View {
+    let text: String
+    var body: some View {
+        Text(text)
+            .font(Theme.text(15))
+            .foregroundColor(Theme.sub)
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 4)
+    }
+}
+
 struct SurahHead: View {
     let title: String
     var body: some View {

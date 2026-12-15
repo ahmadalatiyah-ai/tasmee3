@@ -120,6 +120,7 @@ fun SettingsScreen(model: AppModel) {
                 Card { LinkRow("الخط الرقمي لمصحف المدينة (DigitalKhatt)", Theme.ink) { uri.openUri("https://github.com/DigitalKhatt/typesetting") } }
                 Card { LinkRow("نص الصحيفة السجادية من ويكي مصدر", Theme.ink) { uri.openUri("https://ar.wikisource.org/wiki/%D8%A7%D9%84%D8%B5%D8%AD%D9%8A%D9%81%D8%A9_%D8%A7%D9%84%D8%B3%D8%AC%D8%A7%D8%AF%D9%8A%D8%A9") } }
                 Text("نُقل كما هو، وكُتبت الواو متصلة بما بعدها.", color = Theme.sub, fontSize = 12.5.sp, lineHeight = 18.sp)
+                Card { LinkRow("أدعية المعصومين وزياراتهم من تطبيق «حقيبة المؤمن»، بإذن أصحابه", Theme.ink) { uri.openUri("https://hmomen.com") } }
             }
             Section("مساعدة") {
                 Card {
