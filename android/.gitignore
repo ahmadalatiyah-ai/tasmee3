@@ -4,3 +4,8 @@ local.properties
 .kotlin/
 .idea/
 *.apk
+
+# Signing keys never go in the repository (see HANDBOOK.md)
+*.jks
+*.keystore
+keystore.properties

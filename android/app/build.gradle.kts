@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -21,6 +23,21 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
+    }
+    // The release key is kept outside the repository (see HANDBOOK.md): ~/.gradle/gradle.properties
+    // names its keystore.properties with tasmee3.signing=/path/to/keystore.properties.
+    val signing = (findProperty("tasmee3.signing") as String?)?.let { file(it) }?.takeIf { it.exists() }
+        ?.let { f -> Properties().apply { f.inputStream().use { load(it) } } }
+    signingConfigs {
+        if (signing != null) create("release") {
+            storeFile = file(signing.getProperty("storeFile"))
+            storePassword = signing.getProperty("storePassword")
+            keyAlias = signing.getProperty("keyAlias")
+            keyPassword = signing.getProperty("keyPassword")
+        }
+    }
+    buildTypes {
+        release { signingConfig = signingConfigs.findByName("release") }
     }
     buildFeatures { compose = true }
     compileOptions {
