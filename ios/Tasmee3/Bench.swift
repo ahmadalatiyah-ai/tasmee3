@@ -99,6 +99,15 @@ final class Bench: ObservableObject {
                     guard let b = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: k), (try? f.read(into: b, frameCount: k)) != nil else { break }
                     bufs.append(b)
                 }
+                // Three seconds of quiet after the piece, as after a reader's last word: with none
+                // the server leaves out the last words.
+                if mode.contains("quiet"), let z = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: step) {
+                    z.frameLength = step
+                    if let ch = z.floatChannelData {
+                        for c in 0..<Int(fmt.channelCount) { ch[c].update(repeating: 0, count: Int(step)) }
+                    }
+                    for _ in 0..<30 { bufs.append(z) }
+                }
                 let wait = UInt64(100_000_000 / pace)
                 Task.detached {
                     for b in bufs { req.append(b); try? await Task.sleep(nanoseconds: wait) }
