@@ -22,6 +22,36 @@ final class Bench: ObservableObject {
     private let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("bench")
 
+    private var lm: Any?
+
+    /// A custom language model for the on-device recogniser built from the whole Qur'an: every
+    /// ayah (long ones in pieces of twelve words) as a phrase it should expect.
+    @available(iOS 17, *)
+    static func quranModel(_ dir: URL) async throws -> SFSpeechLanguageModel.Configuration {
+        let base = dir.appendingPathComponent("lm")
+        try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        let asset = base.appendingPathComponent("quran.bin")
+        let config = SFSpeechLanguageModel.Configuration(languageModel: base.appendingPathComponent("LM"),
+                                                         vocabulary: base.appendingPathComponent("Vocab"))
+        if !FileManager.default.fileExists(atPath: asset.path) {
+            let url = Bundle.main.url(forResource: "quran", withExtension: "json")!
+            let doc = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
+            let data = SFCustomLanguageModelData(locale: Locale(identifier: "ar-SA"), identifier: "com.ahmad.tasmee3.quran", version: "1.0")
+            for item in doc["items"] as! [[String: Any]] {
+                for line in item["lines"] as! [String] {
+                    let w = line.replacingOccurrences(of: "[", with: " ").replacingOccurrences(of: "]", with: " ")
+                        .split(separator: " ").map { AR.stripDiacritics(String($0)) }.filter { !$0.isEmpty }
+                    for st in stride(from: 0, to: w.count, by: 12) {
+                        data.insert(phraseCount: .init(phrase: w[st..<min(w.count, st + 12)].joined(separator: " "), count: 10))
+                    }
+                }
+            }
+            try await data.export(to: asset)
+        }
+        try await SFSpeechLanguageModel.prepareCustomLanguageModel(for: asset, clientIdentifier: "com.ahmad.tasmee3", configuration: config)
+        return config
+    }
+
     @MainActor func run() async {
         UIApplication.shared.isIdleTimerDisabled = true
         let ok = await withCheckedContinuation { c in
@@ -31,6 +61,11 @@ final class Bench: ObservableObject {
         guard let data = try? Data(contentsOf: dir.appendingPathComponent("manifest.json")),
               let m = try? JSONDecoder().decode(Manifest.self, from: data) else { status = "لا يوجد manifest.json"; return }
         guard let rec = SFSpeechRecognizer(locale: Locale(identifier: "ar-SA")) else { status = "لا يوجد معرّف عربي"; return }
+        if m.modes.contains(where: { $0.contains("lm") }) {
+            status = "يُبنى نموذج لغة القرآن…"
+            guard #available(iOS 17, *) else { status = "نموذج اللغة يحتاج iOS 17"; return }
+            do { lm = try await Bench.quranModel(dir) } catch { status = "نموذج اللغة: \(error)"; return }
+        }
         total = m.jobs.count * m.modes.count
         // Jobs first, modes inside: both modes move on together.
         for job in m.jobs {
@@ -65,6 +100,9 @@ final class Bench: ObservableObject {
             req.shouldReportPartialResults = true
             req.taskHint = .dictation
             if mode.contains("hints") { req.contextualStrings = p.hints }
+            if #available(iOS 17, *), mode.contains("lm"), let lm = lm as? SFSpeechLanguageModel.Configuration {
+                req.customizedLanguageModel = lm
+            }
             if mode.hasPrefix("device") {
                 guard rec.supportsOnDeviceRecognition else { return [["error": "no on-device recognition"]] }
                 req.requiresOnDeviceRecognition = true
