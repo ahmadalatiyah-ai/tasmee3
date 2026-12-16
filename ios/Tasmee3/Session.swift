@@ -571,9 +571,15 @@ final class Session: ObservableObject {
                 pairs.insert((i - 1, j - 1), at: 0); i -= 1; j -= 1
             } else if dp[i - 1][j] >= dp[i][j - 1] { i -= 1 } else { j -= 1 }
         }
-        guard pairs.filter({ hs[$0.h].count >= 3 }).count >= 3, pairs.count * 2 >= hs.count,
-              let first = pairs.first, let last = pairs.last,
-              first.t <= (autoSkip ? 40 : Session.farthest), last.h >= hs.count - 2 else { return false }
+        let long = pairs.filter({ hs[$0.h].count >= 3 }).count
+        guard long >= 3, pairs.count * 2 >= hs.count,
+              let first = pairs.first, let last = pairs.last, last.h >= hs.count - 2 else { return false }
+        // Farther than the usual jump only on strong evidence: a whole stretch the recogniser
+        // never heard (al-Shams offline, «قد أفلح» to «فكذبوه» lost), then six long words or
+        // more in order, three in four of what was heard, and only at the start of what was heard
+        // after a break: a reader who forgot a passage and went on without a break is still told.
+        if first.t > (autoSkip ? 40 : Session.farthest)
+            && !(long >= 6 && pairs.count * 4 >= hs.count * 3 && max(fresh, k - 11) == 0 && first.h <= 1) { return false }
         let shown = Set(pairs.map { pos + $0.t })
         let end = pos + last.t
         let missed = (pos...end).filter { !shown.contains($0) }.map { words[$0].txt }.joined(separator: " ")

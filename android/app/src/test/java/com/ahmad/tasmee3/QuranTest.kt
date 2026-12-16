@@ -188,4 +188,27 @@ class QuranTest {
         for (n in 1..heard.size) s.feed(heard.take(n), n == heard.size)
         assertTrue(s.log.toString(), s.pos >= Session.wordsOf(all.first { it.title == "سورة المسد" }).indexOfFirst { AR.norm(it.txt) == "ذات" } + 1)
     }
+
+    private fun shams() = Session().apply { load(all.first { it.title == "سورة الشمس" }, null); taskStarted() }
+
+    /** al-Shams offline in the user's voice: the recogniser lost «قد أفلح» … «فكذبوه» and began a new
+     *  list after the break. The app goes on with the reader (the benchmark, 16 Dec 2026). */
+    @Test fun followsAfterAStretchLostInABreak() {
+        val s = shams()
+        val a = "بسم الله الرحمن الرحيم والشمس وضحاها والقمر إذا تلاها والنهار إذا جلاها والليل إذا يغشاها والسماء وما بناها والأرض وما طحاها ونفس وما سواها فألهمها فجورها وتقواها".split(" ")
+        for (n in 1..a.size) s.feed(a.take(n), n == a.size)
+        s.taskStarted()
+        val b = "فكذب عليهم ربهم بذنبهم فسواها ولا يخاف عقباها".split(" ")
+        for (n in 1..b.size) s.feed(b.take(n), n == b.size)
+        assertTrue(s.log.toString(), s.finished)
+    }
+
+    /** A reader who forgets the same stretch and goes straight on, with no break, is still stopped. */
+    @Test fun aForgottenStretchIsStillAnError() {
+        val s = shams()
+        val a = ("بسم الله الرحمن الرحيم والشمس وضحاها والقمر إذا تلاها والنهار إذا جلاها والليل إذا يغشاها والسماء وما بناها والأرض وما طحاها ونفس وما سواها فألهمها فجورها وتقواها " +
+            "فدمدم عليهم ربهم بذنبهم فسواها ولا يخاف عقباها").split(" ")
+        for (n in 1..a.size) s.feed(a.take(n), n == a.size)
+        assertTrue(s.log.toString(), !s.finished && s.errs > 0)
+    }
 }
