@@ -523,9 +523,16 @@ class Session {
                 pairs.add(0, (i - 1) to (j - 1)); i--; j--
             } else if (dp[i - 1][j] >= dp[i][j - 1]) i-- else j--
         }
-        if (pairs.count { hs[it.first].length >= 3 } < 3 || pairs.size * 2 < hs.size) return false
+        val long = pairs.count { hs[it.first].length >= 3 }
+        if (long < 3 || pairs.size * 2 < hs.size) return false
         val first = pairs.first(); val last = pairs.last()
-        if (first.second > (if (autoSkip) 40 else FARTHEST) || last.first < hs.size - 2) return false
+        if (last.first < hs.size - 2) return false
+        // Farther than the usual jump only on strong evidence: a whole stretch the recogniser
+        // never heard (al-Shams offline, «قد أفلح» to «فكذبوه» lost), then six long words or
+        // more in order, three in four of what was heard, and only at the start of what was heard
+        // after a break: a reader who forgot a passage and went on without a break is still told.
+        if (first.second > (if (autoSkip) 40 else FARTHEST) &&
+            !(long >= 6 && pairs.size * 4 >= hs.size * 3 && st == 0 && first.first <= 1)) return false
         val shown = pairs.map { pos + it.second }.toSet()
         val end = pos + last.second
         val missed = (pos..end).filter { it !in shown }.joinToString(" ") { words[it].txt }
