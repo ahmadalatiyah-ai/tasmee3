@@ -103,12 +103,12 @@ fun WordView(
     // Reading from the open text: every word in full colour, read or not.
     val color = if (peek) when (word.state) {
         WState.BAD -> Theme.red
-        WState.MISSED -> Theme.orange
+        WState.MISSED -> if (word.leftOut) Theme.red else Theme.orange
         else -> Theme.ink
     } else when (word.state) {
         WState.SHOWN -> tint ?: if (word.revealed) Theme.ink.copy(alpha = 0.55f) else Theme.ink
         WState.SKIPPED -> tint ?: Theme.optional
-        WState.MISSED -> Theme.orange
+        WState.MISSED -> if (word.leftOut) Theme.red else Theme.orange
         WState.BAD -> Theme.red
         WState.HIDDEN -> if (weak) Theme.weakInk.copy(alpha = 0.5f) else Theme.ink.copy(alpha = 0.28f)
     }

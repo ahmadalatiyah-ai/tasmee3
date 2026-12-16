@@ -23,6 +23,8 @@ data class Word(
     val gid: Int = 0,
     /** Read in an earlier sitting (restored), so it doesn't count in this sitting's numbers. */
     val prior: Boolean = false,
+    /** In a verse the reader left out (see flagLeftOut): red, not orange. */
+    val leftOut: Boolean = false,
     /** How the word is written on screen when that differs from [txt], which is what is
      *  matched against speech: the Qur'an is shown in the Uthmani script. */
     val shown: String = "",
@@ -210,7 +212,7 @@ class Session {
                 errs = maxOf(0, errs - 1)
                 errsBeforeBad = maxOf(0, errsBeforeBad - 1)
             }
-            words[i] = words[i].copy(state = WState.SHOWN, revealed = false)
+            words[i] = words[i].copy(state = WState.SHOWN, revealed = false, leftOut = false)
             if (i == pos) {   // the word the reading is held up at: go on after it
                 pos += 1
                 badAt = null; rp = null
@@ -237,6 +239,10 @@ class Session {
 
     /** Two words alike; in the Qur'an also with the recogniser's usual letter mix-ups. */
     private fun sim(a: String, b: String) = AR.same(a, b) || (quran && AR.sameQuran(a, b))
+
+    /** One heard word for two of the text, or two heard for one: all of both, near enough
+     *  («تلاها» is not «إذا تلاها»); in strict recitation exactly. */
+    private fun glued(h: String, e: String): Boolean = if (strict) h == e else h.length >= e.length - 1 && sim(h, e)
 
     private fun same(heard: String, i: Int): Boolean {
         if (i >= words.size) return false
@@ -275,6 +281,32 @@ class Session {
      * A short word repeated close by ("وإلى رسوله وإلى أمير المؤمنين") is often heard only
      * once: if it wasn't marked wrong, count it as read.
      */
+    /** In the Qur'an a whole verse (two words or more, not the basmala) left out is the reader's
+     *  slip: the reader who read a verse, left out the next two and went on to the fourth. The
+     *  app goes on with the reader (the recogniser too loses a short verse now and then) but each
+     *  word of it is a mistake, in red, until the reader says «قرأتها صحيحة». */
+    private fun flagLeftOut(verses: List<IntRange>) {
+        for (v in verses) {
+            for (q in v) {
+                words[q] = words[q].copy(state = WState.MISSED, leftOut = true)
+                if (errAt.add(q)) errs++
+            }
+            logEvent("آية متروكة: ${v.joinToString(" ") { words[it].txt }}")
+        }
+    }
+    private fun leftOutVerses(missed: List<Int>): List<IntRange> {
+        if (!quran || autoSkip || missed.isEmpty()) return emptyList()
+        val set = missed.toSet()
+        val out = ArrayList<IntRange>()
+        for (seg in missed.map { words[it].seg }.toSet()) {
+            val qs = words.indices.filter { words[it].seg == seg }
+            if (qs.size < 2 || !qs.all { it in set }) continue
+            if (qs.joinToString(" ") { words[it].n } == BASMALA) continue
+            out.add(qs.first()..qs.last())
+        }
+        return out
+    }
+
     private fun markMissed(q: Int) {
         if (words[q].opt) { set(q, WState.SKIPPED); return }
         val n = words[q].n
@@ -314,7 +346,7 @@ class Session {
         }
 
     /** Words the app moved past without hearing them right. */
-    val missedCount: Int get() = words.count { it.state == WState.MISSED }
+    val missedCount: Int get() = words.count { it.state == WState.MISSED && !it.leftOut }
 
     private fun skipTrailingOptional() {
         if (pos < words.size && (pos until words.size).all { words[it].opt }) {
@@ -391,6 +423,17 @@ class Session {
         errAt.remove(errPos)
     }
 
+    /** A heard word that shows the word before it was only lost: in the Qur'an the very word,
+     *  for a like verse is near («والنهار إذا جلاها» for «والقمر إذا تلاها»). */
+    private fun confirms(h: String, i: Int): Boolean = if (quran && !autoSkip) i < words.size && h == words[i].n else same(h, i)
+
+    /** `a` then `b` are two words in a row of the text after the red word at `pos`. */
+    private fun readsAhead(a: String, b: String): Boolean {
+        if (a.isEmpty() || b.isEmpty() || maxOf(a.length, b.length) < 3) return false
+        for (t in pos + 1 until minOf(words.size - 1, pos + 41)) if (same(a, t) && same(b, t + 1)) return true
+        return false
+    }
+
     /** The last word of a partial result is often cut short ("الوصي" for "الوصيين"). */
     private fun startsWord(h: String, i: Int): Boolean {
         if (i >= words.size || h.length < 3) return false
@@ -418,7 +461,8 @@ class Session {
     private fun align(hs: List<String>, from: Int): Aligned? {
         var e = from
         var i = 0
-        var subs = if (strict) 0 else 1
+        // In the Qur'an no word may differ: like verses differ in one word («والليل» for «والنهار»).
+        var subs = if (strict || (quran && !autoSkip)) 0 else 1
         val passed = mutableListOf<Int>()
         while (i < hs.size) {
             val h = hs[i]
@@ -473,8 +517,8 @@ class Session {
         // for more words would leave both waiting.
         val b = badAt
         if (words[pos].state == WState.BAD && b != null && b + 2 == k && pos + 2 < words.size &&
-            same(AR.norm(list[b + 1]), pos + 1) &&
-            (same(AR.norm(list[b + 2]), pos + 2) ||
+            confirms(AR.norm(list[b + 1]), pos + 1) &&
+            (confirms(AR.norm(list[b + 2]), pos + 2) ||
                 (k == list.size - 1 && !final && startsWord(AR.norm(list[b + 2]), pos + 2)))) {
             logEvent("لم يُلتقط: ${words[pos].txt} — سُمع مكانها: ${list[b]} ثم ${list[b + 1]} ${list[b + 2]}")
             markMissed(pos)
@@ -494,10 +538,12 @@ class Session {
                 for (skip in 1..3) {
                     if (pos + skip + 2 >= words.size) break
                     if (!(0 until 3).all { same(hs[it], pos + skip + it) }) continue
+                    val left = leftOutVerses((pos until pos + skip).toList())
                     val missed = (pos until pos + skip).joinToString(" ") { words[it].txt }
                     logEvent("لم يُلتقط: $missed — سُمع بعده: ${heard(list, k - 2, k)}")
                     for (q in pos until pos + skip) markMissed(q)
                     for (q in pos + skip until pos + skip + 3) set(q, WState.SHOWN)
+                    flagLeftOut(left)
                     pos += skip + 3
                     return true
                 }
@@ -516,10 +562,12 @@ class Session {
                 if (hs.size < need) continue
                 if (!(hs.size >= 3 || (hs.all { it.length >= 4 } && (final || k < list.size - 1)))) continue
                 val a = align(hs, pos + skip) ?: continue
+                val left = leftOutVerses((pos until pos + skip).toList() + a.passed.filter { it < a.next })
                 val missed = (pos until pos + skip).joinToString(" ") { words[it].txt }
                 logEvent("لم يُلتقط: $missed — سُمع بعده: ${heard(list, st, k)}")
                 for (q in pos until pos + skip) markMissed(q)
                 for (q in pos + skip until a.next) if (q in a.passed) markMissed(q) else set(q, WState.SHOWN)
+                flagLeftOut(left)
                 pos = a.next
                 return true
             }
@@ -548,7 +596,11 @@ class Session {
             dp[i][j] = maxOf(dp[i - 1][j], dp[i][j - 1], fit)
         }
         val pairs = ArrayList<Pair<Int, Int>>()
+        // End at the nearest text that gives the most matches: when the last heard word could
+        // match here or further on («حتى يلقى ربه», later «حتى مضى» in the Shaqshaqiya), the
+        // further one would mark every word in between missed.
         var i = hs.size; var j = w
+        while (j > 1 && dp[i][j - 1] == dp[i][w]) j--
         while (i > 0 && j > 0) {
             if (hs[i - 1].isNotEmpty() && same(hs[i - 1], pos + j - 1) && dp[i][j] == dp[i - 1][j - 1] + 1) {
                 pairs.add(0, (i - 1) to (j - 1)); i--; j--
@@ -566,9 +618,17 @@ class Session {
             !(long >= 6 && pairs.size * 4 >= hs.size * 3 && st == 0 && first.first <= 1)) return false
         val shown = pairs.map { pos + it.second }.toSet()
         val end = pos + last.second
+        // A verse left out with nothing heard where it should be was left out by the reader; with
+        // something heard there ("ماك" for «ما أغنى عنه ماله وما كسب») the recogniser lost it.
+        val left = leftOutVerses((pos..end).filter { it !in shown }).filter { v ->
+            val before = pairs.lastOrNull { pos + it.second < v.first }?.first ?: -1
+            val after = pairs.firstOrNull { pos + it.second > v.last }?.first ?: hs.size
+            after - before <= 1
+        }
         val missed = (pos..end).filter { it !in shown }.joinToString(" ") { words[it].txt }
         logEvent("لم يُلتقط: $missed — سُمع متفرقًا: ${heard(list, st, k)}")
         for (q in pos..end) if (q in shown) set(q, WState.SHOWN) else markMissed(q)
+        flagLeftOut(left)
         pos = end + 1
         return true
     }
@@ -617,7 +677,7 @@ class Session {
             message = START
             skipTrailingOptional(); checkFinish()
         } else if (pos > 0 && b > 0 && b - 1 < list.size && words[pos - 1].state == WState.SHOWN &&
-            sim(AR.norm(list[b - 1]), words[pos - 1].n + words[pos].n)) {
+            glued(AR.norm(list[b - 1]), words[pos - 1].n + words[pos].n)) {
             // A revision merged the previous word with this one ("عبد" "الله" → "عبدالله").
             set(pos, WState.SHOWN)
             logEvent("تصحيح: «${words[pos].txt}» كانت ملتصقة بالكلمة قبلها")
@@ -631,6 +691,10 @@ class Session {
             val stop = if (final) list.size else list.size - 1
             var i = b
             while (i < stop) {
+                // Two heard words in a row that are the text further on: the reader went on
+                // past the red word («ورأيت الناس يدخلون في دين الله» after «نصر» in al-Nasr).
+                // The same word said later in what they read («الله») isn't the red one read.
+                if (i > b && readsAhead(AR.norm(list[i - 1]), AR.norm(list[i]))) break
                 if (same(AR.norm(list[i]), pos)) {
                     set(pos, WState.SHOWN)
                     logEvent("تصحيح: «${words[pos].txt}» سُمعت صحيحة بعد المراجعة")
@@ -686,7 +750,7 @@ class Session {
             // The recogniser merged two words in a revision ("عبد" "الله" → "عبدالله"), which
             // shifts the list: the word at `pos` was already said, inside the previous heard word.
             if (!same(heard, pos) && k > 0 && pos > 0 && words[pos - 1].state == WState.SHOWN &&
-                sim(AR.norm(list[k - 1]), words[pos - 1].n + words[pos].n)) {
+                glued(AR.norm(list[k - 1]), words[pos - 1].n + words[pos].n)) {
                 badAt = null; rp = null
                 set(pos, WState.SHOWN)
                 pos += 1
@@ -713,7 +777,7 @@ class Session {
             if (!same(heard, pos)) {
                 // two heard words for one expected word, or one heard word glued from two
                 val nx = if (k + 1 < list.size) AR.norm(list[k + 1]) else ""
-                if (nx.isNotEmpty() && sim(heard + nx, words[pos].n)) {
+                if (nx.isNotEmpty() && glued(heard + nx, words[pos].n)) {
                     badAt = null
                     set(pos, WState.SHOWN)
                     pos += 1
@@ -723,10 +787,10 @@ class Session {
                     continue
                 }
                 var m = -1
-                if (pos + 1 < words.size && sim(heard, words[pos].n + words[pos + 1].n)) {
+                if (pos + 1 < words.size && glued(heard, words[pos].n + words[pos + 1].n)) {
                     m = pos + 1
                 } else if (pos + 2 < words.size && words[pos + 1].opt &&
-                    sim(heard, words[pos].n + words[pos + 2].n)) {
+                    glued(heard, words[pos].n + words[pos + 2].n)) {
                     m = pos + 2
                 }
                 if (m >= 0) {
@@ -771,7 +835,11 @@ class Session {
                 }
                 // In the Qur'an the recogniser drops words of any length («إنا أعطيناك الكوثر» heard
                 // "إنا الكوثر"); elsewhere only short ones are taken as dropped.
-                if (!strict && (autoSkip || words[pos].n.length <= 2 || quran) && rs != 0 && !words[pos].opt) {
+                // In the Qur'an the two after it must be the very words, not a like verse
+                // («والنهار إذا جلاها» isn't «والقمر إذا تلاها» without «والقمر»).
+                val exact = if (rs == 1) h1 == words[pos + 1].n && h2 == words[pos + 2].n
+                    else rs == 2 && heard == words[pos + 1].n && h1 == words[pos + 2].n
+                if (!strict && (autoSkip || words[pos].n.length <= 2 || (quran && exact)) && rs != 0 && !words[pos].opt) {
                     logEvent("لم يُلتقط: ${words[pos].txt}")
                     badAt = null
                     markMissed(pos)
@@ -781,7 +849,10 @@ class Session {
                 }
             }
 
-            if (same(heard, pos)) {
+            // The red word heard again while the reader reads on past it («تلاها والنهار إذا»
+            // with «إذا» red after «والقمر»): the same word further on, not the red one read.
+            val ahead = words[pos].state == WState.BAD && k > 0 && readsAhead(AR.norm(list[k - 1]), heard)
+            if (same(heard, pos) && !ahead) {
                 rp = null; badAt = null
                 set(pos, WState.SHOWN)
                 pos += 1
@@ -820,6 +891,7 @@ class Session {
     companion object {
         const val START = "اضغط الميكروفون وابدأ القراءة"
         private const val FARTHEST = 10
+        private val BASMALA = listOf("بسم", "الله", "الرحمن", "الرحيم").joinToString(" ") { AR.norm(it) }
         private val ibn = setOf("ابن", "بن")
         private val ibnHeard = setOf("ابناء", "ابنا", "ابن", "بن")
         private val SHIFTS = intArrayOf(-1, 1, -2, 2, -3, 3, -4, -5, -6, -7, -8)

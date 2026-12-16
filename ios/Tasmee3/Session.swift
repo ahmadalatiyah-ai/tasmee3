@@ -20,6 +20,8 @@ struct Word: Identifiable, Equatable {
     var revealed = false
     /// Index of this word in the whole text, when only some segments are loaded.
     var gid = 0
+    /// In a verse the reader left out (see `flagLeftOut`): red, not orange.
+    var leftOut = false
     /// Read in an earlier sitting (restored), so it doesn't count in this sitting's numbers.
     var prior = false
     /// How the word is written on screen when that differs from `txt`, which is what is
@@ -278,6 +280,7 @@ final class Session: ObservableObject {
             }
             words[i].state = .shown
             words[i].revealed = false
+            words[i].leftOut = false
             if i == pos {   // the word the reading is held up at: go on after it
                 pos += 1
                 badAt = nil; rp = nil
@@ -300,6 +303,10 @@ final class Session: ObservableObject {
 
     /// Two words alike; in the Qur'an also with the recogniser's usual letter mix-ups.
     private func sim(_ a: String, _ b: String) -> Bool { AR.same(a, b) || (quran && AR.sameQuran(a, b)) }
+
+    /// One heard word for two of the text, or two heard for one: all of both, near enough
+    /// («تلاها» is not «إذا تلاها»); in strict recitation exactly.
+    private func glued(_ h: String, _ e: String) -> Bool { strict ? h == e : h.count >= e.count - 1 && sim(h, e) }
 
     private func same(_ heard: String, _ i: Int) -> Bool {
         guard i < words.count else { return false }
@@ -339,6 +346,33 @@ final class Session: ObservableObject {
     /// Moved past without hearing it: orange, unless it was optional [ ] text (grey).
     /// A short word repeated close by ("وإلى رسوله وإلى أمير المؤمنين") is often heard only
     /// once by Apple: if it wasn't marked wrong, count it as read.
+    /// In the Qur'an a whole verse (two words or more, not the basmala) left out is the reader's
+    /// slip: the reader who read a verse, left out the next two and went on to the fourth. The
+    /// app goes on with the reader (the recogniser too loses a short verse now and then) but each
+    /// word of it is a mistake, in red, until the reader says «قرأتها صحيحة».
+    private func flagLeftOut(_ verses: [ClosedRange<Int>]) {
+        for v in verses {
+            for q in v {
+                words[q].state = .missed; words[q].leftOut = true
+                if errAt.insert(q).inserted { errs += 1 }
+            }
+            logEvent("آية متروكة: \(words[v].map { $0.txt }.joined(separator: " "))")
+        }
+    }
+    private func leftOutVerses(_ missed: [Int]) -> [ClosedRange<Int>] {
+        guard quran && !autoSkip, !missed.isEmpty else { return [] }
+        let set = Set(missed)
+        var out: [ClosedRange<Int>] = []
+        for seg in Set(missed.map { words[$0].seg }) {
+            let qs = words.indices.filter { words[$0].seg == seg }
+            guard qs.count >= 2, qs.allSatisfy({ set.contains($0) }) else { continue }
+            if qs.map({ words[$0].n }).joined(separator: " ") == Session.basmala { continue }
+            out.append(qs.first!...qs.last!)
+        }
+        return out
+    }
+    private static let basmala = ["بسم", "الله", "الرحمن", "الرحيم"].map { AR.norm($0) }.joined(separator: " ")
+
     private func markMissed(_ q: Int) {
         if words[q].opt { words[q].state = .skipped; return }
         let n = words[q].n
@@ -383,7 +417,7 @@ final class Session: ObservableObject {
     }
 
     /// Words the app moved past without hearing them right, for the count under the text.
-    var missedCount: Int { words.reduce(0) { $0 + ($1.state == .missed ? 1 : 0) } }
+    var missedCount: Int { words.reduce(0) { $0 + ($1.state == .missed && !$1.leftOut ? 1 : 0) } }
 
     private func skipTrailingOptional() {
         if pos < words.count && words[pos...].allSatisfy({ $0.opt }) {
@@ -456,6 +490,17 @@ final class Session: ObservableObject {
         }
     }
 
+    /// A heard word that shows the word before it was only lost: in the Qur'an the very word,
+    /// for a like verse is near («والنهار إذا جلاها» for «والقمر إذا تلاها»).
+    private func confirms(_ h: String, _ i: Int) -> Bool { quran && !autoSkip ? i < words.count && h == words[i].n : same(h, i) }
+
+    /// `a` then `b` are two words in a row of the text after the red word at `pos`.
+    private func readsAhead(_ a: String, _ b: String) -> Bool {
+        guard !a.isEmpty, !b.isEmpty, max(a.count, b.count) >= 3 else { return false }
+        for t in (pos + 1)..<min(words.count - 1, pos + 41) where same(a, t) && same(b, t + 1) { return true }
+        return false
+    }
+
     /// The last word of a partial result is often cut short ("الوصي" for "الوصيين").
     private func startsWord(_ h: String, _ i: Int) -> Bool {
         guard i < words.count, h.count >= 3 else { return false }
@@ -471,7 +516,8 @@ final class Session: ObservableObject {
     }
 
     private func align(_ hs: [String], from: Int) -> (next: Int, passed: [Int])? {
-        var e = from, i = 0, subs = strict ? 0 : 1
+        // In the Qur'an no word may differ: like verses differ in one word («والليل» for «والنهار»).
+        var e = from, i = 0, subs = strict || (quran && !autoSkip) ? 0 : 1
         var passed: [Int] = []
         while i < hs.count {
             let h = hs[i]
@@ -520,7 +566,7 @@ final class Session: ObservableObject {
         // for more words would leave both waiting.
         if words[pos].state == .bad, let b = badAt, b + 2 == k,
            pos + 2 < words.count,
-           same(AR.norm(list[b + 1]), pos + 1), same(AR.norm(list[b + 2]), pos + 2)
+           confirms(AR.norm(list[b + 1]), pos + 1), confirms(AR.norm(list[b + 2]), pos + 2)
             || (k == list.count - 1 && !final && startsWord(AR.norm(list[b + 2]), pos + 2)) {
             logEvent("لم يُلتقط: \(words[pos].txt) — سُمع مكانها: \(list[b]) ثم \(list[b + 1]) \(list[b + 2])")
             markMissed(pos)
@@ -539,10 +585,12 @@ final class Session: ObservableObject {
                !(pos >= 2 && (0..<3).allSatisfy({ same(hs[$0], pos - 2 + $0) })) {
                 for skip in 1...3 where pos + skip + 2 < words.count
                     && (0..<3).allSatisfy({ same(hs[$0], pos + skip + $0) }) {
+                    let left = leftOutVerses(Array(pos..<(pos + skip)))
                     let missed = words[pos..<(pos + skip)].map { $0.txt }.joined(separator: " ")
                     logEvent("لم يُلتقط: \(missed) — سُمع بعده: \(list[(k - 2)...k].joined(separator: " "))")
                     for q in pos..<(pos + skip) { markMissed(q) }
                     for q in (pos + skip)..<(pos + skip + 3) { words[q].state = .shown }
+                    flagLeftOut(left)
                     pos += skip + 3
                     return true
                 }
@@ -561,10 +609,12 @@ final class Session: ObservableObject {
                 let hs = list[st...k].map { AR.norm($0) }.filter { !$0.isEmpty }
                 guard hs.count >= need, hs.count >= 3 || (hs.allSatisfy({ $0.count >= 4 }) && (final || k < list.count - 1)),
                       let (next, passed) = align(hs, from: pos + skip) else { continue }
+                let left = leftOutVerses(Array(pos..<(pos + skip)) + passed.filter { $0 < next })
                 let missed = words[pos..<(pos + skip)].map { $0.txt }.joined(separator: " ")
                 logEvent("لم يُلتقط: \(missed) — سُمع بعده: \(list[st...k].joined(separator: " "))")
                 for q in pos..<(pos + skip) { markMissed(q) }
                 for q in (pos + skip)..<next { if passed.contains(q) { markMissed(q) } else { words[q].state = .shown } }
+                flagLeftOut(left)
                 pos = next
                 return true
             }
@@ -592,7 +642,11 @@ final class Session: ObservableObject {
             }
         }
         var pairs: [(h: Int, t: Int)] = []
+        // End at the nearest text that gives the most matches: when the last heard word could
+        // match here or further on («حتى يلقى ربه», later «حتى مضى» in the Shaqshaqiya), the
+        // further one would mark every word in between missed.
         var i = hs.count, j = w
+        while j > 1 && dp[i][j - 1] == dp[i][w] { j -= 1 }
         while i > 0 && j > 0 {
             if !hs[i - 1].isEmpty && same(hs[i - 1], pos + j - 1) && dp[i][j] == dp[i - 1][j - 1] + 1 {
                 pairs.insert((i - 1, j - 1), at: 0); i -= 1; j -= 1
@@ -609,9 +663,17 @@ final class Session: ObservableObject {
             && !(long >= 6 && pairs.count * 4 >= hs.count * 3 && max(fresh, k - 11) == 0 && first.h <= 1) { return false }
         let shown = Set(pairs.map { pos + $0.t })
         let end = pos + last.t
+        // A verse left out with nothing heard where it should be was left out by the reader; with
+        // something heard there ("ماك" for «ما أغنى عنه ماله وما كسب») the recogniser lost it.
+        let left = leftOutVerses((pos...end).filter { !shown.contains($0) }).filter { v in
+            let before = pairs.last(where: { pos + $0.t < v.lowerBound })?.h ?? -1
+            let after = pairs.first(where: { pos + $0.t > v.upperBound })?.h ?? hs.count
+            return after - before <= 1
+        }
         let missed = (pos...end).filter { !shown.contains($0) }.map { words[$0].txt }.joined(separator: " ")
         logEvent("لم يُلتقط: \(missed) — سُمع متفرقًا: \(list[max(fresh, k - 11)...k].joined(separator: " "))")
         for q in pos...end { if shown.contains(q) { words[q].state = .shown } else { markMissed(q) } }
+        flagLeftOut(left)
         pos = end + 1
         return true
     }
@@ -672,7 +734,7 @@ final class Session: ObservableObject {
             skipTrailingOptional(); checkFinish()
         } else if pos > 0, pos < words.count, words[pos].state == .bad, let b = badAt,
                   b > 0, b - 1 < list.count, words[pos - 1].state == .shown,
-                  sim(AR.norm(list[b - 1]), words[pos - 1].n + words[pos].n) {
+                  glued(AR.norm(list[b - 1]), words[pos - 1].n + words[pos].n) {
             // A revision merged the previous word with this one ("عبد" "الله" → "عبدالله").
             words[pos].state = .shown
             logEvent("تصحيح: «\(words[pos].txt)» كانت ملتصقة بالكلمة قبلها")
@@ -686,6 +748,10 @@ final class Session: ObservableObject {
             let stop = final ? list.count : list.count - 1
             var i = b
             while i < stop {
+                // Two heard words in a row that are the text further on: the reader went on
+                // past the red word («ورأيت الناس يدخلون في دين الله» after «نصر» in al-Nasr).
+                // The same word said later in what they read («الله») isn't the red one read.
+                if i > b, readsAhead(AR.norm(list[i - 1]), AR.norm(list[i])) { break }
                 if same(AR.norm(list[i]), pos) {
                     words[pos].state = .shown
                     logEvent("تصحيح: «\(words[pos].txt)» سُمعت صحيحة بعد المراجعة")
@@ -728,7 +794,7 @@ final class Session: ObservableObject {
             // The recogniser merged two words in a revision ("عبد" "الله" → "عبدالله"), which
             // shifts the list: the word at `pos` was already said, inside the previous heard word.
             if !same(heard, pos), k > 0, pos > 0, words[pos - 1].state == .shown,
-               sim(AR.norm(list[k - 1]), words[pos - 1].n + words[pos].n) {
+               glued(AR.norm(list[k - 1]), words[pos - 1].n + words[pos].n) {
                 badAt = nil; rp = nil
                 words[pos].state = .shown
                 pos += 1
@@ -755,7 +821,7 @@ final class Session: ObservableObject {
             if !same(heard, pos) {
                 // heard word glued from two expected words, or two heard words for one expected word
                 let nx = k + 1 < list.count ? AR.norm(list[k + 1]) : ""
-                if !nx.isEmpty && sim(heard + nx, words[pos].n) {
+                if !nx.isEmpty && glued(heard + nx, words[pos].n) {
                     badAt = nil
                     words[pos].state = .shown
                     pos += 1
@@ -765,10 +831,10 @@ final class Session: ObservableObject {
                     continue
                 }
                 var m = -1
-                if pos + 1 < words.count && sim(heard, words[pos].n + words[pos + 1].n) {
+                if pos + 1 < words.count && glued(heard, words[pos].n + words[pos + 1].n) {
                     m = pos + 1
                 } else if pos + 2 < words.count && words[pos + 1].opt
-                            && sim(heard, words[pos].n + words[pos + 2].n) {
+                            && glued(heard, words[pos].n + words[pos + 2].n) {
                     m = pos + 2
                 }
                 if m >= 0 {
@@ -815,7 +881,11 @@ final class Session: ObservableObject {
                 }
                 // In the Qur'an the recogniser drops words of any length («إنا أعطيناك الكوثر» heard
                 // "إنا الكوثر"); elsewhere only short ones are taken as dropped.
-                if !strict && (autoSkip || words[pos].n.count <= 2 || quran) && rs != 0 && !words[pos].opt {
+                // In the Qur'an the two after it must be the very words, not a like verse
+                // («والنهار إذا جلاها» isn't «والقمر إذا تلاها» without «والقمر»).
+                let exact = rs == 1 ? h1 == words[pos + 1].n && h2 == words[pos + 2].n
+                    : rs == 2 && heard == words[pos + 1].n && h1 == words[pos + 2].n
+                if !strict && (autoSkip || words[pos].n.count <= 2 || (quran && exact)) && rs != 0 && !words[pos].opt {
                     logEvent("لم يُلتقط: \(words[pos].txt)")
                     badAt = nil
                     markMissed(pos)
@@ -825,7 +895,10 @@ final class Session: ObservableObject {
                 }
             }
 
-            if same(heard, pos) {
+            // The red word heard again while the reader reads on past it («تلاها والنهار إذا»
+            // with «إذا» red after «والقمر»): the same word further on, not the red one read.
+            let ahead = words[pos].state == .bad && k > 0 && readsAhead(AR.norm(list[k - 1]), heard)
+            if same(heard, pos) && !ahead {
                 rp = nil; badAt = nil
                 words[pos].state = .shown
                 pos += 1
