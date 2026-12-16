@@ -88,6 +88,8 @@ fun SettingsScreen(model: AppModel) {
                 Card {
                     ToggleRow("إظهار التشكيل", "الحركات على الكلمات", set.tashkeel) { set.tashkeel = it }
                     HairLine()
+                    ToggleRow("الأسطر متصلة", "يُعرض النص فقرةً متصلة كما في الكتاب، وعلى أول كل مقطع رقمه الصغير", set.joined) { set.joined = it }
+                    HairLine()
                     ToggleRow("نغمة البداية", "نغمة خفيفة عند بدء الاستماع. لا تُسمع إذا كان الجهاز صامتاً", set.tone) { set.tone = it }
                     HairLine()
                     ToggleRow("اهتزاز عند الخطأ", "يهتز الجهاز عندما تخطئ في كلمة", set.haptics) { set.haptics = it }

@@ -70,6 +70,18 @@ final class ScrollTracker {
 
 
 /// The ayah's number in a round ornamented sign, in the ink of the text, as in printed mushafs.
+/// «الأسطر متصلة»: where a segment starts, its number small and faint, never read.
+struct SegMark: View {
+    let n: Int
+    var body: some View {
+        Text(arNum(n))
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundColor(Theme.faint)
+            .baselineOffset(10)
+            .accessibilityHidden(true)
+    }
+}
+
 struct AyahMark: View {
     let n: Int
     let size: CGFloat

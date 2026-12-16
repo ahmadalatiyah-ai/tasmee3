@@ -115,6 +115,8 @@ class Settings(context: Context) {
 
     var fontSize by Kept(27, d::getInt) { k, v -> putInt(k, v) }
     var tashkeel by Kept(true, d::getBoolean) { k, v -> putBoolean(k, v) }
+    /** The lines of a du'a or ziyara one after another, as in a book, rather than each on its own. */
+    var joined by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }
     /** The Qur'an's font: "khatt" (DigitalKhatt, the default), "hafs" (the Complex's Madinah
      *  font) or "amiri". Older values ("madina", "taha") fall back to the default. */
     var quranFont by Kept("khatt", { k, def -> d.getString(k, def) ?: def }) { k, v -> putString(k, v) }

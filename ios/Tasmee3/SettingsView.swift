@@ -12,6 +12,8 @@ enum Pref {
     /// The Qur'an's font: "khatt" (DigitalKhatt, the default), "hafs" (the Complex's Madinah
     /// font) or "amiri". Older values ("madina", "taha") fall back to the default.
     static let quranFont = "quranFont"
+    /// The lines of a du'a or ziyara one after another, as in a book, rather than each on its own.
+    static let joined = "joinLines"
 }
 
 struct SettingsView: View {
@@ -27,6 +29,7 @@ struct SettingsView: View {
     @AppStorage(Pref.haptics) private var haptics = true
     @AppStorage(Pref.reveal) private var reveal = "word"
     @AppStorage(Pref.quranFont) private var quranFont = "khatt"
+    @AppStorage(Pref.joined) private var joined = false
     @AppStorage(Look.key) private var look = Look.auto.rawValue
     @AppStorage(Tone.key) private var tone = true
     @AppStorage(Tone.errorKey) private var errorTone = false
@@ -112,6 +115,8 @@ struct SettingsView: View {
                     section("القراءة") {
                         VStack(spacing: 0) {
                             toggle("إظهار التشكيل", "الحركات على الكلمات", $tashkeel)
+                            divider
+                            toggle("الأسطر متصلة", "يُعرض النص فقرةً متصلة كما في الكتاب، وعلى أول كل مقطع رقمه الصغير", $joined)
                             divider
                             toggle("نغمة البداية", "نغمة خفيفة عند بدء الاستماع. لا تُسمع إذا كان الجهاز صامتاً", $tone)
                             divider

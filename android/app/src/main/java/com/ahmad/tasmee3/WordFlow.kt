@@ -188,6 +188,12 @@ fun AyahMark(n: Int, size: Float) {
 }
 
 @Composable
+fun SegMark(n: Int) {
+    // «الأسطر متصلة»: where a segment starts, its number small and faint, never read.
+    Text(arNum(n), color = Theme.faint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clearAndSetSemantics { })
+}
+
+@Composable
 fun LineNote(text: String) {
     // An instruction or narration above a line (see TextItem.notes): small and grey, never read.
     Text(text, color = Theme.sub, fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp))
