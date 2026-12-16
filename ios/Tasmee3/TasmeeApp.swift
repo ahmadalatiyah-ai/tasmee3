@@ -8,6 +8,12 @@ struct TasmeeApp: App {
         Theme.registerFonts()
         Renames.migrate()
         Amal.migrate()
+        // What the recogniser hears for this reader's words (Session.HeardMemory), kept between runs.
+        let kept = UserDefaults.standard.dictionary(forKey: "heardMemory") as? [String: [String]] ?? [:]
+        Session.HeardMemory.map = kept.mapValues { Set($0) }
+        Session.HeardMemory.changed = {
+            UserDefaults.standard.set(Session.HeardMemory.map.mapValues { Array($0) }, forKey: "heardMemory")
+        }
     }
 
     var body: some Scene {

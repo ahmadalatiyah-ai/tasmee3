@@ -143,7 +143,7 @@ class Session {
 
     fun resetProgress() {
         for (i in words.indices) words[i] = words[i].copy(state = WState.HIDDEN, revealed = false, prior = false)
-        errAt.clear(); errPos = -1
+        errAt.clear(); errPos = -1; heardAtErr.clear()
         pos = 0; errs = 0; rp = null; consumed = 0; finished = false; badAt = null
         fresh = 0; freshPos = 0
         message = START
@@ -176,10 +176,31 @@ class Session {
     }
 
     /** The reader listened and says these words were read right: the recogniser's slip, not theirs. */
+    /**
+     * What the recogniser hears for this reader's words: when they listen back and say a red
+     * word was read right, what was heard for it is kept (saved by the app, see AppModel), and
+     * the next time it is heard so for that word it is taken. Not in strict recitation.
+     */
+    object HeardMemory {
+        val map = mutableMapOf<String, MutableSet<String>>()
+        var changed: (() -> Unit)? = null
+        val count get() = map.values.sumOf { it.size }
+        fun knows(word: String, heard: String) = map[word]?.contains(heard) == true
+        fun learn(word: String, heard: String) {
+            if ((map[word]?.size ?: 0) >= 4 || knows(word, heard) || count >= 2000) return
+            map.getOrPut(word) { mutableSetOf() }.add(heard)
+            changed?.invoke()
+        }
+        fun forget() { map.clear(); changed?.invoke() }
+    }
+
+    /** What was heard where each red word was first marked: learned if the reader says it was right. */
+    private val heardAtErr = mutableMapOf<Int, String>()
+
     /** A copy of where the recital got to, to be reviewed after the session goes on to something else. */
     fun snapshot(): Session = Session().also { c ->
         c.words = words.toMutableList(); c.pos = pos; c.errs = errs; c.finished = finished; c.title = title
-        c.errAt.addAll(errAt)
+        c.errAt.addAll(errAt); c.heardAtErr.putAll(heardAtErr)
     }
 
     fun forgive(ids: List<Int>) {
@@ -195,6 +216,15 @@ class Session {
                 badAt = null; rp = null
                 message = "أكمل من حيث توقّفت"
             }
+        }
+        for (i in ids) {
+            if (i >= words.size) continue
+            val h = heardAtErr[i] ?: continue
+            if (h.length < 2 || h == words[i].n) continue
+            // Heard as the word before or after: the order was off, not the word.
+            if ((i > 0 && words[i - 1].n == h) || (i + 1 < words.size && words[i + 1].n == h)) continue
+            HeardMemory.learn(words[i].n, h)
+            logEvent("تعلّم: «${words[i].txt}» تُسمع $h")
         }
         logEvent("قال القارئ إنها صحيحة: ${ids.joinToString(" ") { words[it].txt }}")
         skipTrailingOptional()
@@ -220,6 +250,7 @@ class Session {
             return heard == e || AR.sameLetter(heard, e) || joined
         }
         if (sim(heard, e)) return true
+        if (!strict && HeardMemory.knows(e, heard)) return true
         // «ابن» is often heard as «أبناء» ("يا أبناء أمير", "وأبناء آكلة").
         if (dropWaw(e) in ibn && dropWaw(heard) in ibnHeard) return true
         // A long word cut short by the recogniser ("بالت" for "بالتمكين").
@@ -773,6 +804,7 @@ class Session {
                         badAt = k
                         errPos = pos
                         errAt.add(pos)
+                        heardAtErr[pos] = AR.norm(list[k])
                     }
                     logEvent("خطأ عند «${words[pos].txt}» ($pos) سُمع: ${list[k]} — آخر ما سُمع: ${list.takeLast(8).joinToString(" ")}")
                     set(pos, WState.BAD)

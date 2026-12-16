@@ -211,4 +211,23 @@ class QuranTest {
         for (n in 1..a.size) s.feed(a.take(n), n == a.size)
         assertTrue(s.log.toString(), !s.finished && s.errs > 0)
     }
+
+    /** The reader says a red word was read right: what was heard for it is learned, and taken
+     *  the next time; until they ask the app to forget it. Not in strict recitation. */
+    @Test fun learnsWhatTheReaderSaysWasRight() {
+        Session.HeardMemory.forget()
+        val nas = all.first { it.title == "سورة الناس" }
+        fun recite(strict: Boolean = false) = Session().apply { this.strict = strict; load(nas, null); taskStarted() }.also { s ->
+            val heard = "بسم الله الرحمن الرحيم قل أعوذ برب الناس ملك الناس إله الناس من شر الفرسان الخناس".split(" ")
+            for (n in 1..heard.size) s.feed(heard.take(n), n == heard.size)
+        }
+        val first = recite()
+        val at = first.errAt.single()
+        first.forgive(listOf(at))
+        assertTrue(Session.HeardMemory.knows(first.words[at].n, "الفرسان"))
+        assertTrue(recite().errAt.isEmpty())
+        assertTrue(recite(strict = true).errAt.isNotEmpty())
+        Session.HeardMemory.forget()
+        assertTrue(recite().errAt.isNotEmpty())
+    }
 }
