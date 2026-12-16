@@ -208,7 +208,7 @@ final class Session: ObservableObject {
 
     /// What the recogniser hears for this reader's words: when they listen back and say a red
     /// word was read right, what was heard for it is kept (kept by the app, see TasmeeApp), and
-    /// the next time it is heard so for that word it is taken. Not in strict recitation.
+    /// the next time it is heard so for that word it is taken.
     enum HeardMemory {
         static var map: [String: Set<String>] = [:]
         static var changed: (() -> Void)?
@@ -302,8 +302,8 @@ final class Session: ObservableObject {
     private func sim(_ a: String, _ b: String) -> Bool { AR.same(a, b) || (quran && AR.sameQuran(a, b)) }
 
     /// One heard word for two of the text, or two heard for one: all of both, near enough
-    /// («تلاها» is not «إذا تلاها»); in strict recitation exactly.
-    private func glued(_ h: String, _ e: String) -> Bool { strict ? h == e : h.count >= e.count - 1 && sim(h, e) }
+    /// («تلاها» is not «إذا تلاها»).
+    private func glued(_ h: String, _ e: String) -> Bool { h.count >= e.count - 1 && sim(h, e) }
 
     private func same(_ heard: String, _ i: Int) -> Bool {
         guard i < words.count else { return false }
@@ -317,7 +317,7 @@ final class Session: ObservableObject {
             return heard == e || AR.sameLetter(heard, e) || joined
         }
         if sim(heard, e) { return true }
-        if !strict && Session.HeardMemory.knows(e, heard) { return true }
+        if Session.HeardMemory.knows(e, heard) { return true }
         // Apple often hears «ابن» as «أبناء» ("يا أبناء أمير", "وأبناء آكلة").
         if Session.ibn.contains(dropWaw(e)) && Session.ibnHeard.contains(dropWaw(heard)) { return true }
         // A long word cut short by the recogniser ("بالت" for "بالتمكين").
@@ -479,9 +479,15 @@ final class Session: ObservableObject {
         }
     }
 
-    /// A heard word that shows the word before it was only lost: in the Qur'an the very word,
-    /// for a like verse is near («والنهار إذا جلاها» for «والقمر إذا تلاها»).
-    private func confirms(_ h: String, _ i: Int) -> Bool { quran && !autoSkip ? i < words.count && h == words[i].n : same(h, i) }
+    /// `h` heard for the word at `pos`, then `c1` `c2` for the two after it: `h` was the
+    /// recogniser's slip. Careful in strict recitation and in the Qur'an, where a like verse is
+    /// near («والنهار إذا جلاها» for «والقمر إذا تلاها»): `h` must look like the word written,
+    /// and in the Qur'an one of the two after it be the very word.
+    private func confirmsSlip(_ h: String, _ c1: String, _ c2: String, lastCut: Bool) -> Bool {
+        guard same(c1, pos + 1), same(c2, pos + 2) || (lastCut && startsWord(c2, pos + 2)) else { return false }
+        guard strict || (quran && !autoSkip) else { return true }
+        return misheard(h, pos) && (!quran || c1 == words[pos + 1].n || c2 == words[pos + 2].n)
+    }
 
     /// The first heard word not yet matched to the text. The ones before it were read before
     /// `pos`; a like passage further on must not take them again («إذا تلاها» read, then
@@ -492,6 +498,24 @@ final class Session: ObservableObject {
             for j in stride(from: k, through: max(fresh, k - 14), by: -1) where same(AR.norm(list[j]), pos - 1) { return j + 1 }
         }
         return words[pos].state == .bad ? min(badAt ?? k, k) : max(fresh, k - 11)
+    }
+
+    /// A heard word that may be the recogniser's slip for the word at `i`: either is short, or
+    /// most letters of the shorter are in the longer, «و» and «ال» set aside («والنهار» isn't
+    /// «والقمر»; «لا» may be «إذا»).
+    private func misheard(_ h0: String, _ i: Int) -> Bool {
+        func core(_ w: String) -> String {
+            var w = Substring(w)
+            if w.hasPrefix("و") && w.count > 3 { w = w.dropFirst() }
+            if w.hasPrefix("ال") && w.count > 3 { w = w.dropFirst(2) }
+            return String(w)
+        }
+        let h = core(h0), e = core(words[i].n)
+        if h.count <= 2 || e.count <= 2 { return true }
+        var pool = Array(h.count >= e.count ? h : e)
+        var hit = 0
+        for c in (h.count >= e.count ? e : h) { if let x = pool.firstIndex(of: c) { pool.remove(at: x); hit += 1 } }
+        return hit * 10 >= min(h.count, e.count) * 6
     }
 
     /// `a` then `b` are two words in a row of the text after the red word at `pos`.
@@ -560,14 +584,14 @@ final class Session: ObservableObject {
     /// matched before `pos` are not enough (six new ones for a long jump, two for a short):
     /// in «وسعت كل شيء وبسلطانك الذي» the first three were read in their own place, and say nothing about a later «ملأت كل شيء وبسلطانك الذي».
     private func resyncPastMissedWord(_ list: [String], _ k: Int, final: Bool) -> Bool {
-        guard !strict, k < list.count else { return false }
+        guard k < list.count else { return false }
         // One word misheard in its place ("ومن" for "وابن") and the next two heard right
         // ("سيد الوصي…"): move on now. The reader sees the red word and may stop, so waiting
-        // for more words would leave both waiting.
+        // for more words would leave both waiting. In strict recitation only a short word, or
+        // one heard nearly as written: Apple hears «إذا» as «لا», a reader's other word is wrong.
         if words[pos].state == .bad, let b = badAt, b + 2 == k,
            pos + 2 < words.count,
-           confirms(AR.norm(list[b + 1]), pos + 1), confirms(AR.norm(list[b + 2]), pos + 2)
-            || (k == list.count - 1 && !final && startsWord(AR.norm(list[b + 2]), pos + 2)) {
+           confirmsSlip(AR.norm(list[b]), AR.norm(list[b + 1]), AR.norm(list[b + 2]), lastCut: k == list.count - 1 && !final) {
             logEvent("لم يُلتقط: \(words[pos].txt) — سُمع مكانها: \(list[b]) ثم \(list[b + 1]) \(list[b + 2])")
             markMissed(pos)
             words[pos + 1].state = .shown
@@ -575,6 +599,8 @@ final class Session: ObservableObject {
             pos += 3
             return true
         }
+        // Strict recitation passes over nothing more: the reader is held at the word.
+        if strict { return false }
         // Three new heard words that are, word for word, the text one to three words ahead
         // ("قد في الحمل وقد خاب من" for «قد أفلح من زكاها وقد خاب من»): the recogniser lost a
         // word or two and the reader went on. Waiting for five made the reader stop at the red
@@ -872,7 +898,7 @@ final class Session: ObservableObject {
                 }
                 // Only the start of the word came through ("يخ" for «يخفى», "صد" for «صدور»), and the
                 // next two are right: it was read.
-                if !strict && rs == 1 && heard.count >= 2 && words[pos].n.count >= 4
+                if rs == 1 && heard.count >= 2 && words[pos].n.count >= 4
                     && words[pos].n.hasPrefix(heard) && !words[pos].opt {
                     logEvent("قُبلت «\(words[pos].txt)» من أولها: \(list[k])")
                     badAt = nil
@@ -887,7 +913,8 @@ final class Session: ObservableObject {
                 // («والنهار إذا جلاها» isn't «والقمر إذا تلاها» without «والقمر»).
                 let exact = rs == 1 ? h1 == words[pos + 1].n && h2 == words[pos + 2].n
                     : rs == 2 && heard == words[pos + 1].n && h1 == words[pos + 2].n
-                if !strict && (autoSkip || words[pos].n.count <= 2 || (quran && exact)) && rs != 0 && !words[pos].opt {
+                // Strict recitation: only a short word («من», «إذا», «وما»), which Apple drops all the time.
+                if (strict ? words[pos].n.count <= 3 : autoSkip || words[pos].n.count <= 2 || (quran && exact)) && rs != 0 && !words[pos].opt {
                     logEvent("لم يُلتقط: \(words[pos].txt)")
                     badAt = nil
                     markMissed(pos)

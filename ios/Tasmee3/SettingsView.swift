@@ -224,7 +224,7 @@ struct SettingsView: View {
                             toggle("تجاوز الكلمات غير المسموعة تلقائياً", nil, $autoSkip)
                                 .disabled(strict).opacity(strict ? 0.4 : 1)
                             divider
-                            toggle("التسميع الدقيق", "يتوقف عند كل كلمة حتى تقرأها صحيحة أو تكشفها، ولا يتجاوز شيئاً", $strict)
+                            toggle("التسميع الدقيق", "لا يتجاوز كلمة تركتها أو قرأتها خطأ، ويتوقف عندها حتى تقرأها أو تكشفها. يتسامح فقط مع أخطاء السماع", $strict)
                             divider
                             Button { forgetting = true } label: {
                                 VStack(alignment: .leading, spacing: 3) {

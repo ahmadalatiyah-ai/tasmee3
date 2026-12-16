@@ -172,7 +172,7 @@ fun SettingsScreen(model: AppModel) {
                     HairLine()
                     ToggleRow("تجاوز الكلمات غير المسموعة تلقائياً", null, set.autoSkip, enabled = !set.strict) { set.autoSkip = it }
                     HairLine()
-                    ToggleRow("التسميع الدقيق", "يتوقف عند كل كلمة حتى تقرأها صحيحة أو تكشفها، ولا يتجاوز شيئاً", set.strict) { set.strict = it }
+                    ToggleRow("التسميع الدقيق", "لا يتجاوز كلمة تركتها أو قرأتها خطأ، ويتوقف عندها حتى تقرأها أو تكشفها. يتسامح فقط مع أخطاء السماع", set.strict) { set.strict = it }
                     HairLine()
                     Row(Modifier.fillMaxWidth().clickable(enabled = learned > 0) { forgetting = true }
                         .padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 54.dp), verticalAlignment = Alignment.CenterVertically) {
