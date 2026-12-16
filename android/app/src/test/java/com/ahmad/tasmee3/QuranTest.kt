@@ -249,12 +249,21 @@ class QuranTest {
         assertTrue(s.log.toString(), s.errs > 0 && s.log.none { it.contains("بعد المراجعة") })
     }
 
+    /** Strict recitation on the iPad (17 Dec 2026): Apple heard «جلاها» as «جلا ها» and «إذا
+     *  يغشاها» as «لا يخشاها»; the reader read right and must not be held. */
+    @Test fun strictForgivesMishearing() {
+        val s = Session().apply { strict = true; load(all.first { it.title == "سورة الشمس" }, null); taskStarted() }
+        val a = "بسم الله الرحمن الرحيم والشمس وضحاها والقمر إذا تلاها والنهار إذا جلا ها والليل لا يخشاها والسماء وما بناها والأرض وما طحاها".split(" ")
+        for (n in 1..a.size) s.feed(a.take(n), n == a.size)
+        assertTrue(s.log.toString(), s.errs == 0 && s.pos >= 21)
+    }
+
     /** Strict recitation goes on only past what was read. */
     @Test fun strictNeverSkips() {
         val s = Session().apply { strict = true; load(all.first { it.title == "سورة الشمس" }, null); taskStarted() }
-        val a = "بسم الله الرحمن الرحيم والشمس وضحاها والقمر تلاها والنهار إذا جلاها والليل إذا يغشاها".split(" ")
+        val a = "بسم الله الرحمن الرحيم والشمس وضحاها والقمر إذا والنهار إذا جلاها والليل إذا يغشاها".split(" ")
         for (n in 1..a.size) s.feed(a.take(n), n == a.size)
-        assertTrue(s.log.toString(), s.words[s.pos].txt.contains("إِذَا") && s.words.take(s.pos).none { it.state == com.ahmad.tasmee3.core.WState.MISSED })
+        assertTrue(s.log.toString(), AR.norm(s.words[s.pos].txt) == AR.norm("تلاها") && s.words.take(s.pos).none { it.state == com.ahmad.tasmee3.core.WState.MISSED })
     }
 
     /** A reader who forgets the same stretch and goes straight on, with no break, is still stopped. */
@@ -267,7 +276,7 @@ class QuranTest {
     }
 
     /** The reader says a red word was read right: what was heard for it is learned, and taken
-     *  the next time; until they ask the app to forget it. Not in strict recitation. */
+     *  the next time, in strict recitation too; until they ask the app to forget it. */
     @Test fun learnsWhatTheReaderSaysWasRight() {
         Session.HeardMemory.forget()
         val nas = all.first { it.title == "سورة الناس" }
@@ -280,7 +289,7 @@ class QuranTest {
         first.forgive(listOf(at))
         assertTrue(Session.HeardMemory.knows(first.words[at].n, "الفرسان"))
         assertTrue(recite().errAt.isEmpty())
-        assertTrue(recite(strict = true).errAt.isNotEmpty())
+        assertTrue(recite(strict = true).errAt.isEmpty())
         Session.HeardMemory.forget()
         assertTrue(recite().errAt.isNotEmpty())
     }
