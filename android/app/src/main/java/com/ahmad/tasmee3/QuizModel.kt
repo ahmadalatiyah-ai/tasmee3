@@ -10,6 +10,7 @@ import com.ahmad.tasmee3.core.Quiz
 import com.ahmad.tasmee3.core.QuizCard
 import com.ahmad.tasmee3.core.QuizPool
 import com.ahmad.tasmee3.core.QuizResult
+import com.ahmad.tasmee3.core.Session
 import com.ahmad.tasmee3.core.TextItem
 import com.ahmad.tasmee3.core.arNum
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +35,10 @@ class QuizModel(private val app: AppModel, text: TextItem?, range: IntRange?, va
         private set
     var results by mutableStateOf(emptyList<QuizResult>())
         private set
+    /** The question's recording, and for a wrong answer its recital and recording, by its place in [results], for «راجع». */
+    var voice: Voice? = null
+        private set
+    val reviews = androidx.compose.runtime.mutableStateMapOf<Int, Pair<Session, Voice>>()
     /** The question on screen has been answered; its words stay up until «التالي». */
     var answered by mutableStateOf(false)
         private set
@@ -119,6 +124,7 @@ class QuizModel(private val app: AppModel, text: TextItem?, range: IntRange?, va
     }
 
     private fun begin(c: List<QuizCard>) {
+        clearVoices()
         cards = c
         results = emptyList()
         show(0)
@@ -135,6 +141,7 @@ class QuizModel(private val app: AppModel, text: TextItem?, range: IntRange?, va
         answered = false
         picked = null
         val c = cards[i]
+        voice = if (app.settings.keepVoice) Voice(app.getApplication<android.app.Application>(), "quiz-$i") else null
         live.act {
             autoSkip = app.settings.autoSkip
             strict = app.settings.strict
@@ -158,6 +165,7 @@ class QuizModel(private val app: AppModel, text: TextItem?, range: IntRange?, va
         keepListening = speech.listening
         speech.stop()
         val r = QuizResult(cards[at], live.now, skipped)
+        voice?.let { v -> if (!r.ok && !skipped) reviews[results.size] = live.now.snapshot() to v }
         results = results + r
         // A skipped question counts as weak at the word the reader was stuck on.
         app.progress.recordWeak(live.now, stuck = skipped)
@@ -179,6 +187,18 @@ class QuizModel(private val app: AppModel, text: TextItem?, range: IntRange?, va
         if (keepListening && !asksWho) speech.start()
     }
 
+    /** «قرأتها صحيحة» in a question's review: the answer is counted again without that mistake. */
+    fun forgive(i: Int, run: List<Int>) {
+        val (s, v) = reviews[i] ?: return
+        v.stopPlaying()
+        s.forgive(run)
+        val r = results[i]
+        results = results.toMutableList().also { it[i] = QuizResult(r.card, s, r.skipped) }
+    }
+
+    /** Leaving the test: its recordings go. */
+    fun clearVoices() { reviews.values.forEach { it.second.clear() }; reviews.clear(); voice = null }
+
     fun taskStarted() {
         live.act { taskStarted() }
         fromPrompt = phase == Phase.ASKING && cards[at].prompt > 0 && live.now.pos == cards[at].prompt
@@ -190,6 +210,7 @@ class QuizModel(private val app: AppModel, text: TextItem?, range: IntRange?, va
             heardNow = words.takeLast(8).joinToString(" ")
             feed(if (fromPrompt) Quiz.afterPrompt(words, this.words, cards[at].prompt, final) else words, final)
         }
+        voice?.note(live.now)
         if (final) taskStarted()
         if (live.now.finished) answer(skipped = false)
     }

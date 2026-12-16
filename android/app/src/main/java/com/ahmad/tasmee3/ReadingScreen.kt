@@ -13,6 +13,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import kotlin.math.roundToInt
@@ -68,6 +69,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
@@ -144,6 +146,15 @@ fun ReadingScreen(model: AppModel, item: TextItem) {
                 Text(if (s.heardNow.isEmpty()) " " else "سُمع: ${s.heardNow}", color = Theme.tealSoft.copy(alpha = 0.8f),
                     fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.height(20.dp))
             }
+            // In sight once the mic stops, so it isn't missed in the menu.
+            if (!model.speech.listening && s.pos > 0 && s.words.isNotEmpty()) {
+                Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(40.dp).clip(RoundedCornerShape(50)).background(Theme.tealBg)
+                    .clickable(role = Role.Button) { model.show(Screen.RESULT) }, Arrangement.Center, Alignment.CenterVertically) {
+                    Text("مراجعة القراءة", color = Theme.teal, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
+                    if (s.errs > 0) Text("أخطاء ${arNum(s.errs)}", color = Theme.red, fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(50)).background(Theme.redBg).padding(horizontal = 7.dp, vertical = 2.dp))
+                }
+            }
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp), Arrangement.spacedBy(5.dp)) {
                 Chip(if (model.peek) "إخفاء الكل" else "إظهار الكل", model.peek, 12, painterResource(R.drawable.ic_eye)) { model.peek = !model.peek }
                 Chip("تلميح", model.hint, 12) { model.hint = !model.hint }
@@ -207,7 +218,10 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, modifier: 
             var words = 0
             for (r in segments) {
                 val si = s.words.getOrNull(r.first)?.seg ?: -1
-                val breaks = !item.notes?.getOrNull(si).isNullOrEmpty() || !item.heads?.getOrNull(si).isNullOrEmpty()
+                // A surah's basmala stands on its own, in the middle, as in the mushaf; the ayah after it starts afresh.
+                val basmala = item.marks?.getOrNull(si) == 0
+                val after = out.lastOrNull()?.let { g -> g.size == 1 && item.marks?.getOrNull(s.words.getOrNull(g[0].first)?.seg ?: -1) == 0 } ?: false
+                val breaks = !item.notes?.getOrNull(si).isNullOrEmpty() || !item.heads?.getOrNull(si).isNullOrEmpty() || basmala || after
                 if (out.isEmpty() || breaks || words >= 120) { out += mutableListOf(r); words = 0 } else out.last() += r
                 words += r.count()
             }
@@ -248,11 +262,14 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, modifier: 
             val first = now.words.getOrNull(group.first().first)?.seg ?: -1
             item.heads?.getOrNull(first)?.takeIf { it.isNotEmpty() }?.let { SurahHead(it) }
             item.notes?.getOrNull(first)?.takeIf { it.isNotEmpty() }?.let { LineNote(it) }
-            WordFlow(Modifier.fillMaxWidth().then(if (model.peek && !joined && cursor in group.first()) Modifier.drawBehind {
+            // The basmala at the head of a surah (al-Fatiha's is its first ayah, numbered): in the middle, framed, still read.
+            val basmala = group.size == 1 && item.marks?.getOrNull(first) == 0
+            BasmalaFrame(basmala, set.fontSize.toFloat()) {
+            WordFlow((if (basmala) Modifier else Modifier.fillMaxWidth()).then(if (model.peek && !joined && !basmala && cursor in group.first()) Modifier.drawBehind {
                 val x = 10.dp.toPx()
                 val y = 3.dp.toPx()
                 drawRoundRect(Theme.band, Offset(-x, -y), Size(size.width + 2 * x, size.height + 2 * y), CornerRadius(12.dp.toPx()))
-            } else Modifier)) {
+            } else Modifier), lineSpacing = if (item.marks == null) (model.settings.fontSize * 0.42f).dp else 2.dp, fit = basmala) {
               for (range in group) {
                 val si = now.words.getOrNull(range.first)?.seg ?: -1
                 val mark = item.marks?.getOrNull(si) ?: 0
@@ -291,8 +308,26 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, modifier: 
                 if (mark > 0) AyahMark(mark, set.fontSize.toFloat())
               }
             }
+            }
         }
         model.hadith?.let { item("src") { Text(it.src, color = Theme.sub, fontSize = 13.sp) } }
+    }
+}
+
+/** The basmala in the middle, framed and adorned in gold, when [on]; otherwise [content] as it is. */
+@Composable
+private fun BasmalaFrame(on: Boolean, size: Float, content: @Composable () -> Unit) {
+    if (!on) { content(); return }
+    Box(Modifier.fillMaxWidth(), Alignment.Center) {
+        Row(Modifier.clip(RoundedCornerShape(18.dp)).background(Theme.gold.copy(alpha = 0.07f))
+            .border(1.4.dp, Theme.gold.copy(alpha = 0.7f), RoundedCornerShape(18.dp))
+            .padding(4.dp).border(0.8.dp, Theme.gold.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+            .padding(horizontal = 12.dp, vertical = 4.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            val o = with(androidx.compose.ui.platform.LocalDensity.current) { (size * 0.6f).dp.toSp() }
+            Text("۞", color = Theme.gold, fontSize = o)
+            Box(Modifier.weight(1f, fill = false)) { content() }
+            Text("۞", color = Theme.gold, fontSize = o)
+        }
     }
 }
 

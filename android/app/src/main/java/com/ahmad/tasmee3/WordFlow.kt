@@ -45,19 +45,21 @@ import com.ahmad.tasmee3.core.Word
  * reaches both edges (up to [maxStretch] extra per gap).
  */
 @Composable
-fun WordFlow(modifier: Modifier = Modifier, spacing: Dp = 7.dp, lineSpacing: Dp = 2.dp, maxStretch: Dp = 26.dp, content: @Composable () -> Unit) {
+/** [fit]: one line only as wide as its words (the basmala), not the whole width. */
+fun WordFlow(modifier: Modifier = Modifier, spacing: Dp = 7.dp, lineSpacing: Dp = 2.dp, maxStretch: Dp = 26.dp, fit: Boolean = false, content: @Composable () -> Unit) {
     Layout(content, modifier) { measurables, constraints ->
         val gap = spacing.roundToPx()
         val words = measurables.map { it.measure(Constraints()) }
-        val width = constraints.maxWidth
+        val full = constraints.maxWidth
         val rows = mutableListOf<IntRange>()
         var start = 0
         var x = 0
         words.forEachIndexed { i, w ->
-            if (i > start && x + w.width > width) { rows.add(start until i); start = i; x = 0 }
+            if (i > start && x + w.width > full) { rows.add(start until i); start = i; x = 0 }
             x += w.width + gap
         }
         if (start < words.size) rows.add(start until words.size)
+        val width = if (fit && rows.size == 1) minOf(full, maxOf(0, words.sumOf { it.width } + gap * (words.size - 1))) else full
         val heights = rows.map { r -> r.maxOf { words[it].height } }
         val between = lineSpacing.roundToPx()
         layout(width, heights.sum() + between * maxOf(rows.size - 1, 0)) {

@@ -51,6 +51,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val live = LiveSession()
     /** The reading, kept so the reader can hear it; a test is not. */
     val voice = Voice(app)
+    /** The recording the microphone is writing to now. */
+    @Volatile private var recorder: Voice? = null
     private val store = UserTexts(app, renames)
     private val catalog = Catalog(app)
     val account = Account(app, viewModelScope, object : Kept {
@@ -101,6 +103,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** What the control panel set (published/config), kept on the phone. */
     var config by mutableStateOf(Config.parse(prefs.getString("json", null)))
         private set
+    /** Days from Umm al-Qura: the control panel's, unless the reader chose otherwise in the settings. */
+    val hijriOffset get() = settings.hijriMode.let { if (it == "auto") config?.hijri ?: 0 else it.toIntOrNull() ?: 0 }
     var notice by mutableStateOf(config?.noticeNow(closed = prefs.getString("closed", null)))
         private set
     fun closeNotice() { notice?.let { prefs.edit().putString("closed", it.text).apply() }; notice = null }
@@ -160,10 +164,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
         speech.onTaskStart = { quiz?.taskStarted() ?: live.act { taskStarted() } }
         speech.onWords = { words, final -> quiz?.heard(words, final) ?: heard(words, final) }
-        speech.keep = { quiz == null && settings.keepVoice }
-        speech.onOpen = { voice.begin(live.now) }
-        speech.onAudio = voice::add
-        speech.onClose = { voice.note(live.now); voice.end() }
+        speech.keep = { settings.keepVoice }
+        // A test keeps its own recording for each question (QuizModel.voice).
+        speech.onOpen = { recorder = quiz?.let { it.voice } ?: voice; recorder?.begin(quiz?.live?.now ?: live.now) }
+        speech.onAudio = { b, n -> recorder?.add(b, n) }
+        speech.onClose = { recorder?.note(quiz?.live?.now ?: live.now); recorder?.end(); recorder = null }
         live.now.onReset = { voice.clear() }
         speech.hints = { hintStrings((quiz?.live ?: live).now) }
         applySettings()
@@ -204,6 +209,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun applySettings() {
+        Theme.textFont = settings.textFont
         speech.useHints = settings.useHints
         speech.offline = settings.offline
         speech.tone = settings.tone
@@ -219,7 +225,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun close() {
         if (over == Screen.SETTINGS) applySettings()
         if (over == Screen.RESULT) voice.stopPlaying()
-        if (over == Screen.QUIZ) { speech.stop(); quiz = null; account.sync() }
+        if (over == Screen.QUIZ) { speech.stop(); quiz?.clearVoices(); quiz = null; account.sync() }
         over = null
         showNewList()
     }
@@ -293,7 +299,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         speech.stop()
         hadith = null
         current = t
-        hint = false; peek = false
+        hint = false
+        // Shown at first, to learn it by heart; covered once reciting it has begun (Settings.openShown).
+        peek = settings.openShown == "shown" || (settings.openShown == "auto" && progress.pos(t.title) == 0 && !progress.done(t.title))
         load(t, null, null, null)
         resumeAt(if (progress.done(t.title)) 0 else progress.pos(t.title))
         reading = true

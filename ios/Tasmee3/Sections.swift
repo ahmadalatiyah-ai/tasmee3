@@ -18,13 +18,39 @@ struct Sections: Decodable {
         var cats: [String] { subs.flatMap(\.cats) }
     }
     let sections: [Section]
+    /// Title → [cat, group]: a text of the published list (which has no groups) moved under a Ma'sum or a shrine.
+    var place: [String: [String]]? = nil
 
-    static let shipped: [Section] = {
-        guard let url = Bundle.main.url(forResource: "sections", withExtension: "json"),
-              let data = try? Data(contentsOf: url),
-              let file = try? JSONDecoder().decode(Sections.self, from: data) else { return [] }
-        return file.sections
-    }()
+    private static let file: Sections? = Bundle.main.url(forResource: "sections", withExtension: "json")
+        .flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode(Sections.self, from: $0) }
+    static let shipped: [Section] = file?.sections ?? []
+
+    /// The texts with `place` applied; a moved text goes first in its group.
+    static func place(_ texts: [TextItem]) -> [TextItem] {
+        let map = file?.place ?? [:]
+        var out: [TextItem] = [], moved: [TextItem] = []
+        for t in texts {
+            if let p = map[t.title], p.count == 2 {
+                var m = TextItem(cat: p[0], title: t.title, lines: t.lines, marks: t.marks, heads: t.heads, part: t.part,
+                                 shown: t.shown, shownAlt: t.shownAlt, notes: t.notes)
+                m.group = p[1]
+                moved.append(m)
+            } else { out.append(t) }
+        }
+        for m in moved {
+            if let i = out.firstIndex(where: { $0.cat == m.cat && $0.group == m.group }) {
+                // After the moved ones already put first in that group.
+                var j = i
+                while j > 0, out[j - 1].cat == m.cat, out[j - 1].group == m.group { j -= 1 }
+                var k = j
+                while k < out.count, out[k].cat == m.cat, out[k].group == m.group, moved.contains(where: { $0.title == out[k].title }) { k += 1 }
+                out.insert(m, at: k)
+            } else if let i = out.lastIndex(where: { $0.cat == m.cat }) {
+                out.insert(m, at: i + 1)
+            } else { out.append(m) }
+        }
+        return out
+    }
 
     /// The panel's sections (published/config), or those the app came with.
     static var current: [Section] { Config.current?.sections ?? shipped }
@@ -49,10 +75,13 @@ struct Sections: Decodable {
 /// A heading or a text, as the home list shows them.
 enum ListRow: Identifiable {
     case head(String, sub: Bool)
+    /// The name of a Ma'sum, or a city, over the texts of a grouped sub-section.
+    case group(String)
     case text(TextItem)
     var id: String {
         switch self {
         case .head(let h, let sub): return (sub ? "h2·" : "h1·") + h
+        case .group(let g): return "g·" + g
         case .text(let t): return t.title
         }
     }
@@ -77,7 +106,7 @@ extension Sections {
                     by[g, default: []].append(t)
                 }
                 for g in order {
-                    if !g.isEmpty { out.append(.head(g, sub: true)) }
+                    if !g.isEmpty { out.append(.group(g)) }
                     out += by[g, default: []].map(ListRow.text)
                 }
             } else {

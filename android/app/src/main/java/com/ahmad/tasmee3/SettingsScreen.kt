@@ -91,6 +91,17 @@ fun SettingsScreen(model: AppModel) {
                     HairLine()
                     ToggleRow("الأسطر متصلة", "يُعرض النص فقرةً متصلة كما في الكتاب، وعلى أول كل مقطع رقمه الصغير", set.joined) { set.joined = it }
                     HairLine()
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
+                        Text("النص عند فتحه", color = Theme.ink, fontSize = 15.sp)
+                        Text("«تلقائي»: ظاهر حتى تحفظه، ومخفي بعد أن تبدأ تسميعه", color = Theme.sub, fontSize = 12.sp)
+                        Segments(listOf("auto" to "تلقائي", "shown" to "ظاهر", "hidden" to "مخفي"), set.openShown) { set.openShown = it }
+                    }
+                    HairLine()
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
+                        Text("خط الأدعية والزيارات", color = Theme.ink, fontSize = 15.sp)
+                        Segments(listOf("amiri" to "أميري", "scheherazade" to "شهرزاد"), set.textFont) { set.textFont = it; Theme.textFont = it }
+                    }
+                    HairLine()
                     ToggleRow("نغمة البداية", "نغمة خفيفة عند بدء الاستماع. لا تُسمع إذا كان الجهاز صامتاً", set.tone) { set.tone = it }
                     HairLine()
                     ToggleRow("اهتزاز عند الخطأ", "يهتز الجهاز عندما تخطئ في كلمة", set.haptics) { set.haptics = it }
@@ -103,9 +114,10 @@ fun SettingsScreen(model: AppModel) {
                 }
             }
             Section("التاريخ الهجري") {
-                Text("اليوم ${Amal.hijri(java.time.LocalDate.now(), set.hijriOffset).text} — عدّله إذا رُئي الهلال عندكم قبل تقويم أم القرى أو بعده",
+                val h = Amal.hijri(java.time.LocalDate.now(), model.hijriOffset)
+                Text("اليوم ${h.text} ${arNum(h.y)}. «تلقائي» يتبع رؤية الهلال كما تُضبط في التطبيق كل شهر، والباقي بتقويم أم القرى",
                     color = Theme.sub, fontSize = 12.5.sp)
-                Segments(listOf(-1 to "يوم قبله", 0 to "كما هو", 1 to "يوم بعده"), set.hijriOffset) { set.hijriOffset = it }
+                Segments(listOf("auto" to "تلقائي", "-1" to "يوم قبله", "0" to "أم القرى", "1" to "يوم بعده"), set.hijriMode) { set.hijriMode = it }
             }
             Section("تواصل معنا") {
                 Card {

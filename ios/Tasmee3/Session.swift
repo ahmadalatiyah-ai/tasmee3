@@ -199,6 +199,14 @@ final class Session: ObservableObject {
         LogFile.write("=== بدء: \(item.title) (\(out.count) كلمة)")
     }
 
+    /// A copy of where the recital got to, to be reviewed after the session goes on to something else.
+    func snapshot() -> Session {
+        let s = Session()
+        s.words = words; s.pos = pos; s.errs = errs; s.finished = finished
+        s.title = title; s.errAt = errAt
+        return s
+    }
+
     func resetProgress() {
         for i in words.indices { words[i].state = .hidden; words[i].revealed = false; words[i].prior = false }
         errAt.removeAll(); errPos = -1

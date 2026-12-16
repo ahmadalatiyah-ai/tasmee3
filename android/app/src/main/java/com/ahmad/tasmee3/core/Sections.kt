@@ -28,6 +28,38 @@ object Sections {
         }
     }.getOrDefault(emptyList())
 
+    /** sections.json's `place`: title → (cat, group), a text of the published list moved under a Ma'sum or a shrine. */
+    fun parsePlace(json: String): Map<String, Pair<String, String>> = runCatching {
+        val o = JSONObject(json).optJSONObject("place") ?: return emptyMap()
+        o.keys().asSequence().mapNotNull { k ->
+            val a = o.getJSONArray(k)
+            if (a.length() == 2) k to (a.getString(0) to a.getString(1)) else null
+        }.toMap()
+    }.getOrDefault(emptyMap())
+
+    /** The texts with [map] applied; a moved text goes first in its group. As Sections.place on iOS. */
+    fun <T> place(items: List<T>, text: (T) -> TextItem, with: (T, TextItem) -> T, map: Map<String, Pair<String, String>>): List<T> {
+        val out = mutableListOf<T>(); val moved = mutableListOf<T>()
+        for (x in items) {
+            val p = map[text(x).title]
+            if (p != null) moved += with(x, text(x).copy(cat = p.first, group = p.second)) else out += x
+        }
+        val movedTitles = moved.map { text(it).title }.toSet()
+        for (m in moved) {
+            val t = text(m)
+            val i = out.indexOfFirst { text(it).cat == t.cat && text(it).group == t.group }
+            if (i >= 0) {
+                var k = i
+                while (k < out.size && text(out[k]).cat == t.cat && text(out[k]).group == t.group && text(out[k]).title in movedTitles) k++
+                out.add(k, m)
+            } else {
+                val j = out.indexOfLast { text(it).cat == t.cat }
+                if (j >= 0) out.add(j + 1, m) else out += m
+            }
+        }
+        return out
+    }
+
     /** The sections that have texts, with only their sub-sections that have texts, then a
      *  section for each other category, in the order the texts come. */
     fun arrange(texts: List<TextItem>, all: List<Section>): List<Section> {
@@ -43,7 +75,8 @@ object Sections {
 
     /** A heading or a text, as the home list shows them. */
     sealed class Row {
-        data class Head(val text: String, val small: Boolean) : Row()
+        /** [group]: the name of a Ma'sum, or a city, over the texts of a grouped sub-section. */
+        data class Head(val text: String, val small: Boolean, val group: Boolean = false) : Row()
         data class Text(val item: TextItem) : Row()
     }
 
@@ -59,7 +92,7 @@ object Sections {
             if (headed) out += Row.Head(s.name, false)
             if (s.grouped) {
                 for ((g, list) in mine.groupBy { it.group.orEmpty() }) {
-                    if (g.isNotEmpty()) out += Row.Head(g, true)
+                    if (g.isNotEmpty()) out += Row.Head(g, true, group = true)
                     out += list.map { Row.Text(it) }
                 }
             } else out += mine.map { Row.Text(it) }

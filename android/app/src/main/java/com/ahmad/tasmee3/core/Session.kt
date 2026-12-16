@@ -168,6 +168,12 @@ class Session {
     }
 
     /** The reader listened and says these words were read right: the recogniser's slip, not theirs. */
+    /** A copy of where the recital got to, to be reviewed after the session goes on to something else. */
+    fun snapshot(): Session = Session().also { c ->
+        c.words = words.toMutableList(); c.pos = pos; c.errs = errs; c.finished = finished; c.title = title
+        c.errAt.addAll(errAt)
+    }
+
     fun forgive(ids: List<Int>) {
         for (i in ids) {
             if (i > pos || i >= words.size) continue

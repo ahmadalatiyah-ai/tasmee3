@@ -11,10 +11,10 @@ import java.io.File
 class HaqibaTest {
     private val all = Texts.parse(JSONObject(File("../../ios/Tasmee3/haqiba.json").readText()).getJSONArray("items").toString())
 
-    /** Two categories, in lines short enough to uncover one at a time, each note beside its line. */
+    /** Its categories, in lines short enough to uncover one at a time, each note beside its line. */
     @Test fun shortLinesAndNotes() {
         assertTrue(all.size > 220)
-        assertEquals(setOf("أدعية المعصومين", "زيارات المعصومين", "العوذات", "زيارات المراقد"), all.map { it.cat }.toSet())
+        assertEquals(setOf("أدعية المعصومين", "زيارات المعصومين", "الصلوات على المعصومين عليهم السلام", "العوذات", "زيارات المراقد"), all.map { it.cat }.toSet())
         assertTrue(all.flatMap { it.lines }.all { AR.wordCount(it) in 1..30 })
         assertTrue(all.flatMap { it.lines }.none { l -> l.split(" ").any { it == "و" || it == "وَ" } })
         assertTrue(all.all { t -> t.notes == null || t.notes!!.size == t.lines.size })

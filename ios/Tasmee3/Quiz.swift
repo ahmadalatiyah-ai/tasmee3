@@ -134,12 +134,15 @@ enum Quiz {
 struct QuizResult: Identifiable {
     let card: QuizCard
     /// Words read wrong or revealed.
-    let mistakes: Int
+    var mistakes: Int
     /// Words passed without being heard. The recogniser misses one now and then, so only
     /// several of them spoil an answer.
     let missed: Int
     let skipped: Bool
     var id: String { card.id }
+    /// The recital and the reader's voice, for «راجع» after the test.
+    var review: Session? = nil
+    var voice: Voice? = nil
     var ok: Bool { !skipped && mistakes == 0 && missed < 3 }
 
     init(card: QuizCard, session: Session, skipped: Bool) {

@@ -39,6 +39,18 @@ object Amal {
         return HDate(h.get(ChronoField.YEAR), h.get(ChronoField.MONTH_OF_YEAR), h.get(ChronoField.DAY_OF_MONTH))
     }
 
+    /** How many days from [today] a Hijri date is. */
+    fun shift(to: HDate, offset: Int, today: LocalDate = LocalDate.now()): Int = runCatching {
+        val g = LocalDate.from(HijrahDate.of(to.y, to.m, to.d)).minusDays(offset.toLong())
+        java.time.temporal.ChronoUnit.DAYS.between(today, g).toInt()
+    }.getOrDefault(0)
+
+    /** The days of a Hijri month: 29 or 30. */
+    fun length(y: Int, m: Int): Int = runCatching { HijrahDate.of(y, m, 1).lengthOfMonth() }.getOrDefault(30)
+
+    /** Whether a day (or the night before it) has a'mal of its own. */
+    fun hasItems(all: List<AmalItem>, m: Int, d: Int) = all.any { it.m == m && it.n == d && (it.k == "day" || it.k == "night") }
+
     class Day(val day: HDate, val night: HDate, val nightItems: List<AmalItem>, val dayItems: List<AmalItem>,
               val monthItems: List<AmalItem>, val sahar: List<AmalItem>) {
         val isEmpty get() = nightItems.isEmpty() && dayItems.isEmpty() && monthItems.isEmpty() && sahar.isEmpty()

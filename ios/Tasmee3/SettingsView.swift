@@ -15,7 +15,14 @@ enum Pref {
     /// The lines of a du'a or ziyara one after another, as in a book, rather than each on its own.
     static let joined = "joinLines"
     /// Days added to the Umm al-Qura date, where the month was seen a day earlier or later.
+    /// The reader's own correction of the Hijri date (before 2026-12: `hijriOffset`, an Int).
     static let hijriOffset = "hijriOffset"
+    /// "auto" (as the control panel sets it), or "-1", "0", "1" days from Umm al-Qura.
+    static let hijriMode = "hijriMode"
+    /// How a du'a or ziyara opens: "auto" (shown until reciting it has begun), "shown" or "hidden".
+    static let openShown = "openShown"
+    /// The du'a text's font: "amiri" or "scheherazade".
+    static let textFont = "textFont"
 }
 
 struct SettingsView: View {
@@ -32,7 +39,9 @@ struct SettingsView: View {
     @AppStorage(Pref.reveal) private var reveal = "word"
     @AppStorage(Pref.quranFont) private var quranFont = "khatt"
     @AppStorage(Pref.joined) private var joined = false
-    @AppStorage(Pref.hijriOffset) private var hijriOffset = 0
+    @AppStorage(Pref.hijriMode) private var hijriMode = "auto"
+    @AppStorage(Pref.openShown) private var openShown = "auto"
+    @AppStorage(Pref.textFont) private var textFont = "amiri"
     @AppStorage(Look.key) private var look = Look.auto.rawValue
     @AppStorage(Tone.key) private var tone = true
     @AppStorage(Tone.errorKey) private var errorTone = false
@@ -121,6 +130,11 @@ struct SettingsView: View {
                             divider
                             toggle("الأسطر متصلة", "يُعرض النص فقرةً متصلة كما في الكتاب، وعلى أول كل مقطع رقمه الصغير", $joined)
                             divider
+                            choice("النص عند فتحه", "«تلقائي»: ظاهر حتى تحفظه، ومخفي بعد أن تبدأ تسميعه",
+                                   [("auto", "تلقائي"), ("shown", "ظاهر"), ("hidden", "مخفي")], $openShown)
+                            divider
+                            choice("خط الأدعية والزيارات", nil, [("amiri", "أميري"), ("scheherazade", "شهرزاد")], $textFont)
+                            divider
                             toggle("نغمة البداية", "نغمة خفيفة عند بدء الاستماع. لا تُسمع إذا كان الجهاز صامتاً", $tone)
                             divider
                             toggle("اهتزاز عند الخطأ", "يهتز الجهاز عندما تخطئ في كلمة", $haptics)
@@ -134,18 +148,19 @@ struct SettingsView: View {
 
                     section("التاريخ الهجري") {
                         VStack(alignment: .leading, spacing: 10) {
-                            Text("اليوم \(Amal.hijri(Date()).text) — عدّله إذا رُئي الهلال عندكم قبل تقويم أم القرى أو بعده")
+                            Text("اليوم \(Amal.hijri(Date()).text) \(arNum(Amal.hijri(Date()).y)). «تلقائي» يتبع رؤية الهلال كما تُضبط في التطبيق كل شهر، والباقي بتقويم أم القرى")
                                 .font(.system(size: 13)).foregroundColor(Theme.sub)
+                                .id(hijriMode)
                             HStack(spacing: 6) {
-                                ForEach([-1, 0, 1], id: \.self) { v in
-                                    Button { hijriOffset = v } label: {
-                                        Text(v == 0 ? "كما هو" : v < 0 ? "يوم قبله" : "يوم بعده")
+                                ForEach(["auto", "-1", "0", "1"], id: \.self) { v in
+                                    Button { hijriMode = v } label: {
+                                        Text(v == "auto" ? "تلقائي" : v == "0" ? "أم القرى" : v == "-1" ? "يوم قبله" : "يوم بعده")
                                             .font(.system(size: 14, weight: .semibold))
-                                            .foregroundColor(hijriOffset == v ? Theme.bg : Theme.soft)
+                                            .foregroundColor(hijriMode == v ? Theme.bg : Theme.soft)
                                             .frame(maxWidth: .infinity, minHeight: 40)
-                                            .background(RoundedRectangle(cornerRadius: 11).fill(hijriOffset == v ? Theme.ink : Color.clear))
+                                            .background(RoundedRectangle(cornerRadius: 11).fill(hijriMode == v ? Theme.ink : Color.clear))
                                     }
-                                    .accessibilityAddTraits(hijriOffset == v ? .isSelected : [])
+                                    .accessibilityAddTraits(hijriMode == v ? .isSelected : [])
                                 }
                             }
                             .padding(4).background(RoundedRectangle(cornerRadius: 14).fill(Theme.box))
@@ -279,6 +294,28 @@ struct SettingsView: View {
         }
         .tint(Theme.teal)
         .padding(.horizontal, 16).frame(minHeight: 56)
+    }
+
+    private func choice(_ t: String, _ sub: String?, _ options: [(String, String)], _ v: Binding<String>) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(t).font(.system(size: 15))
+                if let sub { Text(sub).font(.system(size: 12)).foregroundColor(Theme.sub) }
+            }
+            HStack(spacing: 6) {
+                ForEach(options, id: \.0) { o in
+                    Button { v.wrappedValue = o.0 } label: {
+                        Text(o.1).font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(v.wrappedValue == o.0 ? Theme.bg : Theme.soft)
+                            .frame(maxWidth: .infinity, minHeight: 36)
+                            .background(RoundedRectangle(cornerRadius: 10).fill(v.wrappedValue == o.0 ? Theme.ink : Color.clear))
+                    }
+                    .accessibilityAddTraits(v.wrappedValue == o.0 ? .isSelected : [])
+                }
+            }
+            .padding(4).background(RoundedRectangle(cornerRadius: 13).fill(Theme.box))
+        }
+        .padding(.horizontal, 16).padding(.vertical, 12)
     }
 
     private func help(_ q: String, _ a: String) -> some View {

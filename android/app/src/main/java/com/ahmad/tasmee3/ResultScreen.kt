@@ -71,7 +71,7 @@ fun ResultScreen(model: AppModel) {
                 if (model.voice.runs(weak).isNotEmpty())
                     Text("استمع إلى قراءتك، وإن كانت صحيحة فاضغط «قرأتها صحيحة» ليُحذف الخطأ.", color = Theme.sub, fontSize = 12.5.sp, lineHeight = 18.sp)
             }
-            items(segs) { seg -> SegmentRow(model, s, seg, weak.filter { s.words[it].seg == seg }) }
+            items(segs) { seg -> SegmentRow(s, seg, weak.filter { s.words[it].seg == seg }, model.voice, model.settings.quranFont, model::listen, model::forgive) }
         }
         HairLine()
         Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), Arrangement.spacedBy(10.dp)) {
@@ -96,11 +96,11 @@ private fun Stat(n: Int, label: String, color: Color, modifier: Modifier) {
 
 /** Words to look at that share a recording: hear it, and take the mark off. */
 @Composable
-private fun RunRow(model: AppModel, s: Session, run: List<Int>) {
-    val on = model.voice.playing == run.first()
+private fun RunRow(s: Session, run: List<Int>, voice: Voice, onListen: (List<Int>) -> Unit, onForgive: (List<Int>) -> Unit) {
+    val on = voice.playing == run.first()
     val text = run.joinToString(" ") { s.words[it].txt }
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).clickable(onClickLabel = if (on) "إيقاف" else "استمع إلى قراءتك") { model.listen(run) },
+        Row(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).clickable(onClickLabel = if (on) "إيقاف" else "استمع إلى قراءتك") { onListen(run) },
             Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).background(if (on) Theme.teal else Theme.tealBg, CircleShape), Alignment.Center) {
                 if (on) Box(Modifier.size(13.dp).background(Theme.bg, RoundedCornerShape(2.dp)))
@@ -109,14 +109,14 @@ private fun RunRow(model: AppModel, s: Session, run: List<Int>) {
             Text(text, fontFamily = Theme.amiri, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text("قرأتها صحيحة", Modifier.clip(RoundedCornerShape(20.dp)).border(1.dp, Theme.line, RoundedCornerShape(20.dp))
-            .clickable { model.forgive(run) }.padding(horizontal = 12.dp, vertical = 10.dp),
+            .clickable { onForgive(run) }.padding(horizontal = 12.dp, vertical = 10.dp),
             color = Theme.tealSoft, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
 /** One segment, with the words to look at coloured. */
 @Composable
-private fun SegmentRow(model: AppModel, s: Session, seg: Int, weak: List<Int>) {
+fun SegmentRow(s: Session, seg: Int, weak: List<Int>, voice: Voice, quranFont: String, onListen: (List<Int>) -> Unit, onForgive: (List<Int>) -> Unit) {
     Column(Modifier.padding(top = 12.dp)) {
         Text("مقطع ${arNum(seg + 1)}", color = Theme.sub, fontSize = 12.sp)
         Text(buildAnnotatedString {
@@ -128,10 +128,10 @@ private fun SegmentRow(model: AppModel, s: Session, seg: Int, weak: List<Int>) {
                     w.opt -> Theme.optional
                     else -> Theme.ink.copy(alpha = 0.75f)
                 }
-                withStyle(SpanStyle(c)) { append(w.display(model.settings.quranFont == "amiri") + " ") }
+                withStyle(SpanStyle(c)) { append(w.display(quranFont == "amiri") + " ") }
             }
-        }, fontFamily = if (s.words.any { it.seg == seg && it.shown.isNotEmpty() }) Theme.quran(model.settings.quranFont) else Theme.amiri, fontSize = 20.sp, lineHeight = 36.sp)
-        for (run in model.voice.runs(weak)) RunRow(model, s, run)
+        }, fontFamily = if (s.words.any { it.seg == seg && it.shown.isNotEmpty() }) Theme.quran(quranFont) else Theme.amiri, fontSize = 20.sp, lineHeight = 36.sp)
+        for (run in voice.runs(weak)) RunRow(s, run, voice, onListen, onForgive)
         HairLine(Modifier.padding(top = 8.dp))
     }
 }

@@ -13,6 +13,8 @@ struct ResultView: View {
     let onReview: ([Int]) -> Void
     let onAgain: () -> Void
     let onOther: () -> Void
+    /// Off for a test's question: only hearing it and taking a mark off.
+    var actions = true
     @Environment(\.dismiss) private var dismiss
 
     private var passed: [Word] { session.words.prefix(session.pos).filter { !$0.opt && !$0.prior } }
@@ -79,7 +81,7 @@ struct ResultView: View {
                 .padding(20)
             }
 
-            VStack(spacing: 10) {
+            if actions { VStack(spacing: 10) {
                 if !session.weakSegs.isEmpty {
                     Button { onReview(session.weakSegs); dismiss() } label: {
                         HStack(spacing: 6) {
@@ -98,7 +100,7 @@ struct ResultView: View {
                 }
             }
             .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 16)
-            .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+            .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) } }
         }
         .foregroundColor(Theme.ink)
         .readable()

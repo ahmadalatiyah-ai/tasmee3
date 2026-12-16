@@ -197,6 +197,11 @@ struct ReadingView: View {
             if new > old { Tone.error(haptics: haptics) }
         }
         .onAppear {
+            // Shown at first, to learn it by heart; covered once reciting it has begun (`Pref.openShown`).
+            if hadith == nil {
+                let mode = UserDefaults.standard.string(forKey: Pref.openShown) ?? "auto"
+                peek = mode == "shown" || (mode == "auto" && Progress.pos(item.title) == 0 && !Progress.done(item.title))
+            }
             weakSet = Progress.weak(item.title)
             fullCount = item.lines.reduce(0) { $0 + AR.wordCount($1, quran: item.shown != nil) }
         }
@@ -449,7 +454,9 @@ struct ReadingView: View {
             let si = ids.first.map { session.words[$0].seg } ?? -1
             let note = item.notes.flatMap { si >= 0 && si < $0.count ? $0[si] : nil } ?? ""
             let head = item.heads.flatMap { si >= 0 && si < $0.count ? $0[si] : nil } ?? ""
-            if out.isEmpty || !note.isEmpty || !head.isEmpty || words >= 120 {
+            // A surah's basmala stands on its own, in the middle, as in the mushaf; the ayah after it starts afresh.
+            let afterBasmala = out.last.map { $0.1.count == 1 && isBasmala($0.1[0]) } ?? false
+            if out.isEmpty || !note.isEmpty || !head.isEmpty || words >= 120 || isBasmala(ids) || afterBasmala {
                 // Not the segment's own id: the view would be taken for that segment's.
                 out.append(("p·" + key, [ids])); words = 0
             } else {
@@ -460,6 +467,34 @@ struct ReadingView: View {
         return out
     }
 
+    /// The basmala at the head of a surah (not al-Fatiha's, which is its first ayah, numbered).
+    private func isBasmala(_ ids: [Int]) -> Bool {
+        guard let marks = item.marks, let f = ids.first else { return false }
+        let si = session.words[f].seg
+        return si >= 0 && si < marks.count && marks[si] == 0
+    }
+
+    /// The basmala in the middle, framed and adorned; still read like any line.
+    private func basmala(_ ids: [Int]) -> some View {
+        let words = ids.filter { !session.words[$0].glue }
+        return HStack(spacing: 10) {
+            Text("۞").font(.system(size: fontSize * 0.6)).foregroundColor(Theme.gold)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 7) { ForEach(words, id: \.self) { i in wordView(i).id(i) } }
+                FlowLayout(spacing: 7, lineSpacing: 2) { ForEach(words, id: \.self) { i in wordView(i) } }
+            }
+            Text("۞").font(.system(size: fontSize * 0.6)).foregroundColor(Theme.gold)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 8)
+        .background(
+            RoundedRectangle(cornerRadius: 18).fill(Theme.gold.opacity(0.07))
+                .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.gold.opacity(0.7), lineWidth: 1.4))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.gold.opacity(0.35), lineWidth: 0.8).padding(4))
+        )
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+
     private func paragraph(_ segs: [[Int]]) -> some View {
         let first = segs.first?.first.map { session.words[$0].seg } ?? -1
         let head = item.heads.flatMap { first >= 0 && first < $0.count ? $0[first] : nil } ?? ""
@@ -467,7 +502,8 @@ struct ReadingView: View {
         return VStack(spacing: 12) {
             if !head.isEmpty { SurahHead(title: head) }
             if !note.isEmpty { LineNote(text: note) }
-            FlowLayout(spacing: 7, lineSpacing: 2) {
+            if segs.count == 1, isBasmala(segs[0]) { basmala(segs[0]) } else {
+            FlowLayout(spacing: 7, lineSpacing: item.marks == nil ? fontSize * 0.42 : 2) {
                 ForEach(segs, id: \.self) { ids in
                     let si = ids.first.map { session.words[$0].seg } ?? -1
                     let mark = item.marks.flatMap { si >= 0 && si < $0.count ? $0[si] : nil } ?? 0
@@ -477,6 +513,7 @@ struct ReadingView: View {
                     ForEach(ids.filter { !session.words[$0].glue }, id: \.self) { i in wordView(i).id(i) }
                     if mark > 0 { AyahMark(n: mark, size: fontSize) }
                 }
+            }
             }
         }
     }
@@ -489,7 +526,8 @@ struct ReadingView: View {
         return VStack(spacing: 12) {
             if !head.isEmpty { SurahHead(title: head) }
             if !note.isEmpty { LineNote(text: note) }
-            FlowLayout(spacing: 7, lineSpacing: 2) {
+            if isBasmala(ids) { basmala(ids) } else {
+            FlowLayout(spacing: 7, lineSpacing: item.marks == nil ? fontSize * 0.42 : 2) {
                 ForEach(ids.filter { !session.words[$0].glue }, id: \.self) { i in wordView(i).id(i) }
                 // The ayah's number, as in the mushaf: always shown, never read.
                 if mark > 0 { AyahMark(n: mark, size: fontSize) }
@@ -498,6 +536,7 @@ struct ReadingView: View {
                 if peek, ids.contains(session.cursor) {
                     RoundedRectangle(cornerRadius: 12).fill(Theme.band).padding(.horizontal, -10).padding(.vertical, -3)
                 }
+            }
             }
         }
     }
@@ -565,6 +604,23 @@ struct ReadingView: View {
                     .foregroundColor(Theme.tealSoft.opacity(0.8))
                     .lineLimit(1)
                     .truncationMode(.head)
+            }
+            // In sight once the mic stops, so it isn't missed in the menu.
+            if !speech.listening, session.pos > 0, !session.words.isEmpty {
+                Button { showResult = true } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "checklist").font(.system(size: 14, weight: .semibold))
+                        Text("مراجعة القراءة").font(.system(size: 14.5, weight: .bold))
+                        if session.errs > 0 {
+                            Text("أخطاء \(arNum(session.errs))").font(.system(size: 12.5, weight: .bold)).foregroundColor(Theme.red)
+                                .padding(.horizontal, 7).padding(.vertical, 2).background(Capsule().fill(Theme.redBg))
+                        }
+                    }
+                    .foregroundColor(Theme.teal)
+                    .frame(maxWidth: .infinity, minHeight: 40)
+                    .background(Capsule().fill(Theme.tealBg))
+                }
+                .transition(.opacity)
             }
             ViewThatFits(in: .horizontal) {
                 chips

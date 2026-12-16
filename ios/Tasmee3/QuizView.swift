@@ -4,6 +4,10 @@ import UIKit
 /// Where the recogniser's words go: the reading on screen, or the test on top of it.
 final class HeardBy {
     var session: Session
+    /// Set during a test: where the reader's voice is kept for the question on screen.
+    var voice: Voice?
+    /// The recording the microphone is writing to now.
+    var recorder: Voice?
     /// Set during a test: how many words of the question the reader was given.
     var prompt: Int?
     /// The current recognition task began before anything past the opening was read.
@@ -38,6 +42,9 @@ enum HadithTest {
     /// Those whose day has come, each recited whole.
     case review
 }
+
+/// A result opened to be reviewed, by its place in the list.
+private struct ReviewIndex: Identifiable { let i: Int; var id: Int { i } }
 
 /// «اختبرني»: the start of a random passage is shown and the reader goes on from memory.
 struct QuizView: View {
@@ -75,6 +82,9 @@ struct QuizView: View {
     @AppStorage("quizAsks") private var asks = 7
     /// The name picked for «من القائل؟».
     @State private var picked: String?
+    /// The question's recording; and a result opened to be reviewed.
+    @State private var cardVoice: Voice?
+    @State private var reviewing: Int?
     @AppStorage(Pref.fontSize) private var fontSize = 27.0
     @AppStorage(Pref.tashkeel) private var tashkeel = true
     @AppStorage(Pref.haptics) private var haptics = true
@@ -92,8 +102,24 @@ struct QuizView: View {
         .background(Theme.bg.ignoresSafeArea())
         .environment(\.layoutDirection, .rightToLeft)
         .onAppear(perform: prepare)
-        .onDisappear { speech.stop() }
+        .onDisappear {
+            speech.stop()
+            heardBy.voice = nil
+            for r in results { r.voice?.clear() }
+        }
         .onChange(of: session.finished) { f in if f && phase == .asking { answer(skipped: false) } }
+        .sheet(item: Binding(get: { reviewing.map(ReviewIndex.init) }, set: { reviewing = $0?.i })) { x in
+            let r = results[x.i]
+            if let s = r.review, let v = r.voice {
+                ResultView(session: s, voice: v, title: r.card.hadith?.hadith.title ?? r.card.item.title,
+                           onListen: { speech.stop() },
+                           onForgive: {
+                               // «قرأتها صحيحة»: the answer is counted again without that mistake.
+                               results[x.i].mistakes = s.words.filter { !$0.opt && !$0.prior && ($0.revealed || s.errAt.contains($0.id)) }.count
+                           },
+                           onReview: { _ in }, onAgain: {}, onOther: {}, actions: false)
+            }
+        }
         .onChange(of: session.errs) { [old = session.errs] new in
             if new > old { Tone.error(haptics: haptics) }
         }
@@ -359,6 +385,9 @@ struct QuizView: View {
         session.restore(c.prompt)
         heardBy.prompt = c.prompt > 0 ? c.prompt : nil
         heardBy.session = session
+        let v = Voice(folder: "quiz-\(i)")
+        cardVoice = v
+        heardBy.voice = Voice.on ? v : nil
     }
 
     private func answer(skipped: Bool) {
@@ -370,7 +399,8 @@ struct QuizView: View {
         }
         keepListening = speech.listening
         speech.stop()
-        let r = QuizResult(card: cards[at], session: session, skipped: skipped)
+        var r = QuizResult(card: cards[at], session: session, skipped: skipped)
+        if !r.ok, !skipped { r.review = session.snapshot(); r.voice = cardVoice }
         results.append(r)
         // A skipped question counts as weak at the word the reader was stuck on.
         Progress.recordWeak(session, stuck: skipped)
@@ -568,7 +598,13 @@ struct QuizView: View {
                     .font(Theme.text(24, bold: true))
             }
             ScrollView {
-                LazyVStack(spacing: 0) { ForEach(results) { r in resultRow(r) } }
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(results.enumerated()), id: \.element.id) { i, r in
+                        if r.review != nil {
+                            Button { speech.stop(); reviewing = i } label: { resultRow(r) }.buttonStyle(.plain)
+                        } else { resultRow(r) }
+                    }
+                }
             }
             HStack(spacing: 10) {
                 if !wrong.isEmpty {
@@ -609,6 +645,10 @@ struct QuizView: View {
                     .font(.system(size: 12)).foregroundColor(Theme.sub).lineLimit(1)
             }
             Spacer(minLength: 8)
+            if r.review != nil {
+                Text("راجع").font(.system(size: 12.5, weight: .bold)).foregroundColor(Theme.teal)
+                    .padding(.horizontal, 9).padding(.vertical, 4).background(Capsule().fill(Theme.tealBg))
+            }
             Text(r.skipped ? "تم تخطّيه" : r.mistakes > 0 ? "أخطاء: \(arNum(r.mistakes))" : r.missed > 0 ? "لم تُسمع: \(arNum(r.missed))" : "صحيح")
                 .font(.system(size: 12.5, weight: .semibold))
                 .foregroundColor(r.ok ? Theme.teal : r.mistakes > 0 || r.skipped ? Theme.red : Theme.orange)

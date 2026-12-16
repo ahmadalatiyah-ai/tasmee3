@@ -119,7 +119,7 @@ fun HomeScreen(model: AppModel) {
                 // A heading can repeat («العامة» under the du'as and the ziyarat).
                 items(shown.size, key = { i -> shown[i].let { r -> if (r is Sections.Row.Text) r.item.title else "h$i" } }) { i ->
                     when (val r = shown[i]) {
-                        is Sections.Row.Head -> Heading(r.text, r.small)
+                        is Sections.Row.Head -> if (r.group) GroupHeading(r.text) else Heading(r.text, r.small)
                         is Sections.Row.Text -> TextRow(model, r.item, fav = r.item.title in favs, showCat = searching || cat == FAVS || cat == MINE,
                             short = !searching && cat != FAVS) { deleting = r.item }
                     }
@@ -292,11 +292,20 @@ private fun Heading(text: String, small: Boolean) {
         modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = if (small) 16.dp else 22.dp, bottom = 4.dp).semantics { heading() })
 }
 
+/** A Ma'sum's name (or a shrine's city) over his du'as or ziyarat: in gold, larger than the titles under it, with a rule. */
+@Composable
+private fun GroupHeading(text: String) {
+    Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 26.dp, bottom = 2.dp).semantics { heading() }) {
+        TitleText(text, 23f, weight = FontWeight.Bold, color = Theme.gold)
+        Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(1.2.dp).background(Theme.gold.copy(alpha = 0.45f)))
+    }
+}
+
 /** «اليوم الاثنين»: the du'a of the day and of tonight, and the ziyara of the day. */
 @Composable
 private fun TodayCard(model: AppModel, kind: String) {
     val items = Today.items(kind, model.texts)
-    val amal = Amal.day(model.amal, model.settings.hijriOffset)
+    val amal = Amal.day(model.amal, model.hijriOffset)
     var showAmal by remember { mutableStateOf(false) }
     if (showAmal) AmalSheet(model) { showAmal = false }
     if (items.isEmpty() && amal.isEmpty) return

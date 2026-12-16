@@ -57,9 +57,12 @@ object Theme {
     /** The widest the content gets on a wide screen. */
     val readableWidth = 660.dp
 
-    /** Amiri for the du'a text (SIL Open Font License); the file is shared with the iOS app. */
-    lateinit var amiri: FontFamily
-        private set
+    /** The du'a text's font, chosen in the settings ([textFont]): Amiri (the default) or Scheherazade
+     *  New, both SIL Open Font License; the files are shared with the iOS app. */
+    val amiri: FontFamily get() = if (textFont == "scheherazade") scheherazade else amiriFont
+    var textFont by androidx.compose.runtime.mutableStateOf("amiri")
+    private lateinit var amiriFont: FontFamily
+    private lateinit var scheherazade: FontFamily
     /** The Qur'an: the King Fahd Complex's Hafs font (the Madinah mushaf), or Amiri Quran
      *  (same licence as Amiri) if chosen in the settings. */
     lateinit var madina: FontFamily
@@ -73,13 +76,17 @@ object Theme {
     fun quran(font: String) = when (font) { "amiri" -> amiriQuran; "hafs" -> madina; else -> khatt }
 
     fun loadFonts(assets: AssetManager) {
-        if (::amiri.isInitialized) return
+        if (::amiriFont.isInitialized) return
         madina = FontFamily(Font("fonts/KFGQPC-Hafs-V30.ttf", assets, FontWeight.Normal))
         khatt = FontFamily(Font("fonts/DigitalKhattNewMadina-VF.ttf", assets, FontWeight.Normal))
         amiriQuran = FontFamily(Font("fonts/AmiriQuran-Regular.ttf", assets, FontWeight.Normal))
-        amiri = FontFamily(
+        amiriFont = FontFamily(
             Font("fonts/Amiri-Regular.ttf", assets, FontWeight.Normal),
             Font("fonts/Amiri-Bold.ttf", assets, FontWeight.Bold),
+        )
+        scheherazade = FontFamily(
+            Font("fonts/ScheherazadeNew-Regular.ttf", assets, FontWeight.Normal),
+            Font("fonts/ScheherazadeNew-Bold.ttf", assets, FontWeight.Bold),
         )
     }
 }

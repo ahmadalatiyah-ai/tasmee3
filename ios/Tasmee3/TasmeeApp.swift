@@ -7,6 +7,7 @@ struct TasmeeApp: App {
     init() {
         Theme.registerFonts()
         Renames.migrate()
+        Amal.migrate()
     }
 
     var body: some Scene {

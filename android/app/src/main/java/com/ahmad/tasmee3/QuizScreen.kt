@@ -316,7 +316,14 @@ private fun Result(model: AppModel, q: QuizModel) {
             Text(if (q.wrong.isEmpty()) "ما شاء الله، بلا أي خطأ" else if (good * 10 >= q.results.size * 7) "أحسنت" else "تحتاج إلى مراجعة",
                 fontFamily = Theme.amiri, fontSize = 24.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold)
         }
-        LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp)) { items(q.results) { ResultRow(it) } }
+        var reviewing by remember { mutableStateOf<Int?>(null) }
+        LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp)) {
+            items(q.results.size) { i ->
+                val has = q.reviews[i] != null
+                Box(if (has) Modifier.clickable(onClickLabel = "راجع") { model.speech.stop(); reviewing = i } else Modifier) { ResultRow(q.results[i], has) }
+            }
+        }
+        reviewing?.let { i -> q.reviews[i]?.let { (s, v) -> QuizReview(model, q, i, s, v) { v.stopPlaying(); reviewing = null } } }
         BottomButtons {
             if (q.wrong.isNotEmpty()) BigButton("درّبني على الأخطاء", Look.FILLED, Modifier.weight(1.2f)) { q.practiseWrong() }
             BigButton(if (review) "إنهاء المراجعة" else "اختبار جديد", if (q.wrong.isEmpty()) Look.FILLED else Look.OUTLINE, Modifier.weight(1f)) { if (review) model.close() else q.setup() }
@@ -325,7 +332,7 @@ private fun Result(model: AppModel, q: QuizModel) {
 }
 
 @Composable
-private fun ResultRow(r: QuizResult) {
+private fun ResultRow(r: QuizResult, review: Boolean = false) {
     Row(Modifier.fillMaxWidth().heightIn(min = 62.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Box(Modifier.size(28.dp).background(if (r.ok) Theme.tealBg else Theme.redBg, CircleShape), Alignment.Center) {
             Icon(if (r.ok) Icons.Filled.Check else Icons.Filled.Close, null, tint = if (r.ok) Theme.teal else Theme.red, modifier = Modifier.size(16.dp))
@@ -334,6 +341,8 @@ private fun ResultRow(r: QuizResult) {
             Text(opening(r.card.item.lines[r.card.segs.first], 5) + " …", fontFamily = Theme.amiri, fontSize = 18.sp, lineHeight = 27.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(r.card.hadith?.let { "${r.card.item.title} · ${it.ask.label}" } ?: "${r.card.item.title} · مقطع ${arNum(r.card.segs.first + 1)}", color = Theme.sub, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        if (review) Text("راجع", color = Theme.teal, fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.clip(RoundedCornerShape(50)).background(Theme.tealBg).padding(horizontal = 9.dp, vertical = 4.dp))
         Text(when {
             r.skipped -> "تم تخطّيه"
             r.mistakes > 0 -> "أخطاء: ${arNum(r.mistakes)}"
@@ -345,3 +354,25 @@ private fun ResultRow(r: QuizResult) {
 }
 
 // endregion
+
+/** A wrong answer's words: hear your reading, and take a mark off if it was right. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun QuizReview(model: AppModel, q: QuizModel, i: Int, s: com.ahmad.tasmee3.core.Session, v: Voice, onDismiss: () -> Unit) {
+    var tick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    androidx.compose.material3.ModalBottomSheet(onDismiss, containerColor = Theme.sheet, contentColor = Theme.ink) {
+        key(tick) {
+            val weak = s.weakIDs
+            val segs = weak.map { s.words[it].seg }.distinct()
+            LazyColumn(Modifier.padding(horizontal = 20.dp).navigationBarsPadding(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
+                item {
+                    Text(q.results[i].card.item.title, fontFamily = Theme.amiri, fontSize = 24.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold)
+                    Text(if (v.runs(weak).isEmpty()) "لا تسجيل لهذه الكلمات." else "استمع إلى قراءتك، وإن كانت صحيحة فاضغط «قرأتها صحيحة» ليُحذف الخطأ.",
+                        color = Theme.sub, fontSize = 12.5.sp, lineHeight = 18.sp)
+                }
+                items(segs.size) { k -> val seg = segs[k]; SegmentRow(s, seg, weak.filter { s.words[it].seg == seg }, v, model.settings.quranFont,
+                    { run -> model.speech.stop(); v.toggle(run) }, { run -> q.forgive(i, run); tick++ }) }
+            }
+        }
+    }
+}

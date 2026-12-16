@@ -36,6 +36,8 @@ struct ContentView: View {
     @State private var sub: String?
     /// Under «القرآن الكريم»: the ajza' rather than the surahs.
     @AppStorage("quranByJuz") private var byJuz = false
+    /// Read so the «اليوم» card shows the new Hijri date as soon as it is changed in the settings.
+    @AppStorage(Pref.hijriMode) private var hijriMode = "auto"
     /// Bumped when coming back from reading, so saved progress shows on the list.
     @State private var refresh = 0
     /// A newer list was downloaded while reading; it shows once the reader is back.
@@ -212,7 +214,7 @@ struct ContentView: View {
                     if query.isEmpty, cat == "الكل", let n = notice {
                         NoticeCard(notice: n) { Config.close(n); withAnimation { notice = nil } }.padding(.bottom, 12)
                     }
-                    if let k = todayKind { todayCard(k).padding(.bottom, 12) }
+                    if let k = todayKind { todayCard(k).id(hijriMode).padding(.bottom, 12) }
                     if query.isEmpty { continueCard.padding(.bottom, 12) }
                     if cat == "نصوصي" {
                         Text("اضغط مطوّلاً على نص لنقله إلى تصنيف آخر أو حذفه")
@@ -225,6 +227,7 @@ struct ContentView: View {
                         ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
                             switch r {
                             case .head(let h, let small): heading(h, small: small)
+                            case .group(let g): groupHeading(g)
                             case .text(let t): row(t)
                             }
                         }
@@ -367,6 +370,18 @@ struct ContentView: View {
             .padding(.top, small ? 16 : 22)
             .padding(.bottom, 4)
             .accessibilityAddTraits(.isHeader)
+    }
+
+    /// A Ma'sum's name (or a shrine's city) over his du'as or ziyarat: in gold, larger than the titles under it, with a rule.
+    private func groupHeading(_ g: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            TitleText(g, 23, bold: true).foregroundColor(Theme.gold)
+            Rectangle().fill(Theme.gold.opacity(0.45)).frame(height: 1.2)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 26)
+        .padding(.bottom, 2)
+        .accessibilityAddTraits(.isHeader)
     }
 
     /// «اليوم الاثنين»: the du'a of the day and of tonight, and the ziyara of the day.
@@ -523,14 +538,19 @@ struct ContentView: View {
         let main = session, voice = voice
         main.onReset = { voice.clear() }
         // Only a recital is kept, not a test.
-        speech.onOpen = { if heard.session === main { voice.begin($0, main) } }
-        speech.onAudio = { voice.add($0) }
-        speech.onClose = { voice.note(main); voice.end() }
+        // A test keeps its own recording for each question (HeardBy.voice).
+        speech.onOpen = { f in
+            let v = heard.session === main ? voice : heard.voice
+            heard.recorder = v
+            v?.begin(f, heard.session)
+        }
+        speech.onAudio = { heard.recorder?.add($0) }
+        speech.onClose = { heard.recorder?.note(heard.session); heard.recorder?.end(); heard.recorder = nil }
         speech.onWords = { words, final in
             let session = heard.session
             session.heardNow = words.suffix(8).joined(separator: " ")
             heard.feed(words, final: final)
-            if session === main { voice.note(session) }
+            heard.recorder?.note(session)
             if final {
                 LogFile.write("سُمع (نهائي): \(words.joined(separator: " ")) — الموضع \(session.pos)")
                 heard.taskStarted()
@@ -555,7 +575,7 @@ struct ContentView: View {
             speech.status = "ملف texts.json غير موجود في المشروع"
         }
         let have = Set(bundled.map(\.title))
-        bundled += (Catalog.haqiba() + Catalog.sahifa() + Catalog.quran()).filter { !have.contains($0.title) }
+        bundled = Sections.place(bundled + (Catalog.haqiba() + Catalog.sahifa() + Catalog.quran()).filter { !have.contains($0.title) })
         rebuild()
     }
 

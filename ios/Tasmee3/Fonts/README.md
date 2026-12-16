@@ -13,3 +13,7 @@ DigitalKhattNewMadina-VF.ttf: DigitalKhatt New Madina, version 0.1 (release font
 https://github.com/DigitalKhatt/typesetting), by Amine Anane and Tarteel, licensed under the SIL
 Open Font License 1.1 (DigitalKhatt-OFL.txt). Made to match the 1420H Madinah mushaf. One of the
 fonts for the Qur'an, chosen in the settings.
+
+Scheherazade New (ScheherazadeNew-Regular.ttf, ScheherazadeNew-Bold.ttf), by SIL Global, from
+https://github.com/google/fonts (ofl/scheherazadenew), licensed under the SIL Open Font License 1.1
+(ScheherazadeNew-OFL.txt), unmodified. The other font for the du'a text, chosen in the settings.
