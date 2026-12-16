@@ -4,6 +4,7 @@
 //
 //   swiftc -O -o /tmp/qc ios/tools/quran-check/main.swift ios/Tasmee3/{Session,Arabic}.swift
 //   /tmp/qc ios/Tasmee3/quran.json
+import Foundation
 LogFile.enabled = false
 let doc = try! JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))) as! [String: Any]
 let items = try! JSONDecoder().decode([TextItem].self, from: JSONSerialization.data(withJSONObject: doc["items"]!))
