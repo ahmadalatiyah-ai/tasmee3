@@ -11,6 +11,8 @@ object AR {
     fun stripDiacritics(s: String): String = s.filterNot { isDia(it) }
 
     fun norm(s: String): String {
+        // The recogniser may write the letter «ألف» of «الم» as the number ("1000 لام ميم").
+        if (s == "1000" || s == "١٠٠٠") return "الف"
         val out = StringBuilder()
         for (u in s) {
             if (isDia(u)) continue

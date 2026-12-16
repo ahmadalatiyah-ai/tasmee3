@@ -90,6 +90,7 @@ final class SpeechEngine: NSObject, ObservableObject {
             self.engine.prepare()
             try self.engine.start()
             self.listening = true
+            LogFile.write("تشغيل الميكروفون" + (self.onDeviceOnly ? " (على الجهاز فقط)" : ""))
             self.status = "اقرأ الآن…"
             self.beginTask()
             Tone.ready()
@@ -130,6 +131,7 @@ final class SpeechEngine: NSObject, ObservableObject {
     #endif
 
     func stop() {
+        if listening { LogFile.write("إيقاف الميكروفون") }
         generation += 1
         listening = false
         starting = false
@@ -178,6 +180,8 @@ final class SpeechEngine: NSObject, ObservableObject {
                 if let error = error {
                     finished = true
                     NSLog("Tasmee3 speech task error: %@", String(describing: error))
+                    let e = error as NSError
+                    LogFile.write("انقطع التعرف (\(e.domain) \(e.code)): \(e.localizedDescription)")
                     // A recogniser that can't start fails at once, forever: don't restart it
                     // in a silent loop, stop and say why.
                     if result == nil {
@@ -193,6 +197,7 @@ final class SpeechEngine: NSObject, ObservableObject {
                     // the task ends after about a minute or a long pause: start a new one
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
                         guard let self = self, self.listening, gen == self.generation else { return }
+                        LogFile.write("استئناف الاستماع")
                         self.beginTask()
                     }
                 }

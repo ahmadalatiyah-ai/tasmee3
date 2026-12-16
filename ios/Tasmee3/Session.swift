@@ -489,6 +489,25 @@ final class Session: ObservableObject {
             pos += 3
             return true
         }
+        // Three new heard words that are, word for word, the text one to three words ahead
+        // ("قد في الحمل وقد خاب من" for «قد أفلح من زكاها وقد خاب من»): the recogniser lost a
+        // word or two and the reader went on. Waiting for five made the reader stop at the red
+        // word and nothing moved.
+        if words[pos].state == .bad, k - fresh + 1 >= 3 {
+            let hs = list[(k - 2)...k].map { AR.norm($0) }
+            if hs.allSatisfy({ !$0.isEmpty }), hs.filter({ $0.count >= 3 }).count >= 2,
+               !(pos >= 2 && (0..<3).allSatisfy({ same(hs[$0], pos - 2 + $0) })) {
+                for skip in 1...3 where pos + skip + 2 < words.count
+                    && (0..<3).allSatisfy({ same(hs[$0], pos + skip + $0) }) {
+                    let missed = words[pos..<(pos + skip)].map { $0.txt }.joined(separator: " ")
+                    logEvent("لم يُلتقط: \(missed) — سُمع بعده: \(list[(k - 2)...k].joined(separator: " "))")
+                    for q in pos..<(pos + skip) { markMissed(q) }
+                    for q in (pos + skip)..<(pos + skip + 3) { words[q].state = .shown }
+                    pos += skip + 3
+                    return true
+                }
+            }
+        }
         // A reader who left out whole lines is held at the first of them; only following along
         // («تجاوز الكلمات غير المسموعة», or the open text) goes further.
         for skip in 1...(autoSkip ? 40 : Session.farthest) where pos + skip < words.count {

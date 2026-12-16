@@ -437,6 +437,26 @@ class Session {
             pos += 3
             return true
         }
+        // Three new heard words that are, word for word, the text one to three words ahead
+        // ("قد في الحمل وقد خاب من" for «قد أفلح من زكاها وقد خاب من»): the recogniser lost a
+        // word or two and the reader went on. Waiting for five made the reader stop at the red
+        // word and nothing moved.
+        if (words[pos].state == WState.BAD && k - fresh + 1 >= 3 && k >= 2) {
+            val hs = (k - 2..k).map { AR.norm(list[it]) }
+            if (hs.all { it.isNotEmpty() } && hs.count { it.length >= 3 } >= 2 &&
+                !(pos >= 2 && (0 until 3).all { same(hs[it], pos - 2 + it) })) {
+                for (skip in 1..3) {
+                    if (pos + skip + 2 >= words.size) break
+                    if (!(0 until 3).all { same(hs[it], pos + skip + it) }) continue
+                    val missed = (pos until pos + skip).joinToString(" ") { words[it].txt }
+                    logEvent("لم يُلتقط: $missed — سُمع بعده: ${heard(list, k - 2, k)}")
+                    for (q in pos until pos + skip) markMissed(q)
+                    for (q in pos + skip until pos + skip + 3) set(q, WState.SHOWN)
+                    pos += skip + 3
+                    return true
+                }
+            }
+        }
         // A reader who left out whole lines is held at the first of them; only following along
         // («تجاوز الكلمات غير المسموعة», or the open text) goes further.
         for (skip in 1..(if (autoSkip) 40 else FARTHEST)) {
