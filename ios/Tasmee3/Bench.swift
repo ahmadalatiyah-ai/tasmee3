@@ -1,0 +1,128 @@
+#if DEBUG
+import SwiftUI
+import Speech
+import AVFoundation
+
+/// Measuring the recogniser on recitations (debug builds only, launched with `-bench YES`).
+/// Reads Documents/bench/manifest.json, written by ios/tools/bench: for each recording, the
+/// pieces to send as one recognition task each (as the app does, about a minute at a time,
+/// cut where an ayah ends) and the hints for each. Writes, per mode and recording, everything
+/// the recogniser said as it went to Documents/bench/out/<mode>/<id>.json, so the matcher can
+/// be run on it again and again on the Mac.
+final class Bench: ObservableObject {
+    @Published var status = "…"
+    @Published var done = 0
+    @Published var total = 0
+
+    struct Piece: Codable { let start: Double; let end: Double; let hints: [String] }
+    struct Job: Codable { let id: String; let file: String; let pieces: [Piece] }
+    struct Manifest: Codable { let jobs: [Job]; let modes: [String] }
+
+    static var asked: Bool { UserDefaults.standard.bool(forKey: "bench") }
+    private let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("bench")
+
+    @MainActor func run() async {
+        UIApplication.shared.isIdleTimerDisabled = true
+        let ok = await withCheckedContinuation { c in
+            SFSpeechRecognizer.requestAuthorization { c.resume(returning: $0 == .authorized) }
+        }
+        guard ok else { status = "لا إذن بالتعرف على الكلام"; return }
+        guard let data = try? Data(contentsOf: dir.appendingPathComponent("manifest.json")),
+              let m = try? JSONDecoder().decode(Manifest.self, from: data) else { status = "لا يوجد manifest.json"; return }
+        guard let rec = SFSpeechRecognizer(locale: Locale(identifier: "ar-SA")) else { status = "لا يوجد معرّف عربي"; return }
+        total = m.jobs.count * m.modes.count
+        // Jobs first, modes inside: both modes move on together.
+        for job in m.jobs {
+            for mode in m.modes {
+                let out = dir.appendingPathComponent("out/\(mode)/\(job.id).json")
+                if FileManager.default.fileExists(atPath: out.path) { done += 1; continue }
+                status = "\(mode) · \(job.id)"
+                let began = Date()
+                let events = await recognize(rec, job: job, mode: mode)
+                let doc: [String: Any] = ["id": job.id, "mode": mode, "seconds": Date().timeIntervalSince(began), "events": events]
+                try? FileManager.default.createDirectory(at: out.deletingLastPathComponent(), withIntermediateDirectories: true)
+                if let d = try? JSONSerialization.data(withJSONObject: doc) { try? d.write(to: out) }
+                done += 1
+            }
+        }
+        status = "انتهى"
+        try? "done".write(to: dir.appendingPathComponent("done.txt"), atomically: true, encoding: .utf8)
+        UIApplication.shared.isIdleTimerDisabled = false
+    }
+
+    /// One task for each piece, the audio sent as fast as the recogniser takes it.
+    @MainActor private func recognize(_ rec: SFSpeechRecognizer, job: Job, mode: String) async -> [[String: Any]] {
+        var events: [[String: Any]] = []
+        guard let f = try? AVAudioFile(forReading: dir.appendingPathComponent(job.file)) else {
+            return [["error": "no file \(job.file)"]]
+        }
+        let fmt = f.processingFormat, sr = fmt.sampleRate
+        // "device-hints-x2": twice as fast as it was read
+        let pace = Double(mode.split(separator: "-").last.flatMap { $0.hasPrefix("x") ? String($0.dropFirst()) : nil } ?? "") ?? 1
+        for (n, p) in job.pieces.enumerated() {
+            let req = SFSpeechAudioBufferRecognitionRequest()
+            req.shouldReportPartialResults = true
+            req.taskHint = .dictation
+            if mode.contains("hints") { req.contextualStrings = p.hints }
+            if mode.hasPrefix("device") {
+                guard rec.supportsOnDeviceRecognition else { return [["error": "no on-device recognition"]] }
+                req.requiresOnDeviceRecognition = true
+            }
+            let got: [[String: Any]] = await withCheckedContinuation { c in
+                var list: [[String: Any]] = []
+                var over = false
+                let began = Date()
+                let task = rec.recognitionTask(with: req) { result, error in
+                    guard !over else { return }
+                    if let r = result {
+                        let segs = r.bestTranscription.segments
+                        list.append(["piece": n, "words": segs.map { $0.substring },
+                                     "times": segs.map { p.start + $0.timestamp },
+                                     "final": r.isFinal, "at": Date().timeIntervalSince(began)])
+                        if r.isFinal { over = true; c.resume(returning: list); return }
+                    }
+                    if let e = error as NSError? {
+                        list.append(["piece": n, "error": "\(e.domain) \(e.code) \(e.localizedDescription)"])
+                        over = true; c.resume(returning: list)
+                    }
+                }
+                _ = task
+                // The piece's audio, in tenths of a second, at `pace` times the speed it was
+                // read (all at once, the on-device recogniser keeps only the last words).
+                f.framePosition = AVAudioFramePosition(p.start * sr)
+                let end = min(f.length, AVAudioFramePosition(p.end * sr))
+                let step = AVAudioFrameCount(sr / 10)
+                var bufs: [AVAudioPCMBuffer] = []
+                while f.framePosition < end {
+                    let k = AVAudioFrameCount(min(Int64(step), end - f.framePosition))
+                    guard let b = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: k), (try? f.read(into: b, frameCount: k)) != nil else { break }
+                    bufs.append(b)
+                }
+                let wait = UInt64(100_000_000 / pace)
+                Task.detached {
+                    for b in bufs { req.append(b); try? await Task.sleep(nanoseconds: wait) }
+                    req.endAudio()
+                }
+            }
+            events += got
+            status = "\(mode) · \(job.id) · \(n + 1)/\(job.pieces.count)"
+        }
+        return events
+    }
+}
+
+struct BenchView: View {
+    @StateObject private var bench = Bench()
+    var body: some View {
+        VStack(spacing: 16) {
+            Text("قياس التسميع").font(.title2.bold())
+            Text(bench.status).multilineTextAlignment(.center)
+            if bench.total > 0 { ProgressView(value: Double(bench.done), total: Double(bench.total)) }
+            Text("\(bench.done) / \(bench.total)")
+        }
+        .padding(30)
+        .task { await bench.run() }
+    }
+}
+#endif

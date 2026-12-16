@@ -13,7 +13,11 @@ struct TasmeeApp: App {
     var body: some Scene {
         WindowGroup {
             ZStack {
+                #if DEBUG
+                if Bench.asked { BenchView() } else { ContentView() }
+                #else
                 ContentView()
+                #endif
                 if opening { Opening { opening = false } }
             }
             .environment(\.layoutDirection, .rightToLeft)

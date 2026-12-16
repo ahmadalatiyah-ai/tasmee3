@@ -111,7 +111,11 @@ class Session {
     var onLog: ((String) -> Unit)? = null
 
     /** A new recognition task starts its word list from zero. */
+    /** The latest heard list (see [feed]). */
+    private var lastList: List<String> = emptyList()
+
     fun taskStarted() {
+        lastList = emptyList()
         consumed = 0
         badAt = null
         fresh = 0; freshPos = pos
@@ -568,6 +572,15 @@ class Session {
 
     /** [list] = words returned so far by the current recognition task. [final] = task finished. */
     fun feed(list: List<String>, final: Boolean) {
+        // Offline, the recogniser starts its list over after every pause ("بسم الله الرحمن
+        // الرحيم", then "الكوثر", then "إن"): what it heard before the pause is gone, not
+        // revised. Read the new list from its start, as a new task.
+        // A list that starts over is one or two words long, and its first word is none of the
+        // words heard before (a revision changes a word into a like one).
+        val first = list.firstOrNull()?.let { AR.norm(it) }
+        if (first != null && list.size <= 2 && consumed > 0 && lastList.isNotEmpty() && lastList.none { sim(first, it) } &&
+            (maxOf(0, pos - consumed - 1) until pos).none { same(first, it) }) taskStarted()
+        lastList = list.map { AR.norm(it) }
         reviseMarkedWord(list, final)
         reanchor(list)
         var k = consumed

@@ -131,7 +131,11 @@ final class Session: ObservableObject {
     private var freshPos = 0
 
     /// A new recognition task starts its word list from zero.
+    /// The latest heard list (see `feed`).
+    private var lastList: [String] = []
+
     func taskStarted() {
+        lastList = []
         consumed = 0
         badAt = nil
         fresh = 0; freshPos = pos
@@ -571,6 +575,17 @@ final class Session: ObservableObject {
 
     /// `list` = words returned so far by the current recognition task. `final` = task finished.
     func feed(_ list: [String], final: Bool) {
+        // On the device (no internet) the recogniser starts its list over after every pause
+        // ("بسم الله الرحمن الرحيم", then "الكوثر", then "إن"): what it heard before the pause is
+        // gone, not revised. Read the new list from its start, as a new task.
+        // A list that starts over is one or two words long, and its first word is none of
+        // the words heard before (a revision changes a word into a like one).
+        if let first = list.first.map({ AR.norm($0) }), list.count <= 2, consumed > 0,
+           !lastList.isEmpty, !lastList.contains(where: { sim(first, $0) }),
+           !(max(0, pos - consumed - 1)..<pos).contains(where: { same(first, $0) }) {
+            taskStarted()
+        }
+        lastList = list.map { AR.norm($0) }
         // The recogniser revises earlier words of a task as it goes. If the word that was
         // marked wrong now appears correctly among the words heard since, it was a
         // recognition slip, not the reader's: accept it, undo the errors it caused, and
