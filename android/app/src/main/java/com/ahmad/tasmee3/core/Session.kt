@@ -720,7 +720,20 @@ class Session {
                 } else if (same(heard, pos + 1) && h1.isNotEmpty() && same(h1, pos + 2)) {
                     rs = 2
                 }
-                if (!strict && (autoSkip || words[pos].n.length <= 2) && rs != 0 && !words[pos].opt) {
+                // Only the start of the word came through ("يخ" for «يخفى», "صد" for «صدور»), and
+                // the next two are right: it was read.
+                if (!strict && rs == 1 && heard.length >= 2 && words[pos].n.length >= 4 &&
+                    words[pos].n.startsWith(heard) && !words[pos].opt) {
+                    logEvent("قُبلت «${words[pos].txt}» من أولها: ${list[k]}")
+                    badAt = null
+                    set(pos, WState.SHOWN)
+                    pos += 1
+                    consumed = k + 1; k += 1
+                    continue
+                }
+                // In the Qur'an the recogniser drops words of any length («إنا أعطيناك الكوثر» heard
+                // "إنا الكوثر"); elsewhere only short ones are taken as dropped.
+                if (!strict && (autoSkip || words[pos].n.length <= 2 || quran) && rs != 0 && !words[pos].opt) {
                     logEvent("لم يُلتقط: ${words[pos].txt}")
                     badAt = null
                     markMissed(pos)
