@@ -119,11 +119,25 @@ class QuranTest {
         }
         val basmala = listOf("بسم", "الله", "الرحمن", "الرحيم")
         assertEquals(0, read("سورة البقرة", basmala + listOf("ألف", "لام", "ميم")).errs)
+        // Apple writes «ألف» as the number.
+        assertEquals(0, read("سورة البقرة", basmala + listOf("1000", "لام", "ميم")).errs)
         assertEquals(0, read("سورة يونس", basmala + "ألف لام راء تلك آيات الكتاب الحكيم".split(" ")).errs)
         assertEquals(0, read("سورة مريم", basmala + "كاف ها يا عين صاد".split(" ")).errs)
         // Said as one word and read on: a mistake on the letters.
         for ((title, said) in listOf("سورة البقرة" to "الم ذلك الكتاب لا ريب فيه", "سورة مريم" to "كهيعص ذكر رحمة ربك عبده",
                 "سورة يس" to "يس والقرآن الحكيم", "سورة الرعد" to "المر تلك آيات الكتاب"))
             read(title, basmala + said.split(" ")).let { assertTrue("$title ${it.pos} ${it.log}", it.errs > 0) }
+    }
+
+    /** «قد أفلح من زكاها» heard as "قد في الحمل", and the reader goes on: three words heard
+     *  word for word just after are enough to follow them there (the log of 16 Dec 2026). */
+    @Test fun goesOnAfterAMisheardPhrase() {
+        val t = all.first { it.title == "سورة الشمس" }
+        val s = Session().apply { load(t, null); taskStarted() }
+        val words = Session.wordsOf(t)
+        val before = words.takeWhile { AR.norm(it.txt) != "افلح" }.map { AR.stripDiacritics(it.txt) }
+        val said = before + "في الحمل وقد خاب من".split(" ")
+        for (n in 1..said.size) s.feed(said.take(n), false)
+        assertEquals(s.log.toString(), words.indexOfFirst { AR.norm(it.txt) == "دساها" }, s.pos)
     }
 }

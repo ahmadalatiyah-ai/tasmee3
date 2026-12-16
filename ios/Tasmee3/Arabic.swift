@@ -14,6 +14,8 @@ enum AR {
     }
 
     static func norm(_ s: String) -> String {
+        // Apple writes the letter «ألف» of «الم» as the number ("1000 لام ميم").
+        if s == "1000" || s == "١٠٠٠" { return "الف" }
         var out: [Character] = []
         for u in s.unicodeScalars {
             if isDia(u.value) { continue }
