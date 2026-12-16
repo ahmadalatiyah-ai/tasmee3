@@ -542,7 +542,45 @@ final class Session: ObservableObject {
                 return true
             }
         }
-        return false
+        return sparseResync(list, k)
+    }
+
+    /// The recogniser drops words now and then all through a slow recitation ("تبا له وتب ماك
+    /// سيصل ذات امرأة في" for «تبت يدا أبي لهب وتب ما أغنى عنه ماله وما كسب سيصلى نارا ذات
+    /// لهب وامرأته…»): no three heard words in a row fit, though the reader goes on right.
+    /// Line up the new heard words with the next forty words of the text, in order, as many as
+    /// fit. If at least three long ones fit, half of what was heard or more, the latest heard
+    /// words among them and the first not far off, go on after the last: what fit shown, what
+    /// was not heard in between passed over (orange).
+    private func sparseResync(_ list: [String], _ k: Int) -> Bool {
+        guard k - fresh + 1 >= 4 else { return false }
+        let hs = list[max(fresh, k - 11)...k].map { AR.norm($0) }
+        let w = min(words.count - pos, 40)
+        guard w > 1 else { return false }
+        var dp = Array(repeating: Array(repeating: 0, count: w + 1), count: hs.count + 1)
+        for i in 1...hs.count {
+            for j in 1...w {
+                let fit = !hs[i - 1].isEmpty && same(hs[i - 1], pos + j - 1) ? dp[i - 1][j - 1] + 1 : 0
+                dp[i][j] = max(dp[i - 1][j], dp[i][j - 1], fit)
+            }
+        }
+        var pairs: [(h: Int, t: Int)] = []
+        var i = hs.count, j = w
+        while i > 0 && j > 0 {
+            if !hs[i - 1].isEmpty && same(hs[i - 1], pos + j - 1) && dp[i][j] == dp[i - 1][j - 1] + 1 {
+                pairs.insert((i - 1, j - 1), at: 0); i -= 1; j -= 1
+            } else if dp[i - 1][j] >= dp[i][j - 1] { i -= 1 } else { j -= 1 }
+        }
+        guard pairs.filter({ hs[$0.h].count >= 3 }).count >= 3, pairs.count * 2 >= hs.count,
+              let first = pairs.first, let last = pairs.last,
+              first.t <= (autoSkip ? 40 : Session.farthest), last.h >= hs.count - 2 else { return false }
+        let shown = Set(pairs.map { pos + $0.t })
+        let end = pos + last.t
+        let missed = (pos...end).filter { !shown.contains($0) }.map { words[$0].txt }.joined(separator: " ")
+        logEvent("لم يُلتقط: \(missed) — سُمع متفرقًا: \(list[max(fresh, k - 11)...k].joined(separator: " "))")
+        for q in pos...end { if shown.contains(q) { words[q].state = .shown } else { markMissed(q) } }
+        pos = end + 1
+        return true
     }
 
     /// The heard word at `list[k]` doesn't fit at `pos`, which is inside an optional [ ] span

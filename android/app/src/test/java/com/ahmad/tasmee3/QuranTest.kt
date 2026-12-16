@@ -179,4 +179,13 @@ class QuranTest {
         assertEquals(s.log.toString(), s.words.size, s.pos)
         assertEquals(0, s.errs)
     }
+
+    /** al-Masad by al-Husary as Apple's server heard it: words dropped all through. The app
+     *  goes on with the reciter, the words it didn't hear passed over (the benchmark, 16 Dec 2026). */
+    @Test fun followsSparseHearing() {
+        val s = Session().apply { load(all.first { it.title == "سورة المسد" }, null); taskStarted() }
+        val heard = "بسم الله الرحمن الرحيم تبا له وتب ماك سيصل ذات امرأة في".split(" ")
+        for (n in 1..heard.size) s.feed(heard.take(n), n == heard.size)
+        assertTrue(s.log.toString(), s.pos >= Session.wordsOf(all.first { it.title == "سورة المسد" }).indexOfFirst { AR.norm(it.txt) == "ذات" } + 1)
+    }
 }
