@@ -119,6 +119,13 @@ class QuranTest {
         }
         val basmala = listOf("بسم", "الله", "الرحمن", "الرحيم")
         assertEquals(0, read("سورة البقرة", basmala + listOf("ألف", "لام", "ميم")).errs)
+        // «يس» read by its letters and written «ياسين» (the log of 16 Dec 2026).
+        Session().apply { load(surahs.first { it.title == "سورة يس" }, setOf(0, 1)); taskStarted() }.let { s ->
+            for (n in 1..4) s.feed(basmala.take(n), false)
+            s.feed(basmala + listOf("ياسين"), false)
+            s.feed(basmala + listOf("ياسين", "وال"), false)
+            s.feed(basmala + "ياسين والقرآن الحكيم".split(" "), true)
+            assertEquals(s.log.toString(), 0, s.errs) }
         // Apple writes «ألف» as the number.
         assertEquals(0, read("سورة البقرة", basmala + listOf("1000", "لام", "ميم")).errs)
         assertEquals(0, read("سورة يونس", basmala + "ألف لام راء تلك آيات الكتاب الحكيم".split(" ")).errs)

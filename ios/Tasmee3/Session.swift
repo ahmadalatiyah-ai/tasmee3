@@ -271,7 +271,10 @@ final class Session: ObservableObject {
         // A letter of a surah's opening letters, by its name: that name and nothing close to it
         // («الم» said as one word isn't «ألف»).
         if AR.isLetterName(words[i].txt) && (words[i].glue || !words[i].shown.isEmpty) {
-            return heard == e || AR.sameLetter(heard, e)
+            // Apple sends «يا» and then revises it to «ياسين»: the two letters read one after
+            // the other, written as one word. The earlier letter was already taken.
+            let joined = i > 0 && words[i].glue && AR.isLetterName(words[i - 1].txt) && heard == words[i - 1].n + e
+            return heard == e || AR.sameLetter(heard, e) || joined
         }
         if AR.same(heard, e) { return true }
         // Apple often hears «ابن» as «أبناء» ("يا أبناء أمير", "وأبناء آكلة").
