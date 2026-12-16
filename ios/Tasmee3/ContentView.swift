@@ -11,6 +11,7 @@ struct ContentView: View {
     @State private var userTexts: [TextItem] = []
     @State private var showAdd = false
     @State private var showAmal = false
+    @State private var notice = Config.notice()
     @State private var deleting: TextItem?
     @State private var wordCounts: [String: Int] = [:]
     @State private var current: TextItem?
@@ -208,6 +209,9 @@ struct ContentView: View {
             let rows = shown
             ScrollView {
                 VStack(spacing: 0) {
+                    if query.isEmpty, cat == "الكل", let n = notice {
+                        NoticeCard(notice: n) { Config.close(n); withAnimation { notice = nil } }.padding(.bottom, 12)
+                    }
                     if let k = todayKind { todayCard(k).padding(.bottom, 12) }
                     if query.isEmpty { continueCard.padding(.bottom, 12) }
                     if cat == "نصوصي" {
@@ -559,6 +563,7 @@ struct ContentView: View {
         Task { @MainActor in
             if await Catalog.update() { newList = true; showNewList() }
             if await Hadiths.update() { refresh += 1 }
+            if await Config.update() { notice = Config.notice(); refresh += 1 }
         }
     }
 

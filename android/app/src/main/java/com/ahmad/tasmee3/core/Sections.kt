@@ -10,7 +10,8 @@ import java.util.Calendar
  */
 object Sections {
     data class Sub(val name: String, val cats: List<String>, val grouped: Boolean = false)
-    data class Section(val name: String, val today: String?, val subs: List<Sub>) {
+    /** [hidden]: set from the control panel; not shown, nor its categories as sections of their own. */
+    data class Section(val name: String, val today: String?, val subs: List<Sub>, val hidden: Boolean = false) {
         val cats get() = subs.flatMap { it.cats }
     }
 
@@ -23,7 +24,7 @@ object Sections {
                 val u = subs.getJSONObject(j)
                 val c = u.getJSONArray("cats")
                 Sub(u.getString("name"), List(c.length()) { c.getString(it) }, u.optBoolean("grouped"))
-            })
+            }, s.optBoolean("hidden"))
         }
     }.getOrDefault(emptyList())
 
@@ -31,7 +32,7 @@ object Sections {
      *  section for each other category, in the order the texts come. */
     fun arrange(texts: List<TextItem>, all: List<Section>): List<Section> {
         val have = texts.map { it.cat }.toSet()
-        val out = all.mapNotNull { s ->
+        val out = all.filter { !it.hidden }.mapNotNull { s ->
             val subs = s.subs.filter { u -> u.cats.any { it in have } }
             if (subs.isEmpty()) null else s.copy(subs = subs)
         }.toMutableList()

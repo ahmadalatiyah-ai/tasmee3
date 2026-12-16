@@ -13,6 +13,8 @@ struct Sections: Decodable {
         let name: String
         var today: String? = nil
         let subs: [Sub]
+        /// Set from the control panel: not shown, nor its categories as sections of their own.
+        var hidden: Bool? = nil
         var cats: [String] { subs.flatMap(\.cats) }
     }
     let sections: [Section]
@@ -24,11 +26,14 @@ struct Sections: Decodable {
         return file.sections
     }()
 
+    /// The panel's sections (published/config), or those the app came with.
+    static var current: [Section] { Config.current?.sections ?? shipped }
+
     /// The sections that have texts, with only their sub-sections that have texts, then a
     /// section for each other category, in the order the texts come.
-    static func arrange(_ texts: [TextItem], from all: [Section] = shipped) -> [Section] {
+    static func arrange(_ texts: [TextItem], from all: [Section] = current) -> [Section] {
         let have = Set(texts.map(\.cat))
-        var out: [Section] = all.compactMap { s in
+        var out: [Section] = all.filter { $0.hidden != true }.compactMap { s in
             let subs = s.subs.filter { $0.cats.contains(where: have.contains) }
             return subs.isEmpty ? nil : Section(name: s.name, today: s.today, subs: subs)
         }

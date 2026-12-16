@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -106,6 +107,8 @@ fun HomeScreen(model: AppModel) {
             if (!searching && section != null && section.subs.size > 1) SubTabs(section, sub) { model.pickSub(it) }
             if (cat == QURAN) QuranModes(byJuz) { model.byJuz(it) }
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), model.homeList, contentPadding = PaddingValues(bottom = 30.dp)) {
+                val notice = model.notice
+                if (notice != null && query.isEmpty() && cat == ALL) item("notice") { NoticeCard(notice.text) { model.closeNotice() } }
                 if (todayKind != null) item("today") { TodayCard(model, todayKind) }
                 if (query.isEmpty()) item("continue") {
                     ContinueCard(model)
@@ -341,6 +344,20 @@ private fun QuranModes(byJuz: Boolean, onPick: (Boolean) -> Unit) {
                 .clickable(role = Role.Tab) { onPick(juz) }, contentAlignment = Alignment.Center) {
                 Text(if (juz) "الأجزاء" else "السور", color = if (on) Theme.bg else Theme.soft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
+        }
+    }
+}
+
+/** The control panel's message at the top of the home screen; it can be closed. */
+@Composable
+private fun NoticeCard(text: String, onClose: () -> Unit) {
+    Row(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp).fillMaxWidth()
+        .clip(RoundedCornerShape(16.dp)).background(Theme.tealBg).padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
+        Arrangement.spacedBy(10.dp)) {
+        Text(text, color = Theme.ink, fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.weight(1f).padding(top = 4.dp))
+        Box(Modifier.size(36.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "إغلاق الرسالة", onClick = onClose)
+            .semantics { contentDescription = "إغلاق الرسالة" }, Alignment.Center) {
+            Text("✕", color = Theme.sub, fontSize = 14.sp)
         }
     }
 }

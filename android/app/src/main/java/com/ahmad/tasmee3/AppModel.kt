@@ -11,6 +11,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ahmad.tasmee3.core.AR
 import com.ahmad.tasmee3.core.Amal
+import com.ahmad.tasmee3.core.Config
 import com.ahmad.tasmee3.core.Session
 import com.ahmad.tasmee3.core.Sections
 import com.ahmad.tasmee3.core.TextItem
@@ -94,7 +95,15 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val amal = Amal.parse(runCatching { app.assets.open("amal.json").bufferedReader().use { it.readText() } }.getOrDefault("{}"))
     private val allSections = Sections.parse(runCatching { app.assets.open("sections.json").bufferedReader().use { it.readText() } }.getOrDefault("{}"))
     /** The sections of the texts there are: sections.json, then any other category. */
-    val sections get() = Sections.arrange(bundled.filter { b -> userTexts.none { it.title == b.title } }, allSections)
+    val sections get() = Sections.arrange(bundled.filter { b -> userTexts.none { it.title == b.title } }, config?.sections ?: allSections)
+
+    private val prefs = app.getSharedPreferences("config", Application.MODE_PRIVATE)
+    /** What the control panel set (published/config), kept on the phone. */
+    var config by mutableStateOf(Config.parse(prefs.getString("json", null)))
+        private set
+    var notice by mutableStateOf(config?.noticeNow(closed = prefs.getString("closed", null)))
+        private set
+    fun closeNotice() { notice?.let { prefs.edit().putString("closed", it.text).apply() }; notice = null }
     private val ui = app.getSharedPreferences("ui", Application.MODE_PRIVATE)
     /** Under «القرآن الكريم»: the ajza' rather than the surahs. */
     var quranByJuz by mutableStateOf(ui.getBoolean("quranByJuz", false))
@@ -174,6 +183,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             if (withContext(Dispatchers.IO) { catalog.update() }) { newList = true; showNewList() }
             if (withContext(Dispatchers.IO) { Hadiths.update(getApplication()) }) hadiths = withContext(Dispatchers.IO) { Hadiths.load(getApplication()) }
+            val json = withContext(Dispatchers.IO) { Cloud.text("published/config", "json") }
+            val new = Config.parse(json)
+            if (json != null && new != null && new.v != config?.v) {
+                prefs.edit().putString("json", json).apply()
+                config = new
+                notice = new.noticeNow(closed = prefs.getString("closed", null))
+            }
         }
     }
 

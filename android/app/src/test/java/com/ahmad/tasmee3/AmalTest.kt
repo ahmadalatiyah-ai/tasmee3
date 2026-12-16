@@ -46,3 +46,19 @@ class AmalTest {
         assertTrue(n.any { it.open == "دعاء كميل بن زياد" })
     }
 }
+
+class ConfigTest {
+    @org.junit.Test fun parse() {
+        val c = com.ahmad.tasmee3.core.Config.parse("""{"v":3,"at":1,"notice":{"text":"مرحبا","until":2000},"sections":[{"name":"الزيارات","subs":[{"name":"","cats":["زيارات"]}]},{"name":"الأدعية","hidden":true,"subs":[{"name":"","cats":["أدعية"]}]}]}""")!!
+        org.junit.Assert.assertEquals(3, c.v)
+        org.junit.Assert.assertEquals("مرحبا", c.noticeNow(now = 1000)?.text)
+        org.junit.Assert.assertNull(c.noticeNow(now = 3000))
+        org.junit.Assert.assertNull(c.noticeNow(now = 1000, closed = "مرحبا"))
+        val texts = listOf(com.ahmad.tasmee3.core.TextItem("أدعية", "أ", emptyList()), com.ahmad.tasmee3.core.TextItem("زيارات", "ز", emptyList()))
+        // A hidden section is not shown, and its category doesn't come back as a section of its own.
+        org.junit.Assert.assertEquals(listOf("الزيارات"), com.ahmad.tasmee3.core.Sections.arrange(texts, c.sections!!).map { it.name })
+        val bare = com.ahmad.tasmee3.core.Config.parse("""{"v":1,"notice":null}""")!!
+        org.junit.Assert.assertNull(bare.sections)
+        org.junit.Assert.assertNull(bare.noticeNow())
+    }
+}
