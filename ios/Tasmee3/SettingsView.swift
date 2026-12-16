@@ -12,6 +12,10 @@ enum Pref {
     /// The Qur'an's font: "khatt" (DigitalKhatt, the default), "hafs" (the Complex's Madinah
     /// font) or "amiri". Older values ("madina", "taha") fall back to the default.
     static let quranFont = "quranFont"
+    /// The lines of a du'a or ziyara one after another, as in a book, rather than each on its own.
+    static let joined = "joinLines"
+    /// Days added to the Umm al-Qura date, where the month was seen a day earlier or later.
+    static let hijriOffset = "hijriOffset"
 }
 
 struct SettingsView: View {
@@ -27,6 +31,8 @@ struct SettingsView: View {
     @AppStorage(Pref.haptics) private var haptics = true
     @AppStorage(Pref.reveal) private var reveal = "word"
     @AppStorage(Pref.quranFont) private var quranFont = "khatt"
+    @AppStorage(Pref.joined) private var joined = false
+    @AppStorage(Pref.hijriOffset) private var hijriOffset = 0
     @AppStorage(Look.key) private var look = Look.auto.rawValue
     @AppStorage(Tone.key) private var tone = true
     @AppStorage(Tone.errorKey) private var errorTone = false
@@ -113,6 +119,8 @@ struct SettingsView: View {
                         VStack(spacing: 0) {
                             toggle("إظهار التشكيل", "الحركات على الكلمات", $tashkeel)
                             divider
+                            toggle("الأسطر متصلة", "يُعرض النص فقرةً متصلة كما في الكتاب، وعلى أول كل مقطع رقمه الصغير", $joined)
+                            divider
                             toggle("نغمة البداية", "نغمة خفيفة عند بدء الاستماع. لا تُسمع إذا كان الجهاز صامتاً", $tone)
                             divider
                             toggle("اهتزاز عند الخطأ", "يهتز الجهاز عندما تخطئ في كلمة", $haptics)
@@ -121,6 +129,28 @@ struct SettingsView: View {
                             divider
                             toggle("تسجيل قراءتك للمراجعة", "يبقى التسجيل في جهازك، ويُمسح عند بدء تسميع جديد", $keepVoice)
                         }
+                        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
+                    }
+
+                    section("التاريخ الهجري") {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("اليوم \(Amal.hijri(Date()).text) — عدّله إذا رُئي الهلال عندكم قبل تقويم أم القرى أو بعده")
+                                .font(.system(size: 13)).foregroundColor(Theme.sub)
+                            HStack(spacing: 6) {
+                                ForEach([-1, 0, 1], id: \.self) { v in
+                                    Button { hijriOffset = v } label: {
+                                        Text(v == 0 ? "كما هو" : v < 0 ? "يوم قبله" : "يوم بعده")
+                                            .font(.system(size: 14, weight: .semibold))
+                                            .foregroundColor(hijriOffset == v ? Theme.bg : Theme.soft)
+                                            .frame(maxWidth: .infinity, minHeight: 40)
+                                            .background(RoundedRectangle(cornerRadius: 11).fill(hijriOffset == v ? Theme.ink : Color.clear))
+                                    }
+                                    .accessibilityAddTraits(hijriOffset == v ? .isSelected : [])
+                                }
+                            }
+                            .padding(4).background(RoundedRectangle(cornerRadius: 14).fill(Theme.box))
+                        }
+                        .padding(16)
                         .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
                     }
 

@@ -1,0 +1,62 @@
+package com.ahmad.tasmee3.core
+
+import org.json.JSONObject
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.chrono.HijrahDate
+import java.time.temporal.ChronoField
+
+/**
+ * One of the a'mal of the Hijri months (amal.json, from Haqibat al-Mu'min, checked against
+ * Mafatih al-Jinan). Most are done, not recited: they get a tick. One whose text is in the app
+ * ([open]) opens there to be recited.
+ */
+data class AmalItem(val m: Int, val n: Int, val k: String, val title: String, val lines: List<String>, val open: String?)
+
+object Amal {
+    val months = listOf("محرم", "صفر", "ربيع الأول", "ربيع الآخر", "جمادى الأولى", "جمادى الآخرة",
+        "رجب", "شعبان", "شهر رمضان", "شوال", "ذو القعدة", "ذو الحجة")
+
+    fun parse(json: String): List<AmalItem> {
+        val a = runCatching { JSONObject(json).getJSONArray("items") }.getOrNull() ?: return emptyList()
+        return (0 until a.length()).map { i ->
+            val o = a.getJSONObject(i)
+            val ls = o.optJSONArray("lines")
+            AmalItem(o.getInt("m"), o.getInt("n"), o.getString("k"), o.getString("title"),
+                if (ls == null) emptyList() else (0 until ls.length()).map { ls.getString(it) },
+                o.optString("open").ifEmpty { null })
+        }
+    }
+
+    data class HDate(val y: Int, val m: Int, val d: Int) {
+        val text get() = "${arNum(d)} ${months[m - 1]}"
+        val key get() = "$y-$m-$d"
+    }
+
+    /** The Hijri date (Umm al-Qura, as Java's Hijrah calendar is), moved by the reader's correction. */
+    fun hijri(date: LocalDate, offset: Int): HDate {
+        val h = HijrahDate.from(date.plusDays(offset.toLong()))
+        return HDate(h.get(ChronoField.YEAR), h.get(ChronoField.MONTH_OF_YEAR), h.get(ChronoField.DAY_OF_MONTH))
+    }
+
+    class Day(val day: HDate, val night: HDate, val nightItems: List<AmalItem>, val dayItems: List<AmalItem>,
+              val monthItems: List<AmalItem>, val sahar: List<AmalItem>) {
+        val isEmpty get() = nightItems.isEmpty() && dayItems.isEmpty() && monthItems.isEmpty() && sahar.isEmpty()
+        val count get() = nightItems.size + dayItems.size
+    }
+
+    /**
+     * A day's a'mal, [shift] days from today, as the «اليوم» card names them: that day, and the
+     * night after it (which, in the Hijri reckoning, belongs to the next day); before dawn, the night still on.
+     */
+    fun day(all: List<AmalItem>, offset: Int, shift: Int = 0, now: LocalDateTime = LocalDateTime.now()): Day {
+        val base = now.toLocalDate().plusDays(shift.toLong())
+        val d = hijri(base, offset)
+        val n = hijri(if (now.hour < 4) base else base.plusDays(1), offset)
+        return Day(d, n,
+            all.filter { it.k == "night" && it.m == n.m && it.n == n.d },
+            all.filter { it.k == "day" && it.m == d.m && it.n == d.d },
+            all.filter { it.k == "month" && it.m == d.m },
+            all.filter { it.k == "sahar" && it.m == d.m })
+    }
+}

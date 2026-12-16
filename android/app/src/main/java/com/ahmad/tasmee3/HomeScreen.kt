@@ -44,12 +44,17 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ahmad.tasmee3.core.AR
+import com.ahmad.tasmee3.core.Sections
+import com.ahmad.tasmee3.core.Today
+import com.ahmad.tasmee3.core.Amal
 import com.ahmad.tasmee3.core.TextItem
 import com.ahmad.tasmee3.core.arNum
 
@@ -61,18 +66,34 @@ fun HomeScreen(model: AppModel) {
     val query = model.query
     val cat = model.cat
     val texts = model.texts
-    val cats = remember(texts) {
-        (listOf(ALL, FAVS) + (if (model.userTexts.isEmpty()) emptyList() else listOf(MINE)) + texts.map { it.cat }).distinct()
+    val sub = model.sub
+    val sections = remember(texts) { model.sections }
+    val cats = remember(sections) {
+        listOf(ALL, FAVS) + (if (model.userTexts.isEmpty()) emptyList() else listOf(MINE)) + sections.map { it.name }
     }
+    val section = sections.firstOrNull { it.name == cat }
     val favs = model.progress.favs
     val byJuz = model.quranByJuz
-    val shown = remember(texts, query, cat, favs, byJuz) {
+    val searching = query.isNotBlank()
+    // What the list shows: a search looks through everything, whatever section is chosen.
+    val shown: List<Sections.Row> = remember(texts, query, cat, sub, favs, byJuz) {
         val q = AR.stripDiacritics(query).trim()
-        val list = if (cat == FAVS) favs.mapNotNull { f -> texts.firstOrNull { it.title == f } } else texts
+        if (q.isNotEmpty()) return@remember texts.filter { q in AR.stripDiacritics(it.title) }.map { Sections.Row.Text(it) }
         // A juz' repeats surahs, so the ajza' have their own list under the Qur'an.
-        list.filter { (if (it.part == 0) !(cat == QURAN && byJuz) else if (cat == QURAN) byJuz else cat != ALL || q.isNotEmpty()) }
-            .filter { (cat == ALL || cat == FAVS || it.cat == cat || (cat == MINE && model.isMine(it))) && (q.isEmpty() || q in AR.stripDiacritics(it.title)) }
+        val quran = cat == QURAN
+        val list = texts.filter { if (it.part == 0) !(quran && byJuz) else quran && byJuz }
+        val theirs = list.filter { !model.isMine(it) }
+        when (cat) {
+            FAVS -> favs.mapNotNull { f -> list.firstOrNull { it.title == f } }.map { Sections.Row.Text(it) }
+            MINE -> list.filter { model.isMine(it) }.map { Sections.Row.Text(it) }
+            ALL -> sections.flatMap { s ->
+                val r = Sections.rows(s, null, theirs)
+                if (r.isEmpty()) emptyList() else listOf(Sections.Row.Head(s.name, false)) + r.map { if (it is Sections.Row.Head) it.copy(small = true) else it }
+            }
+            else -> section?.let { Sections.rows(it, sub, theirs) } ?: emptyList()
+        }
     }
+    val todayKind = if (searching || sub != null) null else if (cat == ALL) "all" else section?.today
     var deleting by remember { mutableStateOf<TextItem?>(null) }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Column(Modifier.weight(1f).readable()) {
@@ -83,15 +104,26 @@ fun HomeScreen(model: AppModel) {
         if (model.inHadith) HadithHome(model, Modifier.weight(1f)) else {
             SearchField(query, "ابحث عن دعاء أو زيارة", Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp)) { model.query = it }
             Categories(cats, cat) { model.pick(it) }
+            if (!searching && section != null && section.subs.size > 1) SubTabs(section, sub) { model.pickSub(it) }
             if (cat == QURAN) QuranModes(byJuz) { model.byJuz(it) }
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), model.homeList, contentPadding = PaddingValues(bottom = 30.dp)) {
+                val notice = model.notice
+                if (notice != null && query.isEmpty() && cat == ALL) item("notice") { NoticeCard(notice.text) { model.closeNotice() } }
+                if (todayKind != null) item("today") { TodayCard(model, todayKind) }
                 if (query.isEmpty()) item("continue") {
                     ContinueCard(model)
                 }
                 if (cat == MINE) item("mine") {
                     Text("اضغط مطوّلاً على نص لنقله إلى تصنيف آخر أو حذفه", color = Theme.sub, fontSize = 12.5.sp, modifier = Modifier.padding(horizontal = 20.dp))
                 }
-                items(shown, key = { it.title }) { TextRow(model, it, fav = it.title in favs, showCat = cat == ALL || cat == FAVS) { deleting = it } }
+                // A heading can repeat («العامة» under the du'as and the ziyarat).
+                items(shown.size, key = { i -> shown[i].let { r -> if (r is Sections.Row.Text) r.item.title else "h$i" } }) { i ->
+                    when (val r = shown[i]) {
+                        is Sections.Row.Head -> Heading(r.text, r.small)
+                        is Sections.Row.Text -> TextRow(model, r.item, fav = r.item.title in favs, showCat = searching || cat == FAVS || cat == MINE,
+                            short = !searching && cat != FAVS) { deleting = r.item }
+                    }
+                }
                 if (shown.isEmpty() && texts.isNotEmpty()) item("none") {
                     Box(Modifier.fillMaxWidth().padding(top = 40.dp), Alignment.Center) { Text(if (cat == FAVS && query.isEmpty()) "اضغط النجمة بجانب أي نص لتجده هنا" else "لا يوجد نص بهذا الاسم", color = Theme.sub) }
                 }
@@ -122,7 +154,6 @@ private fun BottomBar(model: AppModel) {
             Tab("اختبرني", R.drawable.ic_test, false) {
                 if (model.inHadith) model.openHadithQuiz(review = false) else if (model.texts.isNotEmpty()) model.openQuiz()
             }
-            Tab("أضف نصاً", R.drawable.ic_add, false) { model.show(Screen.ADD) }
             Tab("الإعدادات", R.drawable.ic_settings, false) { model.show(Screen.SETTINGS) }
         }
     }
@@ -197,7 +228,7 @@ fun Chip(text: String, on: Boolean, horizontal: Int = 15, icon: Painter? = null,
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TextRow(model: AppModel, t: TextItem, fav: Boolean, showCat: Boolean, onDelete: () -> Unit) {
+private fun TextRow(model: AppModel, t: TextItem, fav: Boolean, showCat: Boolean, short: Boolean, onDelete: () -> Unit) {
     val mine = model.isMine(t)
     var menu by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf(false) }
@@ -206,7 +237,9 @@ private fun TextRow(model: AppModel, t: TextItem, fav: Boolean, showCat: Boolean
     Column(Modifier.combinedClickable(onLongClick = if (mine) ({ menu = true }) else null) { model.open(t) }.padding(horizontal = 20.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 66.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                TitleText(t.title, 21f)
+                // Under its Ma'sum's heading a title doesn't repeat his name.
+                val g = t.group
+                TitleText(if (short && g != null && t.title.endsWith(" — $g")) t.title.dropLast(g.length + 3) else t.title, 21f)
                 val words = if (total > 0) "${arNum(total)} كلمة" else ""
                 Text((if (t.part > 0) juzStart(t) + " · " else "") + if (showCat) listOf(t.cat, words).filter { it.isNotEmpty() }.joinToString(" · ") else words,
                     color = Theme.sub, fontSize = 12.5.sp, lineHeight = 16.sp)
@@ -239,6 +272,58 @@ private fun TextRow(model: AppModel, t: TextItem, fav: Boolean, showCat: Boolean
 
 private const val QURAN = "القرآن الكريم"
 
+/** The sub-sections of a section, smaller than the sections above them. */
+@Composable
+private fun SubTabs(section: Sections.Section, sub: String?, onPick: (String?) -> Unit) {
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 8.dp), Arrangement.spacedBy(6.dp)) {
+        for (n in listOf<String?>(null) + section.subs.map { it.name }) {
+            val on = n == sub
+            Box(Modifier.height(32.dp).clip(CircleShape).background(if (on) Theme.tealBg else Color.Transparent)
+                .clickable(role = Role.Button) { onPick(n) }.semantics { selected = on }.padding(horizontal = 12.dp), Alignment.Center) {
+                Text(n ?: "الكل", color = if (on) Theme.teal else Theme.sub, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Heading(text: String, small: Boolean) {
+    TitleText(text, if (small) 15f else 17f, weight = FontWeight.Bold, ui = true, color = if (small) Theme.sub else Theme.teal,
+        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = if (small) 16.dp else 22.dp, bottom = 4.dp).semantics { heading() })
+}
+
+/** «اليوم الاثنين»: the du'a of the day and of tonight, and the ziyara of the day. */
+@Composable
+private fun TodayCard(model: AppModel, kind: String) {
+    val items = Today.items(kind, model.texts)
+    val amal = Amal.day(model.amal, model.settings.hijriOffset)
+    var showAmal by remember { mutableStateOf(false) }
+    if (showAmal) AmalSheet(model) { showAmal = false }
+    if (items.isEmpty() && amal.isEmpty) return
+    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 12.dp).fillMaxWidth()
+        .clip(RoundedCornerShape(18.dp)).background(Theme.card).border(1.dp, Theme.line, RoundedCornerShape(18.dp))
+        .padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Text("اليوم " + Today.names().first, color = Theme.teal, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 4.dp))
+        for ((label, t) in items) {
+            Row(Modifier.fillMaxWidth().clickable { model.open(t) }.padding(vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(label, color = Theme.sub, fontSize = 12.sp)
+                    TitleText(t.title, 19f)
+                }
+                if (model.progress.done(t.title)) Text("تم ✓", color = Theme.teal, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                else Text("‹", color = Theme.faint, fontSize = 20.sp)
+            }
+        }
+        if (!amal.isEmpty) Row(Modifier.fillMaxWidth().clickable { showAmal = true }.padding(vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(amal.day.text, color = Theme.sub, fontSize = 12.sp)
+                TitleText(if (amal.count > 0) "أعمال اليوم والليلة" else "أعمال ${Amal.months[amal.day.m - 1]}", 19f)
+            }
+            Text("‹", color = Theme.faint, fontSize = 20.sp)
+        }
+    }
+}
+
 /** Where a juz' begins: «من سورة البقرة ١٤٢»; the mark keeps the number apart from what follows. */
 private fun juzStart(t: TextItem): String {
     val h = t.heads?.firstOrNull() ?: return ""
@@ -259,6 +344,20 @@ private fun QuranModes(byJuz: Boolean, onPick: (Boolean) -> Unit) {
                 .clickable(role = Role.Tab) { onPick(juz) }, contentAlignment = Alignment.Center) {
                 Text(if (juz) "الأجزاء" else "السور", color = if (on) Theme.bg else Theme.soft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
+        }
+    }
+}
+
+/** The control panel's message at the top of the home screen; it can be closed. */
+@Composable
+private fun NoticeCard(text: String, onClose: () -> Unit) {
+    Row(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp).fillMaxWidth()
+        .clip(RoundedCornerShape(16.dp)).background(Theme.tealBg).padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
+        Arrangement.spacedBy(10.dp)) {
+        Text(text, color = Theme.ink, fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.weight(1f).padding(top = 4.dp))
+        Box(Modifier.size(36.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "إغلاق الرسالة", onClick = onClose)
+            .semantics { contentDescription = "إغلاق الرسالة" }, Alignment.Center) {
+            Text("✕", color = Theme.sub, fontSize = 14.sp)
         }
     }
 }

@@ -10,6 +10,8 @@ struct ContentView: View {
     @State private var bundled: [TextItem] = []
     @State private var userTexts: [TextItem] = []
     @State private var showAdd = false
+    @State private var showAmal = false
+    @State private var notice = Config.notice()
     @State private var deleting: TextItem?
     @State private var wordCounts: [String: Int] = [:]
     @State private var current: TextItem?
@@ -30,6 +32,8 @@ struct ContentView: View {
     @State private var query = ""
     @State private var favs = Favourites.all
     @State private var cat = "الكل"
+    /// The sub-section chosen under a section; nil is «الكل».
+    @State private var sub: String?
     /// Under «القرآن الكريم»: the ajza' rather than the surahs.
     @AppStorage("quranByJuz") private var byJuz = false
     /// Bumped when coming back from reading, so saved progress shows on the list.
@@ -95,6 +99,9 @@ struct ContentView: View {
         }) { q in
             if let h = heardBy { QuizView(start: q, texts: texts, speech: speech, heardBy: h) }
         }
+        .sheet(isPresented: $showAmal) {
+            AmalView(texts: texts) { open($0) }
+        }
         .sheet(isPresented: $showAdd) {
             AddTextView(cats: addCats, taken: Set(texts.map(\.title))) { t in
                 userTexts.append(t)
@@ -126,12 +133,16 @@ struct ContentView: View {
 
     // MARK: home
 
+    /// The sections of the texts there are: sections.json, then any other category.
+    private var sections: [Sections.Section] { Sections.arrange(bundled.filter { !isUser($0) }) }
+
     private var cats: [String] {
         var seen = ["الكل", "المفضلة"]
         if !userTexts.isEmpty { seen.append("نصوصي") }
-        for t in texts where !seen.contains(t.cat) { seen.append(t.cat) }
-        return seen
+        return seen + sections.map(\.name)
     }
+
+    private var section: Sections.Section? { sections.first { $0.name == cat } }
 
     /// Categories offered when adding or moving a text of your own.
     private var addCats: [String] {
@@ -142,16 +153,30 @@ struct ContentView: View {
 
     private func isUser(_ t: TextItem) -> Bool { userTexts.contains { $0.title == t.title } }
 
-    private var shown: [TextItem] {
+    private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    /// What the list shows: a search looks through everything, whatever section is chosen.
+    private var shown: [ListRow] {
         let q = AR.stripDiacritics(query).trimmingCharacters(in: .whitespaces)
-        let list = cat == "المفضلة" ? favs.compactMap { f in texts.first { $0.title == f } } : texts
-        return list.filter { t in
-            // A juz' repeats surahs, so the ajza' have their own list under the Qur'an.
-            (t.part == nil ? !(cat == "القرآن الكريم" && byJuz) : cat == "القرآن الكريم" ? byJuz : cat != "الكل" || !q.isEmpty) &&
-            (cat == "الكل" || cat == "المفضلة" || t.cat == cat || (cat == "نصوصي" && isUser(t))) &&
-            (q.isEmpty || AR.stripDiacritics(t.title).contains(q))
+        if !q.isEmpty { return texts.filter { AR.stripDiacritics($0.title).contains(q) }.map(ListRow.text) }
+        // A juz' repeats surahs, so the ajza' have their own list under the Qur'an.
+        let quran = cat == "القرآن الكريم"
+        let list = texts.filter { t in t.part == nil ? !(quran && byJuz) : quran && byJuz }
+        switch cat {
+        case "المفضلة": return favs.compactMap { f in list.first { $0.title == f } }.map(ListRow.text)
+        case "نصوصي": return list.filter(isUser).map(ListRow.text)
+        case "الكل":
+            return sections.flatMap { s -> [ListRow] in
+                let r = Sections.rows(s, sub: nil, texts: list.filter { !isUser($0) })
+                return r.isEmpty ? [] : [.head(s.name, sub: false)] + r.map { if case .head(let h, _) = $0 { return .head(h, sub: true) }; return $0 }
+            }
+        default:
+            guard let s = section else { return [] }
+            return Sections.rows(s, sub: sub, texts: list.filter { !isUser($0) })
         }
     }
+
+    private var todayKind: String? { searching || sub != nil ? nil : cat == "الكل" ? "all" : section?.today }
 
     private var home: some View {
         VStack(spacing: 0) {
@@ -178,10 +203,16 @@ struct ContentView: View {
             .padding(.horizontal, 20)
             .padding(.top, 12)
             catTabs
+            if !searching, let s = section, s.subs.count > 1 { subTabs(s) }
             if cat == "القرآن الكريم" { quranModes }
 
+            let rows = shown
             ScrollView {
                 VStack(spacing: 0) {
+                    if query.isEmpty, cat == "الكل", let n = notice {
+                        NoticeCard(notice: n) { Config.close(n); withAnimation { notice = nil } }.padding(.bottom, 12)
+                    }
+                    if let k = todayKind { todayCard(k).padding(.bottom, 12) }
                     if query.isEmpty { continueCard.padding(.bottom, 12) }
                     if cat == "نصوصي" {
                         Text("اضغط مطوّلاً على نص لنقله إلى تصنيف آخر أو حذفه")
@@ -190,10 +221,16 @@ struct ContentView: View {
                             .padding(.horizontal, 20).padding(.bottom, 4)
                     }
                     LazyVStack(spacing: 0) {
-                        ForEach(shown) { t in row(t) }
+                        // A heading can repeat («العامة» under the du'as and the ziyarat).
+                        ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
+                            switch r {
+                            case .head(let h, let small): heading(h, small: small)
+                            case .text(let t): row(t)
+                            }
+                        }
                     }
                     .padding(.horizontal, 20)
-                    if shown.isEmpty {
+                    if rows.isEmpty {
                         Text(cat == "المفضلة" && query.isEmpty ? "اضغط النجمة بجانب أي نص لتجده هنا" : "لا يوجد نص بهذا الاسم")
                             .foregroundColor(Theme.sub).padding(.top, 40)
                     }
@@ -201,7 +238,7 @@ struct ContentView: View {
                 .padding(.bottom, 30)
             }
             // Another category starts from its top.
-            .id(cat + (byJuz ? "·ج" : ""))
+            .id(cat + "·" + (sub ?? "") + (byJuz ? "·ج" : ""))
         }
     }
 
@@ -250,7 +287,6 @@ struct ContentView: View {
                 inHadith = true
             }
             tab("اختبرني", "questionmark.circle") { speech.stop(); quiz = QuizStart(hadith: inHadith ? .test : nil) }
-            tab("أضف نصاً", "plus.circle") { showAdd = true }
             tab("الإعدادات", "gearshape") { showSettings = true }
         }
         .padding(.top, 8).padding(.bottom, 2)
@@ -295,9 +331,94 @@ struct ContentView: View {
             }
             .padding(.horizontal, 20)
         }
-        .onChange(of: cat) { c in withAnimation { bar.scrollTo(c) } }
+        .onChange(of: cat) { c in sub = nil; withAnimation { bar.scrollTo(c) } }
         }
         .padding(.vertical, 12)
+    }
+
+    /// The sub-sections of a section, smaller than the sections above them.
+    private func subTabs(_ s: Sections.Section) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach([nil] + s.subs.map { Optional($0.name) }, id: \.self) { n in
+                    let on = sub == n
+                    Button { sub = n } label: {
+                        Text(n ?? "الكل")
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundColor(on ? Theme.teal : Theme.sub)
+                            .padding(.horizontal, 12)
+                            .frame(height: 32)
+                            .background(RoundedRectangle(cornerRadius: 16).fill(on ? Theme.tealBg : Color.clear))
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal, 20)
+        }
+        .padding(.top, -4)
+        .padding(.bottom, 8)
+    }
+
+    private func heading(_ h: String, small: Bool) -> some View {
+        TitleText(h, small ? 15 : 17, ui: .bold)
+            .foregroundColor(small ? Theme.sub : Theme.teal)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, small ? 16 : 22)
+            .padding(.bottom, 4)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    /// «اليوم الاثنين»: the du'a of the day and of tonight, and the ziyara of the day.
+    @ViewBuilder private func todayCard(_ kind: String) -> some View {
+        let items = Today.items(kind, texts)
+        let amal = Amal.day()
+        if !items.isEmpty || !amal.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("اليوم " + Today.names().day)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(Theme.teal)
+                    .padding(.bottom, 4)
+                ForEach(items, id: \.1.title) { label, t in
+                    Button { open(t) } label: {
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(label).font(.system(size: 12)).foregroundColor(Theme.sub)
+                                TitleText(t.title, 19).foregroundColor(Theme.ink)
+                            }
+                            Spacer(minLength: 8)
+                            if Progress.done(t.title) {
+                                Text("تم ✓").font(.system(size: 12.5, weight: .semibold)).foregroundColor(Theme.teal)
+                            } else {
+                                Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.faint)
+                            }
+                        }
+                        .padding(.vertical, 8)
+                        .contentShape(Rectangle())
+                    }
+                }
+                if !amal.isEmpty {
+                    Button { showAmal = true } label: {
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(amal.day.text).font(.system(size: 12)).foregroundColor(Theme.sub)
+                                Text(amal.count > 0 ? "أعمال اليوم والليلة" : "أعمال \(Amal.months[amal.day.m - 1])")
+                                    .font(Theme.text(19)).foregroundColor(Theme.ink)
+                            }
+                            Spacer(minLength: 8)
+                            Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.faint)
+                        }
+                        .padding(.vertical, 8)
+                        .contentShape(Rectangle())
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .background(RoundedRectangle(cornerRadius: 18).fill(Theme.card).overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line)))
+            .padding(.horizontal, 20)
+            .padding(.top, 2)
+        }
     }
 
     /// Where a juz' begins: «من سورة البقرة ١٤٢».
@@ -336,8 +457,8 @@ struct ContentView: View {
         Button { open(t) } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    TitleText(t.title, 21).foregroundColor(Theme.ink)
-                    Text((t.part == nil ? "" : juzStart(t) + " · ") + (total == 0 ? t.cat : cat == "الكل" || cat == "المفضلة" ? "\(t.cat) · \(arNum(total)) كلمة" : "\(arNum(total)) كلمة"))
+                    TitleText(listTitle(t), 21).foregroundColor(Theme.ink)
+                    Text((t.part == nil ? "" : juzStart(t) + " · ") + (total == 0 ? t.cat : searching || cat == "المفضلة" || cat == "نصوصي" ? "\(t.cat) · \(arNum(total)) كلمة" : "\(arNum(total)) كلمة"))
                         .font(.system(size: 12.5)).foregroundColor(Theme.sub)
                 }
                 Spacer(minLength: 8)
@@ -373,6 +494,12 @@ struct ContentView: View {
                 Button(role: .destructive) { deleting = t } label: { Label("حذف", systemImage: "trash") }
             }
         }
+    }
+
+    /// Under its Ma'sum's heading a title doesn't repeat his name: «دعاؤه في الصباح — الإمام علي عليه السلام».
+    private func listTitle(_ t: TextItem) -> String {
+        guard let g = t.group, !searching, cat != "المفضلة", t.title.hasSuffix(" — " + g) else { return t.title }
+        return String(t.title.dropLast(g.count + 3))
     }
 
     private func move(_ t: TextItem, to c: String) {
@@ -436,6 +563,7 @@ struct ContentView: View {
         Task { @MainActor in
             if await Catalog.update() { newList = true; showNewList() }
             if await Hadiths.update() { refresh += 1 }
+            if await Config.update() { notice = Config.notice(); refresh += 1 }
         }
     }
 

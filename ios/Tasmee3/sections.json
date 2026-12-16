@@ -1,0 +1,25 @@
+{
+"note": "The main sections on the home screen, and the sub-sections under each. A text's `cat` puts it in a sub-section; `grouped` shows that sub-section under small headers by each text's `group` (the Ma'sum, or the city). `today` puts the «اليوم» card at the top: duas = today's day du'a and tonight's du'a, ziyarat = today's ziyara. A category in no section gets a section of its own, after these.",
+"sections": [
+{"name": "الأدعية", "today": "duas", "subs": [
+  {"name": "العامة", "cats": ["الأدعية العامة"]},
+  {"name": "الأيام", "cats": ["أدعية الأيام"]},
+  {"name": "الليالي", "cats": ["أدعية الليالي"]},
+  {"name": "المعصومين", "cats": ["أدعية المعصومين"], "grouped": true},
+  {"name": "العوذات", "cats": ["العوذات"]}
+]},
+{"name": "الزيارات", "today": "ziyarat", "subs": [
+  {"name": "العامة", "cats": ["الزيارات العامة"]},
+  {"name": "أيام الأسبوع", "cats": ["زيارات أيام الأسبوع"]},
+  {"name": "المعصومين", "cats": ["زيارات المعصومين"], "grouped": true},
+  {"name": "المراقد", "cats": ["زيارات المراقد"], "grouped": true}
+]},
+{"name": "المناجاة", "subs": [{"name": "", "cats": ["المناجاة"]}]},
+{"name": "الخطب", "subs": [
+  {"name": "نهج البلاغة", "cats": ["نهج البلاغة"]},
+  {"name": "خطب أهل البيت", "cats": ["خطب أهل البيت عليهم السلام"]}
+]},
+{"name": "الصحيفة السجادية", "subs": [{"name": "", "cats": ["الصحيفة السجادية"]}]},
+{"name": "القرآن الكريم", "subs": [{"name": "", "cats": ["القرآن الكريم"]}]}
+]
+}

@@ -57,6 +57,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.draw.drawBehind
@@ -111,6 +113,8 @@ fun ReadingScreen(model: AppModel, item: TextItem) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             RoundButton(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") { model.leave() }
             TitleText(item.title, 18f, Modifier.weight(1f), FontWeight.Bold, ui = true)
+            if (model.hadith == null) RoundButton(if (set.joined) Icons.Filled.Menu else Icons.AutoMirrored.Filled.List,
+                if (set.joined) "اعرض كل مقطع وحده" else "اجعل الأسطر متصلة") { set.joined = !set.joined }
             Box {
                 RoundButton(Icons.Filled.MoreVert, "خيارات") { menu = true }
                 DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(14.dp), containerColor = Theme.box) {
@@ -194,7 +198,23 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, modifier: 
     val segments: List<IntRange> = remember(s.title, model.segs) {
         s.words.groupBy { it.seg }.values.map { it.first().id..it.last().id }
     }
-    val list = remember(segments) { LazyListState(maxOf(0, segments.indexOfFirst { s.cursor in it })) }
+    // «الأسطر متصلة»: segments run on in one paragraph, broken only where a segment has a note
+    // or a surah begins, and every so often in a long text so it is still laid out a part at a time.
+    val joined = set.joined && model.hadith == null
+    val rows: List<List<IntRange>> = remember(segments, joined) {
+        if (!joined) segments.map { listOf(it) } else {
+            val out = mutableListOf<MutableList<IntRange>>()
+            var words = 0
+            for (r in segments) {
+                val si = s.words.getOrNull(r.first)?.seg ?: -1
+                val breaks = !item.notes?.getOrNull(si).isNullOrEmpty() || !item.heads?.getOrNull(si).isNullOrEmpty()
+                if (out.isEmpty() || breaks || words >= 120) { out += mutableListOf(r); words = 0 } else out.last() += r
+                words += r.count()
+            }
+            out
+        }
+    }
+    val list = remember(rows) { LazyListState(maxOf(0, rows.indexOfFirst { g -> g.any { s.cursor in it } })) }
     val spot = remember { CursorSpot() }
     var top by remember { mutableStateOf(0f) }
     var height by remember { mutableIntStateOf(0) }
@@ -202,11 +222,11 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, modifier: 
 
     // Scroll only when the cursor has left the comfortable part of the screen, so the text
     // stays still while a page is being read.
-    LaunchedEffect(cursor, height, segments) {
+    LaunchedEffect(cursor, height, rows) {
         if (height == 0) return@LaunchedEffect
         delay(60)
         if (spot.id != cursor) {
-            val seg = segments.indexOfFirst { cursor in it }
+            val seg = rows.indexOfFirst { g -> g.any { cursor in it } }
             if (seg < 0) return@LaunchedEffect
             if (list.layoutInfo.visibleItemsInfo.none { it.index == seg }) list.scrollToItem(seg)
             delay(60)
@@ -222,18 +242,23 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, modifier: 
         state = list, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         // Above the first segment, inside its row, so that a row's number stays its segment's.
-        itemsIndexed(segments, key = { _, r -> r.first }) { n, range ->
+        itemsIndexed(rows, key = { _, g -> g.first().first }) { n, group ->
             if (n == 0) model.hadith?.let { Text(it.by, color = Theme.teal, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp)) }
             val now = model.live.now
-            val si = now.words.getOrNull(range.first)?.seg ?: -1
-            val mark = item.marks?.getOrNull(si) ?: 0
-            item.heads?.getOrNull(si)?.takeIf { it.isNotEmpty() }?.let { SurahHead(it) }
-            item.notes?.getOrNull(si)?.takeIf { it.isNotEmpty() }?.let { LineNote(it) }
-            WordFlow(Modifier.fillMaxWidth().then(if (model.peek && cursor in range) Modifier.drawBehind {
+            val first = now.words.getOrNull(group.first().first)?.seg ?: -1
+            item.heads?.getOrNull(first)?.takeIf { it.isNotEmpty() }?.let { SurahHead(it) }
+            item.notes?.getOrNull(first)?.takeIf { it.isNotEmpty() }?.let { LineNote(it) }
+            WordFlow(Modifier.fillMaxWidth().then(if (model.peek && !joined && cursor in group.first()) Modifier.drawBehind {
                 val x = 10.dp.toPx()
                 val y = 3.dp.toPx()
                 drawRoundRect(Theme.band, Offset(-x, -y), Size(size.width + 2 * x, size.height + 2 * y), CornerRadius(12.dp.toPx()))
             } else Modifier)) {
+              for (range in group) {
+                val si = now.words.getOrNull(range.first)?.seg ?: -1
+                val mark = item.marks?.getOrNull(si) ?: 0
+                // Where each segment starts, small and faint, so «النطاق» can still be found;
+                // the Qur'an has its ayah numbers instead.
+                if (joined && item.marks == null) SegMark(si + 1)
                 for (i in range) if (i < now.words.size && !now.words[i].glue) {
                     // A word written together with this one on screen: shown as one, covered
                     // until both are read, and marked as the next word while either is.
@@ -264,6 +289,7 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, modifier: 
                 }
                 // The ayah's number, as in the mushaf: always shown, never read.
                 if (mark > 0) AyahMark(mark, set.fontSize.toFloat())
+              }
             }
         }
         model.hadith?.let { item("src") { Text(it.src, color = Theme.sub, fontSize = 13.sp) } }

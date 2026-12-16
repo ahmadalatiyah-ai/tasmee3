@@ -51,6 +51,9 @@ data class TextItem(
     /** Instructions and narrations around a du'a or ziyara (from Haqibat al-Mumin), shown in small
      *  type above the line they go before, and never read: one for each line, "" for none. */
     val notes: List<String>? = null,
+    /** Under which header the text is listed in a grouped sub-section (sections.json): the
+     *  Ma'sum it is of, or the city of the shrine. */
+    val group: String? = null,
 )
 
 /**

@@ -5,6 +5,7 @@
 // published/current   { json }: the list the apps read — {v, at, items:[{id,title,cat,hash,old}]}
 // history/{v}         { v, json }: a copy of each published list, to go back to
 // published/hadith    { json }: narrations added to the apps from the archive (archive.json) — {v, at, items:[{title,cat,by,text,src}]}
+// published/config    { json }: what the apps show without a new version — {v, at, notice: {text, until}|null, sections: [...]|null}
 // reports/{id}        sent by the apps
 // log/{id}            { at, by, name, what, id?, title?, v?, json? }: every change made here and who made it
 // helpers/{email}     who the head let in: everything here but the accounts and the helpers
@@ -131,13 +132,14 @@ A.onAuthStateChanged(auth, async (u) => {
     if (!S.head && !(u.email && u.emailVerified && (await F.getDoc(F.doc(db, "helpers", u.email))).exists())) return drawDenied(u);
   } catch (e) { return drawFailed(e); }
   let first = 0;
-  const ready = () => { first += 1; if (first >= 4) { S.loaded = true; draw(); } };
+  const ready = () => { first += 1; if (first >= 5) { S.loaded = true; draw(); } };
   const watch = (q, f) => {
     let seen = false;
     stops.push(F.onSnapshot(q, (s) => { f(s); if (!seen) { seen = true; ready(); } else if (S.loaded) refresh(); }, drawFailed));
   };
   watch(F.collection(db, "drafts"), (s) => { for (const c of s.docChanges()) c.type === "removed" ? S.drafts.delete(c.doc.id) : S.drafts.set(c.doc.id, { ...c.doc.data(), id: c.doc.id }); });
   watch(F.doc(db, "published", "current"), (s) => { S.live = s.exists() ? JSON.parse(s.data().json) : null; });
+  watch(F.doc(db, "published", "config"), (s) => { S.config = s.exists() ? JSON.parse(s.data().json) : { v: 0, notice: null, sections: null }; });
   watch(F.doc(db, "published", "hadith"), (s) => { S.added = s.exists() ? JSON.parse(s.data().json) : { v: 0, items: [] }; });
   watch(F.query(F.collection(db, "reports"), F.orderBy("at", "desc"), F.limit(400)), (s) => { S.reports = s.docs.map((d) => ({ ...d.data(), id: d.id })); });
 });
@@ -174,7 +176,7 @@ function draw() {
   } }, label, count ? h("span.count", {}, num(count)) : null);
   $("app").replaceChildren(
     h("header", {}, h("span.brand", {}, "تسميع"),
-      h("nav", {}, tab("texts", "النصوص"), tab("reports", "البلاغات", n), tab("hadith", "أرشيف الروايات"), S.head ? tab("log", "السجل") : null, S.head ? tab("accounts", "الحسابات") : null, tab("history", "الإصدارات")),
+      h("nav", {}, tab("texts", "النصوص"), tab("reports", "البلاغات", n), tab("hadith", "أرشيف الروايات"), tab("app", "إعدادات التطبيق"), S.head ? tab("log", "السجل") : null, S.head ? tab("accounts", "الحسابات") : null, tab("history", "الإصدارات")),
       h("button.bare.who", { onclick: async () => { if (await leaveForm()) { S.form = null; signOut(); } } }, "خروج")),
     h("main", { id: "main" }));
   refresh();
@@ -189,6 +191,7 @@ function refresh() {
   if (S.tab === "reports") return drawReports();
   if (S.tab === "history") return drawHistory();
   if (S.tab === "hadith") return drawArchive();
+  if (S.tab === "app") return drawConfig();
   if (S.tab === "accounts") return drawAccounts();
   if (S.tab === "log") return $("log") ? null : drawLog();
   if (!S.drafts.size) return drawImport();
@@ -701,6 +704,88 @@ async function moveHadith(adding) {
   } catch (e) { toast(explain(e)); }
 }
 
+// ---------- the app's settings (published/config)
+
+/** The sections the app came with, from the repository (the same file the apps are built with). */
+async function shippedSections() {
+  if (!S.shipped) {
+    const r = await fetch("../ios/Tasmee3/sections.json", { cache: "no-cache" });
+    if (!r.ok) throw { say: "تعذّر تحميل أقسام التطبيق." };
+    S.shipped = (await r.json()).sections;
+  }
+  return S.shipped;
+}
+
+function drawConfig() {
+  const c = S.config;
+  if (S.cfgSections === undefined || S.cfgV !== c.v) {
+    // What is being changed here stays until it is published or dropped, unless someone else publishes first.
+    if (S.cfgV !== undefined && S.cfgV !== c.v && S.cfgDirty) toast("نشر غيرك إعدادات جديدة، فأُعيد عرض ما نُشر.");
+    S.cfgV = c.v; S.cfgDirty = false; S.cfgSections = c.sections ? structuredClone(c.sections) : null;
+    S.cfgText = undefined; S.cfgUntil = undefined;
+  }
+  if (S.cfgSections === null) {
+    $("main").replaceChildren(h("p.wait", {}, "جارٍ التحميل…"));
+    shippedSections().then((s) => { if (S.cfgSections === null) { S.cfgSections = structuredClone(s); S.cfgFromApp = true; } if (S.tab === "app") drawConfig(); })
+      .catch((e) => { if (S.tab === "app") $("main").replaceChildren(h("p.empty.err", {}, explain(e))); });
+    return;
+  }
+  const n = c.notice;
+  // Kept while typing, since the page is drawn again when anything else arrives (a report, say).
+  S.cfgText ??= n?.text ?? "";
+  S.cfgUntil ??= n?.until ? new Date(n.until).toISOString().slice(0, 10) : "";
+  const text = h("textarea", { rows: 3, maxlength: 300, placeholder: "مثال: تقبّل الله أعمالكم في شهر رجب", value: S.cfgText, oninput: (e) => { S.cfgText = e.target.value; } });
+  const until = h("input", { type: "date", value: S.cfgUntil, style: "width:auto", oninput: (e) => { S.cfgUntil = e.target.value; } });
+  const notice = h("div.card", {}, h("h2", {}, "رسالة في أعلى الصفحة الرئيسية"),
+    h("p.hint", {}, "تظهر فوق بطاقة «اليوم» لكل المستخدمين عند فتحهم التطبيق التالي، ويستطيع كل واحد إغلاقها. لا تحتاج تحديثاً جديداً للتطبيق."),
+    text, h("div.row", { style: "margin-top:.6rem" }, h("label.hint", {}, "تختفي بعد يوم: "), until, h("span.grow"),
+      n ? h("button.bad", { onclick: () => saveConfig({ notice: null }, "حذف الرسالة") }, "احذف الرسالة") : null,
+      h("button.go", { onclick: () => {
+        const t = text.value.trim();
+        if (!t) return toast("اكتب الرسالة أولاً");
+        saveConfig({ notice: { text: t, until: until.value ? new Date(until.value + "T23:59:59").getTime() : null } }, n ? "تعديل الرسالة" : "نشر رسالة");
+      } }, n ? "انشر التعديل" : "انشر الرسالة")));
+
+  const list = S.cfgSections;
+  const move = (i, by) => { const [x] = list.splice(i, 1); list.splice(i + by, 0, x); S.cfgDirty = true; drawConfig(); };
+  const rows = list.map((s, i) => h("div.row", { style: "padding:.45rem 0;border-top:1px solid var(--line)" },
+    h("input.grow", { value: s.name, "aria-label": "اسم القسم", oninput: (e) => { s.name = e.target.value; S.cfgDirty = true; mark(); } }),
+    h("label.hint", { style: "display:flex;gap:.3rem;align-items:center" },
+      h("input", { type: "checkbox", checked: !s.hidden, style: "width:auto;margin:0", onchange: (e) => { if (e.target.checked) delete s.hidden; else s.hidden = true; S.cfgDirty = true; mark(); } }), "ظاهر"),
+    h("button", { disabled: i === 0, "aria-label": "قدّم", onclick: () => move(i, -1) }, "▲"),
+    h("button", { disabled: i === list.length - 1, "aria-label": "أخّر", onclick: () => move(i, 1) }, "▼"),
+    h("span.hint", { style: "width:100%" }, s.subs.map((u) => u.name).filter(Boolean).join(" · "))));
+  const state = h("span.grow.hint");
+  const mark = () => { state.textContent = S.cfgDirty ? "تغييرات لم تُنشر بعد" : (c.sections ? "المعروض هو ما نُشر" : "المعروض هو ترتيب التطبيق الأصلي"); };
+  mark();
+  const sections = h("div.card", {}, h("h2", {}, "الأقسام في الصفحة الرئيسية"),
+    h("p.hint", {}, "رتّب الأقسام وسمّها وأخفِ ما تشاء. الأقسام الفرعية تبقى كما هي. يطبّقها التطبيقان عند فتحهما التالي."),
+    ...rows,
+    h("div.row", { style: "margin-top:.8rem" }, state,
+      c.sections ? h("button.bad", { onclick: () => saveConfig({ sections: null }, "العودة إلى أقسام التطبيق الأصلية") }, "العودة إلى الأصل") : null,
+      S.cfgDirty ? h("button", { onclick: () => { S.cfgSections = undefined; S.cfgV = undefined; drawConfig(); } }, "تراجع") : null,
+      h("button.go", { disabled: !S.cfgDirty && !!c.sections, onclick: () => {
+        if (list.some((s) => !s.name.trim())) return toast("لكل قسم اسم");
+        saveConfig({ sections: list.map((s) => ({ ...s, name: s.name.trim() })) }, "نشر ترتيب الأقسام");
+      } }, "انشر الأقسام")));
+  $("main").replaceChildren(h("p.hint", {}, c.v ? `الإصدار ${num(c.v)}${c.at ? " · " + when(c.at) : ""}` : "لم يُنشر شيء من هنا بعد."), notice, sections);
+}
+
+/** Publishes a change to published/config; the log says what. */
+async function saveConfig(change, what) {
+  try {
+    await F.runTransaction(db, async (t) => {
+      const ref = F.doc(db, "published", "config"), cur = await t.get(ref);
+      const now = cur.exists() ? JSON.parse(cur.data().json) : { v: 0, notice: null, sections: null };
+      const next = { ...now, ...change, v: now.v + 1, at: Date.now() };
+      t.set(ref, { json: JSON.stringify(next) });
+      note(t, { what: "config", title: what, v: next.v, json: { fields: [[what, "", JSON.stringify(change).slice(0, 4000)]] } });
+    });
+    S.cfgDirty = false; S.cfgV = undefined;
+    toast("نُشر، ويظهر في التطبيقين عند فتحهما التالي");
+  } catch (e) { toast(explain(e)); }
+}
+
 // ---------- accounts
 
 const DAY = 86400000, MOST = 2000;
@@ -809,7 +894,7 @@ function changes(a, b) {
 const DID = {
   new: ["أضاف", "green"], edit: ["عدّل", ""], delete: ["حذف", "red"], restore: ["استعاد", "green"], up: ["قدّم", "grey"], down: ["أخّر", "grey"],
   report: ["عالج بلاغاً", "grey"], reopen: ["أعاد فتح بلاغ", "grey"],
-  category: ["غيّر اسم تصنيف إلى", ""], import: ["استورد نصوص التطبيق", "grey"], publish: ["نشر للمستخدمين", "green"], hadithAdd: ["أضاف روايات من الأرشيف", "green"], hadithBack: ["أعاد روايات إلى الأرشيف", "red"], back: ["رجع إلى إصدار سابق ونشره", "red"],
+  category: ["غيّر اسم تصنيف إلى", ""], import: ["استورد نصوص التطبيق", "grey"], publish: ["نشر للمستخدمين", "green"], hadithAdd: ["أضاف روايات من الأرشيف", "green"], hadithBack: ["أعاد روايات إلى الأرشيف", "red"], config: ["غيّر إعدادات التطبيق:", ""], back: ["رجع إلى إصدار سابق ونشره", "red"],
 };
 const person = (e) => h("span", {}, e.name ? h("b", {}, e.name, " ") : null, h("bdi", {}, e.by));
 

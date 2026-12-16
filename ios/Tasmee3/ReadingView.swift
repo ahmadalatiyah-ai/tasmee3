@@ -164,6 +164,7 @@ struct ReadingView: View {
     @AppStorage(Pref.quranFont) private var quranFont = "khatt"
     @AppStorage(Pref.haptics) private var haptics = true
     @AppStorage(Pref.reveal) private var reveal = "word"
+    @AppStorage(Pref.joined) private var joined = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -294,6 +295,14 @@ struct ReadingView: View {
                 .accessibilityLabel("رجوع")
                 TitleText(item.title, 18, ui: .bold)
                 Spacer(minLength: 0)
+                if hadith == nil {
+                    Button { withAnimation(.easeInOut(duration: 0.2)) { joined.toggle() } } label: {
+                        Image(systemName: joined ? "text.justify.right" : "list.bullet")
+                            .font(.system(size: 16, weight: .semibold)).foregroundColor(joined ? Theme.teal : Theme.soft)
+                            .frame(width: 44, height: 44).background(Circle().fill(Theme.raised))
+                    }
+                    .accessibilityLabel(joined ? "اعرض كل مقطع وحده" : "اجعل الأسطر متصلة")
+                }
                 Menu {
                     Button { showResult = true } label: { Label("مراجعة القراءة", systemImage: "checklist") }
                     if let h = hadith {
@@ -386,8 +395,12 @@ struct ReadingView: View {
                         Text(h.by).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.teal)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    ForEach(segments, id: \.0) { seg in
-                        segment(seg.1)
+                    if joined && hadith == nil {
+                        ForEach(paragraphs, id: \.0) { p in paragraph(p.1) }
+                    } else {
+                        ForEach(segments, id: \.0) { seg in
+                            segment(seg.1)
+                        }
                     }
                     if let h = hadith {
                         Text(h.src).font(.system(size: 13)).foregroundColor(Theme.sub)
@@ -423,6 +436,47 @@ struct ReadingView: View {
             .onAppear {
                 let c = onScreen(session.cursor)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { proxy.scrollTo(c, anchor: UnitPoint(x: 0.5, y: 0.3)) }
+            }
+        }
+    }
+
+    /// «الأسطر متصلة»: segments run on in one paragraph, broken only where a segment has a note
+    /// or a surah begins, and every so often in a long text so it is still laid out a part at a time.
+    private var paragraphs: [(String, [[Int]])] {
+        var out: [(String, [[Int]])] = []
+        var words = 0
+        for (key, ids) in segments {
+            let si = ids.first.map { session.words[$0].seg } ?? -1
+            let note = item.notes.flatMap { si >= 0 && si < $0.count ? $0[si] : nil } ?? ""
+            let head = item.heads.flatMap { si >= 0 && si < $0.count ? $0[si] : nil } ?? ""
+            if out.isEmpty || !note.isEmpty || !head.isEmpty || words >= 120 {
+                // Not the segment's own id: the view would be taken for that segment's.
+                out.append(("p·" + key, [ids])); words = 0
+            } else {
+                out[out.count - 1].1.append(ids)
+            }
+            words += ids.count
+        }
+        return out
+    }
+
+    private func paragraph(_ segs: [[Int]]) -> some View {
+        let first = segs.first?.first.map { session.words[$0].seg } ?? -1
+        let head = item.heads.flatMap { first >= 0 && first < $0.count ? $0[first] : nil } ?? ""
+        let note = item.notes.flatMap { first >= 0 && first < $0.count ? $0[first] : nil } ?? ""
+        return VStack(spacing: 12) {
+            if !head.isEmpty { SurahHead(title: head) }
+            if !note.isEmpty { LineNote(text: note) }
+            FlowLayout(spacing: 7, lineSpacing: 2) {
+                ForEach(segs, id: \.self) { ids in
+                    let si = ids.first.map { session.words[$0].seg } ?? -1
+                    let mark = item.marks.flatMap { si >= 0 && si < $0.count ? $0[si] : nil } ?? 0
+                    // Where each segment starts, small and faint, so «النطاق» can still be found;
+                    // the Qur'an has its ayah numbers instead.
+                    if item.marks == nil { SegMark(n: si + 1) }
+                    ForEach(ids.filter { !session.words[$0].glue }, id: \.self) { i in wordView(i).id(i) }
+                    if mark > 0 { AyahMark(n: mark, size: fontSize) }
+                }
             }
         }
     }

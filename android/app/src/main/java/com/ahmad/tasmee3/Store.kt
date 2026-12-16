@@ -115,6 +115,12 @@ class Settings(context: Context) {
 
     var fontSize by Kept(27, d::getInt) { k, v -> putInt(k, v) }
     var tashkeel by Kept(true, d::getBoolean) { k, v -> putBoolean(k, v) }
+    /** The lines of a du'a or ziyara one after another, as in a book, rather than each on its own. */
+    var joined by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }
+    /** Days added to the Umm al-Qura date, where the month was seen a day earlier or later. */
+    var hijriOffset by Kept(0, d::getInt) { k, v -> putInt(k, v) }
+    /** The a'mal ticked as done: "1448-7-7|night|0" a line each. */
+    var amalDone by Kept("", { k, def -> d.getString(k, def) ?: def }) { k, v -> putString(k, v) }
     /** The Qur'an's font: "khatt" (DigitalKhatt, the default), "hafs" (the Complex's Madinah
      *  font) or "amiri". Older values ("madina", "taha") fall back to the default. */
     var quranFont by Kept("khatt", { k, def -> d.getString(k, def) ?: def }) { k, v -> putString(k, v) }
@@ -288,7 +294,8 @@ object Texts {
             TextItem(o.getString("cat"), o.getString("title"), List(l.length()) { l.getString(it) },
                 shown = sh?.let { a2 -> List(a2.length()) { a2.getString(it) } },
                 shownAlt = alt?.let { a2 -> List(a2.length()) { a2.getString(it) } },
-                notes = nt?.let { a2 -> List(a2.length()) { a2.getString(it) } })
+                notes = nt?.let { a2 -> List(a2.length()) { a2.getString(it) } },
+                group = o.optString("group").ifEmpty { null })
         }
     }
 }
