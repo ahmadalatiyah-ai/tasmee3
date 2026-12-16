@@ -66,6 +66,7 @@ final class Bench: ObservableObject {
             guard #available(iOS 17, *) else { status = "نموذج اللغة يحتاج iOS 17"; return }
             do { lm = try await Bench.quranModel(dir) } catch { status = "نموذج اللغة: \(error)"; return }
         }
+        await Bench.writeLocales(dir)
         total = m.jobs.count * m.modes.count
         // Jobs first, modes inside: both modes move on together.
         for job in m.jobs {
@@ -84,6 +85,19 @@ final class Bench: ObservableObject {
         status = "انتهى"
         try? "done".write(to: dir.appendingPathComponent("done.txt"), atomically: true, encoding: .utf8)
         UIApplication.shared.isIdleTimerDisabled = false
+    }
+
+    /// Which languages Apple's newer recognisers take on this device (iOS 26).
+    static func writeLocales(_ dir: URL) async {
+        var lines = ["SFSpeechRecognizer: " + SFSpeechRecognizer.supportedLocales().map(\.identifier).filter { $0.hasPrefix("ar") }.sorted().joined(separator: " ")]
+        if #available(iOS 26, *) {
+            let st = await SpeechTranscriber.supportedLocales.map(\.identifier).sorted()
+            let dt = await DictationTranscriber.supportedLocales.map(\.identifier).sorted()
+            lines.append("SpeechTranscriber ar: " + st.filter { $0.hasPrefix("ar") }.joined(separator: " ") + " (all \(st.count))")
+            lines.append("SpeechTranscriber installed: " + (await SpeechTranscriber.installedLocales).map(\.identifier).sorted().joined(separator: " "))
+            lines.append("DictationTranscriber ar: " + dt.filter { $0.hasPrefix("ar") }.joined(separator: " ") + " (all \(dt.count))")
+        }
+        try? lines.joined(separator: "\n").write(to: dir.appendingPathComponent("locales.txt"), atomically: true, encoding: .utf8)
     }
 
     /// One task for each piece, the audio sent as fast as the recogniser takes it.
@@ -115,9 +129,16 @@ final class Bench: ObservableObject {
                     guard !over else { return }
                     if let r = result {
                         let segs = r.bestTranscription.segments
-                        list.append(["piece": n, "words": segs.map { $0.substring },
+                        var ev: [String: Any] = ["piece": n, "words": segs.map { $0.substring },
                                      "times": segs.map { p.start + $0.timestamp },
-                                     "final": r.isFinal, "at": Date().timeIntervalSince(began)])
+                                     "final": r.isFinal, "at": Date().timeIntervalSince(began)]
+                        // "-alt" modes: what else the recogniser thought it heard.
+                        if mode.contains("alt") {
+                            ev["alts"] = segs.map { $0.alternativeSubstrings }
+                            ev["conf"] = segs.map { $0.confidence }
+                            ev["nbest"] = r.transcriptions.prefix(6).map { $0.segments.map { $0.substring } }
+                        }
+                        list.append(ev)
                         if r.isFinal { over = true; c.resume(returning: list); return }
                     }
                     if let e = error as NSError? {
