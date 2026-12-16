@@ -98,6 +98,9 @@ class Session {
      * Index in the task's word list after the last word that moved `pos`: only words from
      * here on say where the reader is now. `freshPos` is the `pos` it belongs to.
      */
+    /** The text is the Qur'an (see [sim]). */
+    var quran = false
+        private set
     private var fresh = 0
     private var freshPos = 0
 
@@ -126,6 +129,7 @@ class Session {
 
     /** [segs]: load only these segments (lines) of the text, for a range or a review. */
     fun load(item: TextItem, segs: Set<Int>? = null) {
+        quran = item.shown != null
         words = wordsOf(item, segs).toMutableList()
         title = item.title
         resetProgress()
@@ -197,6 +201,9 @@ class Session {
 
     // region matching
 
+    /** Two words alike; in the Qur'an also with the recogniser's usual letter mix-ups. */
+    private fun sim(a: String, b: String) = AR.same(a, b) || (quran && AR.sameQuran(a, b))
+
     private fun same(heard: String, i: Int): Boolean {
         if (i >= words.size) return false
         val e = words[i].n
@@ -208,7 +215,7 @@ class Session {
             val joined = i > 0 && words[i].glue && AR.isLetterName(words[i - 1].txt) && heard == words[i - 1].n + e
             return heard == e || AR.sameLetter(heard, e) || joined
         }
-        if (AR.same(heard, e)) return true
+        if (sim(heard, e)) return true
         // «ابن» is often heard as «أبناء» ("يا أبناء أمير", "وأبناء آكلة").
         if (dropWaw(e) in ibn && dropWaw(heard) in ibnHeard) return true
         // A long word cut short by the recogniser ("بالت" for "بالتمكين").
@@ -326,9 +333,9 @@ class Session {
         if (base <= 0) return
         fun fits(j: Int): Boolean {
             if (j < 2 || j > list.size) return false
-            return AR.same(AR.norm(list[j - 1]), words[pos - 1].n) && AR.same(AR.norm(list[j - 2]), words[pos - 2].n)
+            return sim(AR.norm(list[j - 1]), words[pos - 1].n) && sim(AR.norm(list[j - 2]), words[pos - 2].n)
         }
-        if (base <= list.size && AR.same(AR.norm(list[base - 1]), words[pos - 1].n)) return
+        if (base <= list.size && sim(AR.norm(list[base - 1]), words[pos - 1].n)) return
         for (d in SHIFTS) {
             if (!fits(base + d)) continue
             if (bad) {
@@ -360,8 +367,8 @@ class Session {
         val h = AR.norm(list[k])
         val prev = AR.norm(list[k - 1])
         val w = words[pos - 1].n
-        if (h.isEmpty() || h.length > 3 || w.length <= h.length + 1 || !AR.same(prev, w)) return false
-        return w.endsWith(h) || (h.length >= 2 && w.endsWith(h.drop(1))) || AR.same(prev + h, w)
+        if (h.isEmpty() || h.length > 3 || w.length <= h.length + 1 || !sim(prev, w)) return false
+        return w.endsWith(h) || (h.length >= 2 && w.endsWith(h.drop(1))) || sim(prev + h, w)
     }
 
     private class Aligned(val next: Int, val passed: List<Int>)
@@ -382,9 +389,9 @@ class Session {
             val h = hs[i]
             if (e >= words.size) return null
             if (same(h, e)) { e += 1; i += 1; continue }
-            if (e + 1 < words.size && AR.same(h, words[e].n + words[e + 1].n)) { e += 2; i += 1; continue }
+            if (e + 1 < words.size && sim(h, words[e].n + words[e + 1].n)) { e += 2; i += 1; continue }
             // two heard words for one expected word ("رتب" "كم" for "رتبكم")
-            if (i + 1 < hs.size && AR.same(h + hs[i + 1], words[e].n)) { e += 1; i += 2; continue }
+            if (i + 1 < hs.size && sim(h + hs[i + 1], words[e].n)) { e += 1; i += 2; continue }
             if (e > from && i > 0 && h.length <= 3 && words[e - 1].n.length > h.length + 1 &&
                 (words[e - 1].n.endsWith(h) || (h.length >= 2 && words[e - 1].n.endsWith(h.drop(1))))) {
                 i += 1; continue   // split-off tail of the word just matched ("مراتب" "بكم")
@@ -529,7 +536,7 @@ class Session {
             message = START
             skipTrailingOptional(); checkFinish()
         } else if (pos > 0 && b > 0 && b - 1 < list.size && words[pos - 1].state == WState.SHOWN &&
-            AR.same(AR.norm(list[b - 1]), words[pos - 1].n + words[pos].n)) {
+            sim(AR.norm(list[b - 1]), words[pos - 1].n + words[pos].n)) {
             // A revision merged the previous word with this one ("عبد" "الله" → "عبدالله").
             set(pos, WState.SHOWN)
             logEvent("تصحيح: «${words[pos].txt}» كانت ملتصقة بالكلمة قبلها")
@@ -589,7 +596,7 @@ class Session {
             // The recogniser merged two words in a revision ("عبد" "الله" → "عبدالله"), which
             // shifts the list: the word at `pos` was already said, inside the previous heard word.
             if (!same(heard, pos) && k > 0 && pos > 0 && words[pos - 1].state == WState.SHOWN &&
-                AR.same(AR.norm(list[k - 1]), words[pos - 1].n + words[pos].n)) {
+                sim(AR.norm(list[k - 1]), words[pos - 1].n + words[pos].n)) {
                 badAt = null; rp = null
                 set(pos, WState.SHOWN)
                 pos += 1
@@ -616,7 +623,7 @@ class Session {
             if (!same(heard, pos)) {
                 // two heard words for one expected word, or one heard word glued from two
                 val nx = if (k + 1 < list.size) AR.norm(list[k + 1]) else ""
-                if (nx.isNotEmpty() && AR.same(heard + nx, words[pos].n)) {
+                if (nx.isNotEmpty() && sim(heard + nx, words[pos].n)) {
                     badAt = null
                     set(pos, WState.SHOWN)
                     pos += 1
@@ -626,10 +633,10 @@ class Session {
                     continue
                 }
                 var m = -1
-                if (pos + 1 < words.size && AR.same(heard, words[pos].n + words[pos + 1].n)) {
+                if (pos + 1 < words.size && sim(heard, words[pos].n + words[pos + 1].n)) {
                     m = pos + 1
                 } else if (pos + 2 < words.size && words[pos + 1].opt &&
-                    AR.same(heard, words[pos].n + words[pos + 2].n)) {
+                    sim(heard, words[pos].n + words[pos + 2].n)) {
                     m = pos + 2
                 }
                 if (m >= 0) {

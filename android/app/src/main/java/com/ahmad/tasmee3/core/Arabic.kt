@@ -70,6 +70,27 @@ object AR {
 
     private val groups = listOf("قغك", "سصث", "تط", "ذزظض", "حخ")
 
+    /** The Qur'an only: letters the recogniser mixes up in recitation, as one
+     *  («تنذر» heard «تنظر» or «تنزلهم», «أشقاها» heard «عشقها», «جلاها» heard «جاءها»). */
+    fun foldQuran(s: String): String = collapse(s.map { c ->
+        when (c) {
+            'ذ', 'ظ', 'ض' -> 'ز'
+            'ص', 'ث' -> 'س'
+            'ط' -> 'ت'
+            'ع', 'ء' -> 'ا'
+            else -> c
+        }
+    }.joinToString(""))
+
+    /** The Qur'an only: the same word once those letters are folded, or a long word whose
+     *  first four letters are right and that is at most two letters off («لتنذر» heard «لتنزيل»). */
+    fun sameQuran(a: String, b: String): Boolean {
+        val fa = foldQuran(a); val fb = foldQuran(b)
+        if (fa == fb || same(fa, fb)) return true
+        if (fa.length < 5 || fb.length < 5 || kotlin.math.abs(fa.length - fb.length) > 2 || fa.take(4) != fb.take(4)) return false
+        return lev(fa, fb) <= 2
+    }
+
     private fun same0(a0: String, b0: String): Boolean {
         if (a0.isEmpty() || b0.isEmpty()) return false
         val a = ph(a0)
