@@ -192,7 +192,8 @@ class QuranTest {
     private fun shams() = Session().apply { load(all.first { it.title == "سورة الشمس" }, null); taskStarted() }
 
     /** al-Shams offline in the user's voice: the recogniser lost «قد أفلح» … «فكذبوه» and began a new
-     *  list after the break. The app goes on with the reader (the benchmark, 16 Dec 2026). */
+     *  list after the break. The app goes on with the reader; whole verses are gone, which a reader
+     *  who left them out can't be told from, so they are red (the user, 17 Dec 2026). */
     @Test fun followsAfterAStretchLostInABreak() {
         val s = shams()
         val a = "بسم الله الرحمن الرحيم والشمس وضحاها والقمر إذا تلاها والنهار إذا جلاها والليل إذا يغشاها والسماء وما بناها والأرض وما طحاها ونفس وما سواها فألهمها فجورها وتقواها".split(" ")
@@ -200,7 +201,52 @@ class QuranTest {
         s.taskStarted()
         val b = "فكذب عليهم ربهم بذنبهم فسواها ولا يخاف عقباها".split(" ")
         for (n in 1..b.size) s.feed(b.take(n), n == b.size)
-        assertTrue(s.log.toString(), s.finished)
+        assertTrue(s.log.toString(), s.finished && s.errs > 0)
+    }
+
+    /** The Shaqshaqiya on the phone (16 Dec 2026): the recogniser lost «جذاء … الصغير», then heard
+     *  «ويكدح فيها مؤمن حتى». The app took the later «حتى مضى» and marked «حتى يلقى ربه … نهبا» missed. */
+    @Test fun aSparseJumpGoesToTheNearestMatch() {
+        val texts = Texts.parse(File("../../ios/Tasmee3/texts.json").readText())
+        val s = Session().apply { load(texts.first { it.title.startsWith("الخطبة الشقشقية") }, null); taskStarted() }
+        val a = "اه و الله لقد تقص فلان وإنه ليعلم أن محلي منها محل القطب من الرحى ينحدر عني السيل ولا يرقى إلي الطير فسدلت دونها ثوبا وطويت عنها كشحا وطفقت أرتئي بين أن أصول بيدي ويكدح فيها مؤمن حتى يلقى ربه فرأيت أن الصبر على هاتا أحجى".split(" ")
+        for (n in 1..a.size) s.feed(a.take(n), false)
+        val log = s.log.toString()
+        assertTrue(log, !log.lines().any { it.contains("لم يُلتقط") && it.contains("يَلْقَى") })
+    }
+
+    private fun surah(name: String) = Session().apply { load(all.first { it.title == name }, null); taskStarted() }
+
+    /** A verse read, the next left out, on to the one after: the app goes on with the reader and
+     *  the verse left out is red, a mistake for each word, with a break before it and without. */
+    @Test fun leftOutVersesAreAnError() {
+        for (gap in listOf(false, true)) {
+            val s = surah("سورة الشمس")
+            val a = "بسم الله الرحمن الرحيم والشمس وضحاها".split(" ")
+            for (n in 1..a.size) s.feed(a.take(n), gap && n == a.size)
+            if (gap) s.taskStarted()
+            val b = "والنهار إذا جلاها والليل إذا يغشاها والسماء وما بناها".split(" ")
+            for (n in 1..b.size) s.feed(b.take(n), n == b.size)
+            val moon = s.words.filter { it.seg == s.words.first { w -> w.txt.contains("وَالْقَمَرِ") }.seg }
+            assertTrue(s.log.toString(), moon.all { it.leftOut && it.id in s.errAt } && s.errs == moon.size && s.pos > moon.last().id + 6)
+        }
+    }
+
+    /** al-Nasr on the phone: «الله» of «نصر الله» left out, the reader went on, and the later
+     *  «الله» of «دين الله» was taken for it. */
+    @Test fun aWordReadLaterIsNotTheRedOne() {
+        val s = surah("سورة النصر")
+        val a = "بسم الله الرحمن الرحيم إذا جاء نصر ورأيت الناس يدخلون في دين الله".split(" ")
+        for (n in 1..a.size) s.feed(a.take(n), false)
+        assertTrue(s.log.toString(), s.errs > 0 && s.log.none { it.contains("بعد المراجعة") })
+    }
+
+    /** Strict recitation goes on only past what was read. */
+    @Test fun strictNeverSkips() {
+        val s = Session().apply { strict = true; load(all.first { it.title == "سورة الشمس" }, null); taskStarted() }
+        val a = "بسم الله الرحمن الرحيم والشمس وضحاها والقمر تلاها والنهار إذا جلاها والليل إذا يغشاها".split(" ")
+        for (n in 1..a.size) s.feed(a.take(n), n == a.size)
+        assertTrue(s.log.toString(), s.words[s.pos].txt.contains("إِذَا") && s.words.take(s.pos).none { it.state == com.ahmad.tasmee3.core.WState.MISSED })
     }
 
     /** A reader who forgets the same stretch and goes straight on, with no break, is still stopped. */
