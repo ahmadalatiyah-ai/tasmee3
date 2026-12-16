@@ -51,6 +51,8 @@ struct SettingsView: View {
     @State private var showAccount = false
     @ObservedObject private var account = Account.shared
     @State private var clearing = false
+    @State private var forgetting = false
+    @State private var learned = Session.HeardMemory.count
     @State private var copied = false
 
     var body: some View {
@@ -202,7 +204,7 @@ struct SettingsView: View {
                             divider
                             help("لماذا تظهر بعض الكلمات بالبرتقالي؟", "ربما نطقتها صحيحة ولم يتعرّف عليها الجهاز، خصوصاً الكلمات النادرة. راجعها في «مراجعة القراءة» وتأكد منها.")
                             divider
-                            help("كيف أسمع قراءتي؟", "بعد التسميع افتح «مراجعة القراءة»، واضغط زر التشغيل عند الكلمة لتسمع ما قلته. إن كانت قراءتك صحيحة فاضغط «قرأتها صحيحة» ليُحذف الخطأ من نتيجتك.")
+                            help("كيف أسمع قراءتي؟", "بعد التسميع افتح «مراجعة القراءة»، واضغط زر التشغيل عند الكلمة لتسمع ما قلته. إن كانت قراءتك صحيحة فاضغط «قرأتها صحيحة» ليُحذف الخطأ من نتيجتك، ويتذكر التطبيق ما سمعه منك فلا يعدّه خطأً مرة أخرى.")
                             divider
                             help("ما هو «التسميع الدقيق»؟", "خيار في «متقدم». إذا شغّلته توقف التطبيق عند كل كلمة لم يسمعها صحيحة، ولم يتجاوزها حتى تعيدها أو تضغط «اكشف الكلمة». وقد يطلب منك إعادة كلمة قرأتها صحيحة إذا لم يتعرّف عليها الجهاز.")
                             divider
@@ -223,6 +225,19 @@ struct SettingsView: View {
                                 .disabled(strict).opacity(strict ? 0.4 : 1)
                             divider
                             toggle("التسميع الدقيق", "يتوقف عند كل كلمة حتى تقرأها صحيحة أو تكشفها، ولا يتجاوز شيئاً", $strict)
+                            divider
+                            Button { forgetting = true } label: {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("ما تعلّمه التطبيق من صوتك").font(.system(size: 15)).foregroundColor(Theme.ink)
+                                    Text(learned == 0 ? "حين تضغط «قرأتها صحيحة» على كلمة، يتذكر ما سمعه منك فلا يعدّه خطأً مرة أخرى"
+                                         : "\(arNum(learned)) كلمة. اضغط لينساها")
+                                        .font(.system(size: 12.5)).foregroundColor(Theme.sub).multilineTextAlignment(.leading)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 54)
+                                .contentShape(Rectangle())
+                            }
+                            .disabled(learned == 0)
                             divider
                             Button {
                                 UIPasteboard.general.string = session.log.joined(separator: "\n")
@@ -249,6 +264,10 @@ struct SettingsView: View {
         .environment(\.layoutDirection, .rightToLeft)
         .sheet(isPresented: $suggesting) { SuggestView() }
         .sheet(isPresented: $showAccount) { AccountView() }
+        .confirmationDialog("هل تريد أن ينسى التطبيق ما تعلّمه من صوتك؟", isPresented: $forgetting, titleVisibility: .visible) {
+            Button("انسَ", role: .destructive) { Session.HeardMemory.forget(); learned = 0 }
+            Button("إلغاء", role: .cancel) {}
+        }
         .confirmationDialog("هل تريد مسح الملاحظات التي لم تُرسل؟", isPresented: $clearing, titleVisibility: .visible) {
             Button("مسح", role: .destructive) { outbox.clear() }
             Button("إلغاء", role: .cancel) {}

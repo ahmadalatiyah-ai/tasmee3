@@ -38,6 +38,16 @@ class LiveSession {
     }
 }
 
+/** What the recogniser hears for this reader's words (Session.HeardMemory), kept between runs. */
+private fun loadHeard(app: Application) {
+    val p = app.getSharedPreferences("heard", Application.MODE_PRIVATE)
+    Session.HeardMemory.map.clear()
+    for ((w, v) in p.all) (v as? Set<*>)?.let { s -> Session.HeardMemory.map[w] = s.mapNotNull { it as? String }.toMutableSet() }
+    Session.HeardMemory.changed = {
+        p.edit().clear().apply { Session.HeardMemory.map.forEach { (w, s) -> putStringSet(w, s.toSet()) } }.apply()
+    }
+}
+
 enum class Screen { HOME, READING, RESULT, SETTINGS, ADD, QUIZ, ACCOUNT }
 
 class AppModel(app: Application) : AndroidViewModel(app) {
@@ -156,6 +166,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     init {
         Theme.loadFonts(app.assets)
+        loadHeard(app)
         viewModelScope.launch {
             val (mine, all) = withContext(Dispatchers.IO) { store.load() to catalog.load() }
             userTexts = mine

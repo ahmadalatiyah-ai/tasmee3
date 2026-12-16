@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ahmad.tasmee3.core.AR
 import com.ahmad.tasmee3.core.Amal
+import com.ahmad.tasmee3.core.Session
 import com.ahmad.tasmee3.core.arNum
 import kotlin.math.roundToInt
 
@@ -51,6 +52,9 @@ fun SettingsScreen(model: AppModel) {
     var suggesting by remember { mutableStateOf(false) }
     var clearing by remember { mutableStateOf(false) }
     if (suggesting) SuggestSheet(model.outbox) { suggesting = false }
+    var learned by remember { mutableStateOf(Session.HeardMemory.count) }
+    var forgetting by remember { mutableStateOf(false) }
+    if (forgetting) Confirm("هل تريد أن ينسى التطبيق ما تعلّمه من صوتك؟", "انسَ", onYes = { Session.HeardMemory.forget(); learned = 0 }, onDismiss = { forgetting = false })
     if (clearing) Confirm("هل تريد مسح الملاحظات التي لم تُرسل؟", "مسح", onYes = { model.outbox.clear() }, onDismiss = { clearing = false })
     Column(Modifier.fillMaxSize().background(Theme.bg).readable().statusBarsPadding().navigationBarsPadding()) {
         ScreenTitle("الإعدادات") { model.close() }
@@ -150,7 +154,7 @@ fun SettingsScreen(model: AppModel) {
                     Help("لماذا تظهر بعض الكلمات بالبرتقالي؟", "ربما نطقتها صحيحة ولم يتعرّف عليها الجهاز، خصوصاً الكلمات النادرة. راجعها في «مراجعة القراءة» وتأكد منها.")
                     HairLine()
                     if (!model.speech.cantKeep) {
-                        Help("كيف أسمع قراءتي؟", "بعد التسميع افتح «مراجعة القراءة»، واضغط زر التشغيل عند الكلمة لتسمع ما قلته. إن كانت قراءتك صحيحة فاضغط «قرأتها صحيحة» ليُحذف الخطأ من نتيجتك.")
+                        Help("كيف أسمع قراءتي؟", "بعد التسميع افتح «مراجعة القراءة»، واضغط زر التشغيل عند الكلمة لتسمع ما قلته. إن كانت قراءتك صحيحة فاضغط «قرأتها صحيحة» ليُحذف الخطأ من نتيجتك، ويتذكر التطبيق ما سمعه منك فلا يعدّه خطأً مرة أخرى.")
                         HairLine()
                     }
                     Help("ما هو «التسميع الدقيق»؟", "خيار في «متقدم». إذا شغّلته توقف التطبيق عند كل كلمة لم يسمعها صحيحة، ولم يتجاوزها حتى تعيدها أو تضغط «اكشف الكلمة». وقد يطلب منك إعادة كلمة قرأتها صحيحة إذا لم يتعرّف عليها الجهاز.")
@@ -169,6 +173,15 @@ fun SettingsScreen(model: AppModel) {
                     ToggleRow("تجاوز الكلمات غير المسموعة تلقائياً", null, set.autoSkip, enabled = !set.strict) { set.autoSkip = it }
                     HairLine()
                     ToggleRow("التسميع الدقيق", "يتوقف عند كل كلمة حتى تقرأها صحيحة أو تكشفها، ولا يتجاوز شيئاً", set.strict) { set.strict = it }
+                    HairLine()
+                    Row(Modifier.fillMaxWidth().clickable(enabled = learned > 0) { forgetting = true }
+                        .padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 54.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("ما تعلّمه التطبيق من صوتك", fontSize = 15.sp)
+                            Text(if (learned == 0) "حين تضغط «قرأتها صحيحة» على كلمة، يتذكر ما سمعه منك فلا يعدّه خطأً مرة أخرى"
+                                 else "${arNum(learned)} كلمة. اضغط لينساها", color = Theme.sub, fontSize = 12.5.sp, lineHeight = 18.sp)
+                        }
+                    }
                     HairLine()
                     val log = model.live.now.log
                     Row(Modifier.fillMaxWidth().clickable { clipboard.setText(AnnotatedString(log.joinToString("\n"))); copied = true }

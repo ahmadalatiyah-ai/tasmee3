@@ -206,17 +206,36 @@ final class Session: ObservableObject {
         LogFile.write("=== بدء: \(item.title) (\(out.count) كلمة)")
     }
 
+    /// What the recogniser hears for this reader's words: when they listen back and say a red
+    /// word was read right, what was heard for it is kept (kept by the app, see TasmeeApp), and
+    /// the next time it is heard so for that word it is taken. Not in strict recitation.
+    enum HeardMemory {
+        static var map: [String: Set<String>] = [:]
+        static var changed: (() -> Void)?
+        static var count: Int { map.values.reduce(0) { $0 + $1.count } }
+        static func knows(_ word: String, _ heard: String) -> Bool { map[word]?.contains(heard) ?? false }
+        static func learn(_ word: String, _ heard: String) {
+            guard (map[word]?.count ?? 0) < 4, !knows(word, heard), count < 2000 else { return }
+            map[word, default: []].insert(heard)
+            changed?()
+        }
+        static func forget() { map = [:]; changed?() }
+    }
+
+    /// What was heard where each red word was first marked: learned if the reader says it was right.
+    private var heardAtErr: [Int: String] = [:]
+
     /// A copy of where the recital got to, to be reviewed after the session goes on to something else.
     func snapshot() -> Session {
         let s = Session()
         s.words = words; s.pos = pos; s.errs = errs; s.finished = finished
-        s.title = title; s.errAt = errAt
+        s.title = title; s.errAt = errAt; s.heardAtErr = heardAtErr
         return s
     }
 
     func resetProgress() {
         for i in words.indices { words[i].state = .hidden; words[i].revealed = false; words[i].prior = false }
-        errAt.removeAll(); errPos = -1
+        errAt.removeAll(); errPos = -1; heardAtErr.removeAll()
         pos = 0; errs = 0; rp = nil; consumed = 0; finished = false; badAt = nil
         fresh = 0; freshPos = 0
         message = "اضغط الميكروفون وابدأ القراءة"
@@ -265,6 +284,13 @@ final class Session: ObservableObject {
                 message = "أكمل من حيث توقّفت"
             }
         }
+        for i in ids where i < words.count {
+            guard let h = heardAtErr[i], h.count >= 2, h != words[i].n else { continue }
+            // Heard as the word before or after: the order was off, not the word.
+            if (i > 0 && words[i - 1].n == h) || (i + 1 < words.count && words[i + 1].n == h) { continue }
+            Session.HeardMemory.learn(words[i].n, h)
+            logEvent("تعلّم: «\(words[i].txt)» تُسمع \(h)")
+        }
         logEvent("قال القارئ إنها صحيحة: \(ids.map { words[$0].txt }.joined(separator: " "))")
         skipTrailingOptional()
         checkFinish()
@@ -287,6 +313,7 @@ final class Session: ObservableObject {
             return heard == e || AR.sameLetter(heard, e) || joined
         }
         if sim(heard, e) { return true }
+        if !strict && Session.HeardMemory.knows(e, heard) { return true }
         // Apple often hears «ابن» as «أبناء» ("يا أبناء أمير", "وأبناء آكلة").
         if Session.ibn.contains(dropWaw(e)) && Session.ibnHeard.contains(dropWaw(heard)) { return true }
         // A long word cut short by the recogniser ("بالت" for "بالتمكين").
@@ -819,6 +846,7 @@ final class Session: ObservableObject {
                     badAt = k
                     errPos = pos
                     errAt.insert(pos)
+                    heardAtErr[pos] = AR.norm(list[k])
                 }
                 logEvent("خطأ عند «\(words[pos].txt)» (\(pos)) سُمع: \(list[k]) — آخر ما سُمع: \(list.suffix(8).joined(separator: " "))")
                 words[pos].state = .bad
