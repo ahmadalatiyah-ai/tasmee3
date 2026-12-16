@@ -8,7 +8,7 @@ plugins {
 
 // The texts and the Amiri font are the iOS app's own files, so there is one copy to edit.
 val sharedAssets = tasks.register<Copy>("sharedAssets") {
-    from("../../ios/Tasmee3/texts.json", "../../ios/Tasmee3/renames.json", "../../ios/Tasmee3/hadith.json", "../../ios/Tasmee3/quran.json", "../../ios/Tasmee3/sahifa.json", "../../ios/Tasmee3/haqiba.json")
+    from("../../ios/Tasmee3/texts.json", "../../ios/Tasmee3/renames.json", "../../ios/Tasmee3/hadith.json", "../../ios/Tasmee3/quran.json", "../../ios/Tasmee3/sahifa.json", "../../ios/Tasmee3/haqiba.json", "../../ios/Tasmee3/sections.json")
     from("../../ios/Tasmee3/Fonts") { include("*.ttf"); into("fonts") }
     into(layout.buildDirectory.dir("shared-assets"))
 }
@@ -46,7 +46,12 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("shared-assets"))
-    testOptions.unitTests.all { it.systemProperty("parity", System.getenv("PARITY") ?: ""); it.maxHeapSize = "3g" }
+    testOptions.unitTests.all {
+        it.systemProperty("parity", System.getenv("PARITY") ?: ""); it.maxHeapSize = "3g"
+        // The tests read the texts from the iOS folder and the panel's archive: run them again when those change.
+        it.inputs.dir("../../ios/Tasmee3").withPropertyName("texts")
+        it.inputs.file("../../admin/archive.json").withPropertyName("archive")
+    }
 }
 tasks.named("preBuild") { dependsOn(sharedAssets) }
 

@@ -288,7 +288,8 @@ object Texts {
             TextItem(o.getString("cat"), o.getString("title"), List(l.length()) { l.getString(it) },
                 shown = sh?.let { a2 -> List(a2.length()) { a2.getString(it) } },
                 shownAlt = alt?.let { a2 -> List(a2.length()) { a2.getString(it) } },
-                notes = nt?.let { a2 -> List(a2.length()) { a2.getString(it) } })
+                notes = nt?.let { a2 -> List(a2.length()) { a2.getString(it) } },
+                group = o.optString("group").ifEmpty { null })
         }
     }
 }

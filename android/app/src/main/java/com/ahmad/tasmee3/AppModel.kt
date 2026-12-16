@@ -11,6 +11,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ahmad.tasmee3.core.AR
 import com.ahmad.tasmee3.core.Session
+import com.ahmad.tasmee3.core.Sections
 import com.ahmad.tasmee3.core.TextItem
 import com.ahmad.tasmee3.core.arNum
 import kotlinx.coroutines.Dispatchers
@@ -86,6 +87,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     // Kept here so the list is as it was left after a reading.
     var query by mutableStateOf("")
     var cat by mutableStateOf(ALL)
+    /** The sub-section chosen under a section; null is «الكل». */
+    var sub by mutableStateOf<String?>(null)
+    private val allSections = Sections.parse(runCatching { app.assets.open("sections.json").bufferedReader().use { it.readText() } }.getOrDefault("{}"))
+    /** The sections of the texts there are: sections.json, then any other category. */
+    val sections get() = Sections.arrange(bundled.filter { b -> userTexts.none { it.title == b.title } }, allSections)
     private val ui = app.getSharedPreferences("ui", Application.MODE_PRIVATE)
     /** Under «القرآن الكريم»: the ajza' rather than the surahs. */
     var quranByJuz by mutableStateOf(ui.getBoolean("quranByJuz", false))
@@ -156,7 +162,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         renames.carry(getApplication<Application>().getSharedPreferences("progress", Application.MODE_PRIVATE),
             all.flatMap { e -> e.old.filter { it !in mine }.map { it to e.text.title } })
         bundled = all.map { it.text }
-        if (cat != ALL && cat != MINE && cat != FAVS && texts.none { it.cat == cat }) cat = ALL
+        if (cat != ALL && cat != MINE && cat != FAVS && sections.none { it.name == cat }) cat = ALL
         count(bundled)
     }
 
@@ -203,6 +209,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun pick(c: String) {
         if (c != cat) homeList.requestScrollToItem(0)
         cat = c
+        sub = null
+    }
+
+    fun pickSub(s: String?) {
+        if (s != sub) homeList.requestScrollToItem(0)
+        sub = s
     }
 
     fun toggleFav(t: TextItem) {
