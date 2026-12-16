@@ -168,4 +168,15 @@ class QuranTest {
         // A different word, not a mix-up of letters.
         assertTrue(read("سورة البقرة", "ذلك الكتاب لا شك فيه هدى للمتقين", at("سورة البقرة", "ذلك")).errs > 0)
     }
+
+    /** Offline the recogniser starts its list over after each pause (al-Kawthar read by
+     *  al-Husary, on an iPhone with no internet): the app follows each new list. */
+    @Test fun followsAListThatStartsOver() {
+        val s = Session().apply { load(all.first { it.title == "سورة الكوثر" }, null); taskStarted() }
+        val heard = listOf("بسم", "بسم الله", "بسم الله الرحمن", "بسم الله الرحمن الرحيم", "إنا", "إنا أعطيناك",
+            "إنا أعطيناك الكوثر", "فصل", "فصل لربك", "فصل لربك وانحر", "إن", "إن شانئك", "إن شانئك هو", "إن شانئك هو الأبتر")
+        for ((n, h) in heard.withIndex()) s.feed(h.split(" "), n == heard.size - 1)
+        assertEquals(s.log.toString(), s.words.size, s.pos)
+        assertEquals(0, s.errs)
+    }
 }
