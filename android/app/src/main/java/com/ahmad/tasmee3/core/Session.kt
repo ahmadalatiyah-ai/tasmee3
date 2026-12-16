@@ -417,6 +417,15 @@ class Session {
      *  for a like verse is near («والنهار إذا جلاها» for «والقمر إذا تلاها»). */
     private fun confirms(h: String, i: Int): Boolean = if (quran && !autoSkip) i < words.size && h == words[i].n else same(h, i)
 
+    /** The first heard word not yet matched to the text. The ones before it were read before
+     *  `pos`; a like passage further on must not take them again («إذا تلاها» read, then
+     *  «والسماء» heard where «والنهار إذا جلاها» was left out, in al-Shams). */
+    /** Found as the heard word after the latest one that is the word before `pos`. */
+    private fun unmatchedFrom(list: List<String>, k: Int): Int {
+        if (pos > 0) for (j in k downTo maxOf(fresh, k - 14)) if (same(AR.norm(list[j]), pos - 1)) return j + 1
+        return if (words[pos].state == WState.BAD) minOf(badAt ?: k, k) else maxOf(fresh, k - 11)
+    }
+
     /** `a` then `b` are two words in a row of the text after the red word at `pos`. */
     private fun readsAhead(a: String, b: String): Boolean {
         if (a.isEmpty() || b.isEmpty() || maxOf(a.length, b.length) < 3) return false
@@ -521,7 +530,7 @@ class Session {
         // ("قد في الحمل وقد خاب من" for «قد أفلح من زكاها وقد خاب من»): the recogniser lost a
         // word or two and the reader went on. Waiting for five made the reader stop at the red
         // word and nothing moved.
-        if (words[pos].state == WState.BAD && k - fresh + 1 >= 3 && k >= 2) {
+        if (words[pos].state == WState.BAD && k - fresh + 1 >= 3 && k >= 2 && k - 2 >= unmatchedFrom(list, k)) {
             val hs = (k - 2..k).map { AR.norm(list[it]) }
             if (hs.all { it.isNotEmpty() } && hs.count { it.length >= 3 } >= 2 &&
                 !(pos >= 2 && (0 until 3).all { same(hs[it], pos - 2 + it) })) {
@@ -546,7 +555,7 @@ class Session {
             // more. Past three words a whole phrase was dropped: six heard words must fit.
             val need = if (skip <= 3) (if (final) 1 else 2) + skip else 6
             if (k - fresh + 1 < (if (skip <= 3) 2 else 6)) continue
-            for (st in maxOf(0, k - 12)..(k - need + 1)) {
+            for (st in maxOf(unmatchedFrom(list, k), k - 12)..(k - need + 1)) {
                 val hs = normed(list, st, k)
                 if (hs.size < need) continue
                 if (!(hs.size >= 3 || (hs.all { it.length >= 4 } && (final || k < list.size - 1)))) continue
@@ -573,8 +582,8 @@ class Session {
      * was not heard in between passed over (orange).
      */
     private fun sparseResync(list: List<String>, k: Int): Boolean {
-        if (k - fresh + 1 < 4) return false
-        val st = maxOf(fresh, k - 11)
+        val st = maxOf(fresh, k - 11, unmatchedFrom(list, k))
+        if (k - st + 1 < 4) return false
         val hs = (st..k).map { AR.norm(list[it]) }
         val w = minOf(words.size - pos, 40)
         if (w <= 1) return false
@@ -609,7 +618,7 @@ class Session {
         // No more passed over than twice what was heard: a few common words far apart («وعلى»,
         // «اللهم» in زيارة عاشوراء, where the same phrases come again and again) aren't the reader
         // forty words on.
-        if (end - pos + 1 - shown.size > 2 * hs.size) return false
+        if (end - pos + 1 - shown.size > 2 * hs.size + 4) return false
         // A verse left out with nothing heard where it should be was left out by the reader; with
         // something heard there ("ماك" for «ما أغنى عنه ماله وما كسب») the recogniser lost it.
         for (v in leftOutVerses((pos..end).filter { it !in shown })) {

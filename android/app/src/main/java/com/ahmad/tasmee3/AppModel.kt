@@ -149,10 +149,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     var hint by mutableStateOf(false)
     private var peekNow by mutableStateOf(false)
-    /** The whole text shows, to read along with. A word the recogniser missed mustn't hold that up. */
+    /** The whole text shows, to read along with. The reading is still checked as set in Settings:
+     *  showing the text used to let the app pass whole lines left out (the user, 17 Dec 2026). */
     var peek
         get() = peekNow
-        set(on) { peekNow = on; live.act { autoSkip = settings.autoSkip || on; strict = settings.strict && !on } }
+        set(on) { peekNow = on }
     /** Segments being read for a range or a review; null = the whole text. */
     var segs by mutableStateOf<Set<Int>?>(null)
         private set
@@ -225,7 +226,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         speech.offline = settings.offline
         speech.tone = settings.tone
         if (!settings.keepVoice) voice.clear()
-        live.act { autoSkip = settings.autoSkip || peek; strict = settings.strict && !peek }
+        live.act { autoSkip = settings.autoSkip; strict = settings.strict }
     }
 
     fun show(s: Screen) {
