@@ -28,13 +28,47 @@ enum Amal {
         var key: String { "\(y)-\(m)-\(d)" }
     }
 
-    /// The Hijri date (Umm al-Qura), moved by the reader's correction (`Pref.hijriOffset`).
+    private static let umq = Calendar(identifier: .islamicUmmAlQura)
+
+    /// Days from Umm al-Qura: the control panel's (set each month once the crescent is sighted),
+    /// unless the reader chose otherwise in the settings (`Pref.hijriMode`).
+    static var offset: Int {
+        let mode = UserDefaults.standard.string(forKey: Pref.hijriMode) ?? "auto"
+        return mode == "auto" ? (Config.current?.hijri ?? 0) : (Int(mode) ?? 0)
+    }
+
+    /// A correction chosen before there was «تلقائي» stays the reader's choice.
+    static func migrate() {
+        let d = UserDefaults.standard
+        guard d.string(forKey: Pref.hijriMode) == nil else { return }
+        let old = d.integer(forKey: Pref.hijriOffset)
+        if old != 0 { d.set(String(old), forKey: Pref.hijriMode) }
+    }
+
+    /// The Hijri date (Umm al-Qura), moved by `offset`.
     static func hijri(_ date: Date) -> HDate {
-        let c = Calendar(identifier: .islamicUmmAlQura)
-        let off = UserDefaults.standard.integer(forKey: Pref.hijriOffset)
-        let x = c.date(byAdding: .day, value: off, to: date) ?? date
-        let k = c.dateComponents([.year, .month, .day], from: x)
+        let x = umq.date(byAdding: .day, value: offset, to: date) ?? date
+        let k = umq.dateComponents([.year, .month, .day], from: x)
         return HDate(y: k.year ?? 0, m: k.month ?? 1, d: k.day ?? 1)
+    }
+
+    /// How many days from today a Hijri date is.
+    static func shift(to h: HDate, now: Date = Date()) -> Int {
+        guard let g = umq.date(from: DateComponents(year: h.y, month: h.m, day: h.d)),
+              let x = umq.date(byAdding: .day, value: -offset, to: g) else { return 0 }
+        let cal = Calendar.current
+        return cal.dateComponents([.day], from: cal.startOfDay(for: now), to: cal.startOfDay(for: x)).day ?? 0
+    }
+
+    /// The days of a Hijri month: 29 or 30.
+    static func length(y: Int, m: Int) -> Int {
+        guard let g = umq.date(from: DateComponents(year: y, month: m, day: 1)) else { return 30 }
+        return umq.range(of: .day, in: .month, for: g)?.count ?? 30
+    }
+
+    /// Whether a day (or the night before it) has a'mal of its own.
+    static func hasItems(m: Int, d: Int) -> Bool {
+        all.contains { $0.m == m && $0.n == d && ($0.k == "day" || $0.k == "night") }
     }
 
     /// A day's a'mal, `shift` days from today: that day, and the night that comes after it
@@ -69,7 +103,8 @@ struct AmalView: View {
     @State private var shift = 0
     @State private var openLines: Set<String> = []
     @AppStorage("amalDone") private var doneList = ""
-    @AppStorage(Pref.hijriOffset) private var offset = 0
+    @AppStorage(Pref.hijriMode) private var mode = "auto"
+    @State private var picking = false
 
     var body: some View {
         let a = Amal.day(shift)
@@ -85,14 +120,20 @@ struct AmalView: View {
                     group("أعمال يوم \(a.day.text)", a.dayItems, date: a.day, kind: "day")
                     group("أعمال السحر في \(Amal.months[a.day.m - 1])", a.sahar, date: a.day, kind: "sahar")
                     group("أعمال \(Amal.months[a.day.m - 1]) العامة", a.monthItems, date: a.day, kind: "month")
-                    Text("من «حقيبة المؤمن»، مقابَلةً بـ«مفاتيح الجنان». التاريخ بتقويم أم القرى، ويُعدَّل من الإعدادات إذا اختلفت رؤية الهلال عندكم.")
+                    Text("من «حقيبة المؤمن»، مقابَلةً بـ«مفاتيح الجنان». التاريخ يتبع رؤية الهلال كما تُضبط في التطبيق، ويمكنك تعديله من الإعدادات.")
                         .font(.system(size: 12)).foregroundColor(Theme.sub).padding(.top, 6)
                 }
                 .padding(20)
             }
         }
         .background(Theme.bg.ignoresSafeArea())
-        .id(offset)
+        .id(mode)
+        // A sheet doesn't take the app's direction.
+        .environment(\.layoutDirection, .rightToLeft)
+        .sheet(isPresented: $picking) {
+            AmalCalendar(start: a.day) { h in shift = Amal.shift(to: h); picking = false }
+                .presentationDetents([.medium, .large])
+        }
     }
 
     private func header(_ a: Amal.Day) -> some View {
@@ -107,9 +148,16 @@ struct AmalView: View {
                 .accessibilityLabel("إغلاق")
             }
             HStack(spacing: 12) {
-                stepButton("chevron.left", "اليوم السابق") { shift -= 1 }
+                // From right to left, as the days go: back on the right, on to the next day on the left.
+                stepButton("chevron.right", "اليوم السابق") { shift -= 1 }
                 VStack(spacing: 2) {
-                    Text(a.day.text + " " + arNum(a.day.y)).font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.ink)
+                    Button { picking = true } label: {
+                        HStack(spacing: 5) {
+                            Text(a.day.text + " " + arNum(a.day.y)).font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.ink)
+                            Image(systemName: "calendar").font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.teal)
+                        }
+                    }
+                    .accessibilityHint("اختر شهراً ويوماً")
                     Button { shift = 0 } label: {
                         Text(shift == 0 ? "اليوم" : "العودة إلى اليوم").font(.system(size: 12.5, weight: .semibold))
                             .foregroundColor(shift == 0 ? Theme.sub : Theme.teal)
@@ -117,7 +165,7 @@ struct AmalView: View {
                     .disabled(shift == 0)
                 }
                 .frame(maxWidth: .infinity)
-                stepButton("chevron.right", "اليوم التالي") { shift += 1 }
+                stepButton("chevron.left", "اليوم التالي") { shift += 1 }
             }
         }
         .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 10)
@@ -194,8 +242,67 @@ struct AmalView: View {
                         }
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
+    }
+}
+
+/// Any day of the Hijri year, as in a calendar: the month, then the day. A dot marks a day
+/// (or the night before it) that has a'mal of its own.
+struct AmalCalendar: View {
+    let start: Amal.HDate
+    let onPick: (Amal.HDate) -> Void
+    @State private var y = 0
+    @State private var m = 1
+    private let today = Amal.hijri(Date())
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                HStack {
+                    Button { y -= 1 } label: { Image(systemName: "chevron.right").frame(width: 40, height: 40) }
+                        .accessibilityLabel("السنة السابقة")
+                    Spacer()
+                    Text("\(arNum(y)) هـ").font(.system(size: 18, weight: .bold)).foregroundColor(Theme.ink)
+                    Spacer()
+                    Button { y += 1 } label: { Image(systemName: "chevron.left").frame(width: 40, height: 40) }
+                        .accessibilityLabel("السنة التالية")
+                }
+                .font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.soft)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                    ForEach(1...12, id: \.self) { k in
+                        Button { m = k } label: {
+                            Text(Amal.months[k - 1]).font(.system(size: 14, weight: .semibold))
+                                .foregroundColor(m == k ? Theme.bg : Theme.ink)
+                                .frame(maxWidth: .infinity, minHeight: 40)
+                                .background(RoundedRectangle(cornerRadius: 11).fill(m == k ? Theme.teal : Theme.card))
+                        }
+                        .accessibilityAddTraits(m == k ? .isSelected : [])
+                    }
+                }
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 6), spacing: 6) {
+                    ForEach(1...Amal.length(y: y, m: m), id: \.self) { d in
+                        let isToday = today == Amal.HDate(y: y, m: m, d: d)
+                        Button { onPick(Amal.HDate(y: y, m: m, d: d)) } label: {
+                            VStack(spacing: 3) {
+                                Text(arNum(d)).font(.system(size: 16, weight: isToday ? .bold : .medium))
+                                    .foregroundColor(isToday ? Theme.bg : Theme.ink)
+                                Circle().fill(Amal.hasItems(m: m, d: d) ? (isToday ? Theme.bg : Theme.gold) : .clear).frame(width: 5, height: 5)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .background(RoundedRectangle(cornerRadius: 10).fill(isToday ? Theme.teal : Theme.card))
+                        }
+                        .accessibilityLabel("\(arNum(d)) \(Amal.months[m - 1])" + (Amal.hasItems(m: m, d: d) ? "، فيه أعمال" : ""))
+                    }
+                }
+                Text("النقطة: يوم أو ليلة لها أعمال خاصة").font(.system(size: 12)).foregroundColor(Theme.sub)
+            }
+            .padding(20)
+        }
+        .background(Theme.bg.ignoresSafeArea())
+        .environment(\.layoutDirection, .rightToLeft)
+        .onAppear { y = start.y; m = start.m }
     }
 }

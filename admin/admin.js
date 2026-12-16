@@ -746,6 +746,15 @@ function drawConfig() {
         saveConfig({ notice: { text: t, until: until.value ? new Date(until.value + "T23:59:59").getTime() : null } }, n ? "تعديل الرسالة" : "نشر رسالة");
       } }, n ? "انشر التعديل" : "انشر الرسالة")));
 
+  // The Hijri date: Umm al-Qura moved by whole days, set once the crescent is sighted.
+  const hj = c.hijri ?? 0;
+  const hdate = (by) => new Intl.DateTimeFormat("ar-u-ca-islamic-umalqura-nu-arab", { day: "numeric", month: "long" }).format(new Date(Date.now() + by * DAY));
+  const hijri = h("div.card", {}, h("h2", {}, "التاريخ الهجري"),
+    h("p.hint", {}, "التطبيقان يحسبان التاريخ بتقويم أم القرى. اضبطه هنا أول كل شهر حسب ثبوت الهلال، فيتعدّل عند كل المستخدمين (إلا من اختار تعديلاً بنفسه في الإعدادات). تُبنى عليه أعمال الأيام في بطاقة «اليوم»."),
+    h("div.row", { style: "flex-wrap:wrap;gap:.4rem" }, ...[-2, -1, 0, 1, 2].map((by) =>
+      h(by === hj ? "button.go" : "button", { onclick: () => by === hj || saveConfig({ hijri: by }, `تعديل التاريخ الهجري: ${hdate(by)}`) },
+        `${by === 0 ? "كما في أم القرى" : by < 0 ? (by === -1 ? "يوم قبله" : "يومان قبله") : (by === 1 ? "يوم بعده" : "يومان بعده")} — اليوم ${hdate(by)}`))));
+
   const list = S.cfgSections;
   const move = (i, by) => { const [x] = list.splice(i, 1); list.splice(i + by, 0, x); S.cfgDirty = true; drawConfig(); };
   const rows = list.map((s, i) => h("div.row", { style: "padding:.45rem 0;border-top:1px solid var(--line)" },
@@ -768,7 +777,7 @@ function drawConfig() {
         if (list.some((s) => !s.name.trim())) return toast("لكل قسم اسم");
         saveConfig({ sections: list.map((s) => ({ ...s, name: s.name.trim() })) }, "نشر ترتيب الأقسام");
       } }, "انشر الأقسام")));
-  $("main").replaceChildren(h("p.hint", {}, c.v ? `الإصدار ${num(c.v)}${c.at ? " · " + when(c.at) : ""}` : "لم يُنشر شيء من هنا بعد."), notice, sections);
+  $("main").replaceChildren(h("p.hint", {}, c.v ? `الإصدار ${num(c.v)}${c.at ? " · " + when(c.at) : ""}` : "لم يُنشر شيء من هنا بعد."), notice, hijri, sections);
 }
 
 /** Publishes a change to published/config; the log says what. */

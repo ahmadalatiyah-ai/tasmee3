@@ -13,6 +13,8 @@ enum Config {
         let v: Int
         var notice: Notice? = nil
         var sections: [Sections.Section]? = nil
+        /// Days the Hijri date is moved from Umm al-Qura, set each month once the crescent is sighted.
+        var hijri: Int? = nil
     }
 
     private static let key = "config.json"

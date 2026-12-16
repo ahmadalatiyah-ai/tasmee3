@@ -1,5 +1,6 @@
 package com.ahmad.tasmee3
 
+import com.ahmad.tasmee3.core.Sections
 import android.content.Context
 import com.ahmad.tasmee3.core.TextItem
 import org.json.JSONArray
@@ -123,7 +124,9 @@ class Catalog(private val context: Context) {
     fun load(): List<Entry> {
         val list = saved()?.items ?: Texts.bundled(context).map { Entry(it, emptyList()) }
         val have = list.map { it.text.title }.toSet()
-        return list + (Texts.haqiba(context) + Texts.sahifa(context) + Texts.quran(context)).filter { it.title !in have }.map { Entry(it, emptyList()) }
+        val place = Sections.parsePlace(runCatching { context.assets.open("sections.json").bufferedReader().use { it.readText() } }.getOrDefault("{}"))
+        return Sections.place(list + (Texts.haqiba(context) + Texts.sahifa(context) + Texts.quran(context)).filter { it.title !in have }.map { Entry(it, emptyList()) },
+            { it.text }, { e, t -> Entry(t, e.old) }, place)
     }
 
     /**

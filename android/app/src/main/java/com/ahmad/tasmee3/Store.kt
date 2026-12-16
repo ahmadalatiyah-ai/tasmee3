@@ -119,7 +119,14 @@ class Settings(context: Context) {
     var joined by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }
     /** Days added to the Umm al-Qura date, where the month was seen a day earlier or later. */
     var hijriOffset by Kept(0, d::getInt) { k, v -> putInt(k, v) }
+    /** "auto" (as the control panel sets it), or "-1", "0", "1" days from Umm al-Qura. A correction
+     *  chosen before there was «تلقائي» ([hijriOffset]) stays the reader's choice. */
+    var hijriMode by Kept(d.getInt("hijriOffset", 0).let { if (it != 0) it.toString() else "auto" }, { k, def -> d.getString(k, def) ?: def }) { k, v -> putString(k, v) }
     /** The a'mal ticked as done: "1448-7-7|night|0" a line each. */
+    /** How a du'a or ziyara opens: "auto" (shown until reciting it has begun), "shown" or "hidden". */
+    var openShown by Kept("auto", { k, def -> d.getString(k, def) ?: def }) { k, v -> putString(k, v) }
+    /** The du'a text's font: "amiri" or "scheherazade". */
+    var textFont by Kept("amiri", { k, def -> d.getString(k, def) ?: def }) { k, v -> putString(k, v) }
     var amalDone by Kept("", { k, def -> d.getString(k, def) ?: def }) { k, v -> putString(k, v) }
     /** The Qur'an's font: "khatt" (DigitalKhatt, the default), "hafs" (the Complex's Madinah
      *  font) or "amiri". Older values ("madina", "taha") fall back to the default. */

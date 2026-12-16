@@ -32,15 +32,32 @@ class SectionsTest {
 
     @Test fun maSuminUnderTheirHeadings() {
         val duas = all.first { it.name == "الأدعية" }
-        val rows = Sections.rows(duas, "المعصومين", texts)
+        val rows = Sections.rows(duas, "المعصومين عليهم السلام", texts)
         val heads = rows.filterIsInstance<Sections.Row.Head>().map { it.text }
         assertEquals("النبي الأكرم صلى الله عليه وآله", heads.first())
         assertEquals(14, heads.size)
+        assertTrue(rows.filterIsInstance<Sections.Row.Head>().all { it.group })
         assertTrue(heads.all { it.startsWith("الإمام") || it.startsWith("النبي") || it.startsWith("السيدة") })
         // Under «الكل» every sub-section has a heading.
         assertEquals(duas.subs.map { it.name }, Sections.rows(duas, null, texts).filterIsInstance<Sections.Row.Head>().map { it.text }.filter { it in duas.subs.map { s -> s.name } })
         val shrines = Sections.rows(all.first { it.name == "الزيارات" }, "المراقد", texts).filterIsInstance<Sections.Row.Head>().map { it.text }
         assertTrue("مكة المكرمة" in shrines && "كربلاء المقدسة" in shrines)
+    }
+
+    /** A ziyara of the published list goes under its Ma'sum, first there; no ziyara of a Ma'sum is left in «العامة». */
+    @Test fun ziyaratPlacedUnderTheirMasum() {
+        val placed = Sections.place(texts, { it }, { _, t -> t }, Sections.parsePlace(File("../../ios/Tasmee3/sections.json").readText()))
+        val ziyarat = all.first { it.name == "الزيارات" }
+        assertEquals("المعصومين عليهم السلام", ziyarat.subs.first().name)
+        val rows = Sections.rows(ziyarat, "المعصومين عليهم السلام", placed)
+        val husayn = rows.indexOfFirst { it is Sections.Row.Head && it.text == "الإمام الحسين عليه السلام" }
+        assertEquals("زيارة الإمام الحسين عليه السلام", (rows[husayn + 1] as Sections.Row.Text).item.title)
+        assertTrue(rows.any { it is Sections.Row.Text && it.item.title == "زيارة عاشوراء" })
+        val general = placed.filter { it.cat == "الزيارات العامة" }.map { it.title }
+        assertEquals(listOf("زيارة أئمة البقيع عليهم السلام", "الزيارة الجامعة الكبيرة"), general)
+        // The copies that were the same word for word are gone.
+        assertTrue(placed.none { it.title == "زيارة النبي يوم المبعث" || it.title == "الزيارة الجوادية الأولى" })
+        assertTrue(placed.any { it.cat == "الصلوات على المعصومين عليهم السلام" })
     }
 
     @Test fun anOtherCategoryGetsItsOwnSection() {

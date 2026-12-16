@@ -22,7 +22,8 @@ import java.io.RandomAccessFile
  * on the phone only, in the cache folder: one file each time the microphone opens, and gone
  * when another recital starts or the app does. The same as ios/Tasmee3/Voice.swift.
  */
-class Voice(context: Context) {
+/** [folder]: in the cache folder; a test keeps one for each question. */
+class Voice(context: Context, folder: String = "voice") {
     /** A moment in the recording, in bytes from the start of its file. */
     private data class Moment(val part: Int, val at: Long)
     /** When the cursor came to a word, when the word was marked wrong, and when it was passed. */
@@ -32,7 +33,7 @@ class Voice(context: Context) {
     var playing by mutableStateOf<Int?>(null)
         private set
 
-    private val dir = File(context.cacheDir, "voice")
+    private val dir = File(context.cacheDir, folder)
     private val lock = Any()
     private var out: OutputStream? = null
     private var written = 0L

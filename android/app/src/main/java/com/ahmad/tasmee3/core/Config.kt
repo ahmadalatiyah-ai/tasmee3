@@ -7,7 +7,8 @@ import org.json.JSONObject
  * admin/admin.js): {v, at, notice: {text, until}?, sections: [Section]?}. The same as
  * ios/Tasmee3/Config.swift.
  */
-class Config(val v: Int, val notice: Notice?, val sections: List<Sections.Section>?) {
+/** [hijri]: days the Hijri date is moved from Umm al-Qura, set each month once the crescent is sighted. */
+class Config(val v: Int, val notice: Notice?, val sections: List<Sections.Section>?, val hijri: Int = 0) {
     /** [until]: milliseconds since 1970, shown until then; null, until it is taken down. */
     data class Notice(val text: String, val until: Long?)
 
@@ -21,7 +22,8 @@ class Config(val v: Int, val notice: Notice?, val sections: List<Sections.Sectio
             val n = o.optJSONObject("notice")
             Config(o.getInt("v"),
                 n?.let { Notice(it.optString("text"), if (it.isNull("until") || !it.has("until")) null else it.getLong("until")) },
-                if (o.has("sections") && !o.isNull("sections")) Sections.parse(json) else null)
+                if (o.has("sections") && !o.isNull("sections")) Sections.parse(json) else null,
+                o.optInt("hijri", 0))
         }.getOrNull()
     }
 }

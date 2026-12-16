@@ -26,10 +26,12 @@ final class Voice: NSObject, ObservableObject, AVAudioPlayerDelegate {
     private var player: AVAudioPlayer?
     private var ends: Timer?
 
-    private static let dir = FileManager.default.temporaryDirectory.appendingPathComponent("voice", isDirectory: true)
-    private static func url(_ part: Int) -> URL { dir.appendingPathComponent("\(part).m4a") }
+    private let dir: URL
+    private func url(_ part: Int) -> URL { dir.appendingPathComponent("\(part).m4a") }
 
-    override init() {
+    /// `folder`: in the temporary folder; a test keeps one for each question.
+    init(folder: String = "voice") {
+        dir = FileManager.default.temporaryDirectory.appendingPathComponent(folder, isDirectory: true)
         super.init()
         clear()
     }
@@ -41,7 +43,7 @@ final class Voice: NSObject, ObservableObject, AVAudioPlayerDelegate {
         file = nil; seconds = 0; part = -1
         lock.unlock()
         marks = [:]; lastPos = 0
-        try? FileManager.default.removeItem(at: Voice.dir)
+        try? FileManager.default.removeItem(at: dir)
     }
 
     // MARK: recording
@@ -50,13 +52,13 @@ final class Voice: NSObject, ObservableObject, AVAudioPlayerDelegate {
     func begin(_ format: AVAudioFormat, _ s: Session) {
         stopPlaying()
         guard Voice.on else { return }
-        try? FileManager.default.createDirectory(at: Voice.dir, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let settings: [String: Any] = [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: format.sampleRate,
                                        AVNumberOfChannelsKey: format.channelCount]
         lock.lock()
         part += 1
         seconds = 0
-        file = try? AVAudioFile(forWriting: Voice.url(part), settings: settings,
+        file = try? AVAudioFile(forWriting: url(part), settings: settings,
                                 commonFormat: format.commonFormat, interleaved: format.isInterleaved)
         lock.unlock()
         lastPos = s.pos
@@ -132,7 +134,7 @@ final class Voice: NSObject, ObservableObject, AVAudioPlayerDelegate {
             // Heard even when the phone is on silent: the reader asked for it.
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
             try AVAudioSession.sharedInstance().setActive(true)
-            let p = try AVAudioPlayer(contentsOf: Voice.url(c.part))
+            let p = try AVAudioPlayer(contentsOf: url(c.part))
             p.delegate = self
             p.currentTime = min(c.from, max(0, p.duration - 0.5))
             guard p.play() else { return }

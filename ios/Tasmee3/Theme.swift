@@ -40,9 +40,13 @@ enum Theme {
     /// The widest the content gets on a wide screen.
     static let readableWidth: CGFloat = 660
 
-    /// Amiri for the du'a text; bundled in Fonts/ (SIL Open Font License).
+    /// The du'a text's font, chosen in the settings (`Pref.textFont`): Amiri (the default) or
+    /// Scheherazade New; both bundled in Fonts/ (SIL Open Font License).
     static func text(_ size: CGFloat, bold: Bool = false) -> Font {
-        .custom(bold ? "Amiri-Bold" : "Amiri-Regular", size: size)
+        if UserDefaults.standard.string(forKey: Pref.textFont) == "scheherazade" {
+            return .custom(bold ? "ScheherazadeNew-Bold" : "ScheherazadeNew-Regular", size: size)
+        }
+        return .custom(bold ? "Amiri-Bold" : "Amiri-Regular", size: size)
     }
 
     /// The Qur'an, in the font chosen in the settings (`Pref.quranFont`): DigitalKhatt New Madina,
@@ -57,7 +61,7 @@ enum Theme {
     }
 
     static func registerFonts() {
-        for name in ["Amiri-Regular", "Amiri-Bold", "AmiriQuran-Regular", "KFGQPC-Hafs-V30", "DigitalKhattNewMadina-VF"] {
+        for name in ["Amiri-Regular", "Amiri-Bold", "AmiriQuran-Regular", "KFGQPC-Hafs-V30", "DigitalKhattNewMadina-VF", "ScheherazadeNew-Regular", "ScheherazadeNew-Bold"] {
             if let url = Bundle.main.url(forResource: name, withExtension: "ttf") {
                 CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
             }
