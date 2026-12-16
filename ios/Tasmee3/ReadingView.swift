@@ -55,11 +55,11 @@ struct WordView: View, Equatable {
     private var textColor: Color {
         if let tint, word.state == .shown || word.state == .skipped { return tint }
         // Reading from the open text: every word in full colour, read or not.
-        if peek { return word.state == .bad || word.leftOut ? Theme.red : word.state == .missed ? Theme.orange : Theme.ink }
+        if peek { return word.state == .bad ? Theme.red : word.state == .missed ? Theme.orange : Theme.ink }
         switch word.state {
         case .shown: return word.revealed ? Theme.ink.opacity(0.55) : Theme.ink
         case .skipped: return Theme.optional
-        case .missed: return word.leftOut ? Theme.red : Theme.orange
+        case .missed: return Theme.orange
         case .bad: return Theme.red
         case .hidden: return weak ? Theme.weakInk.opacity(0.5) : Theme.ink.opacity(0.28)
         }
@@ -552,7 +552,7 @@ struct ReadingView: View {
             cursor = cursor || j == session.cursor
             if g.state == .bad || w.state == .bad { w.state = .bad }
             else if g.state == .hidden { w.state = .hidden }
-            else if g.state == .missed { w.state = .missed; w.leftOut = g.leftOut }
+            else if g.state == .missed { w.state = .missed }
             j += 1
         }
         let hold = holdSeg == w.seg && !w.prior && !w.revealed
