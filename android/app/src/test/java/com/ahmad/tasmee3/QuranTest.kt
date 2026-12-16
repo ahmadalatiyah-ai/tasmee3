@@ -192,16 +192,16 @@ class QuranTest {
     private fun shams() = Session().apply { load(all.first { it.title == "سورة الشمس" }, null); taskStarted() }
 
     /** al-Shams offline in the user's voice: the recogniser lost «قد أفلح» … «فكذبوه» and began a new
-     *  list after the break. The app goes on with the reader; whole verses are gone, which a reader
-     *  who left them out can't be told from, so they are red (the user, 17 Dec 2026). */
-    @Test fun followsAfterAStretchLostInABreak() {
+     *  list after the break. Whole verses are gone, which a reader who left them out can't be told
+     *  from, so the app holds at «قد» (the user, 17 Dec 2026: a left-out verse stops the reading). */
+    @Test fun holdsAfterAStretchLostInABreak() {
         val s = shams()
         val a = "بسم الله الرحمن الرحيم والشمس وضحاها والقمر إذا تلاها والنهار إذا جلاها والليل إذا يغشاها والسماء وما بناها والأرض وما طحاها ونفس وما سواها فألهمها فجورها وتقواها".split(" ")
         for (n in 1..a.size) s.feed(a.take(n), n == a.size)
         s.taskStarted()
         val b = "فكذب عليهم ربهم بذنبهم فسواها ولا يخاف عقباها".split(" ")
         for (n in 1..b.size) s.feed(b.take(n), n == b.size)
-        assertTrue(s.log.toString(), s.finished && s.errs > 0)
+        assertTrue(s.log.toString(), !s.finished && s.words[s.pos].txt.contains("قَدْ"))
     }
 
     /** The Shaqshaqiya on the phone (16 Dec 2026): the recogniser lost «جذاء … الصغير», then heard
@@ -217,8 +217,8 @@ class QuranTest {
 
     private fun surah(name: String) = Session().apply { load(all.first { it.title == name }, null); taskStarted() }
 
-    /** A verse read, the next left out, on to the one after: the app goes on with the reader and
-     *  the verse left out is red, a mistake for each word, with a break before it and without. */
+    /** A verse read, the next left out, on to the one after: held at the first word left out, in
+     *  red, with a break before it and without. */
     @Test fun leftOutVersesAreAnError() {
         for (gap in listOf(false, true)) {
             val s = surah("سورة الشمس")
@@ -227,8 +227,7 @@ class QuranTest {
             if (gap) s.taskStarted()
             val b = "والنهار إذا جلاها والليل إذا يغشاها والسماء وما بناها".split(" ")
             for (n in 1..b.size) s.feed(b.take(n), n == b.size)
-            val moon = s.words.filter { it.seg == s.words.first { w -> w.txt.contains("وَالْقَمَرِ") }.seg }
-            assertTrue(s.log.toString(), moon.all { it.leftOut && it.id in s.errAt } && s.errs == moon.size && s.pos > moon.last().id + 6)
+            assertTrue(s.log.toString(), s.errs > 0 && s.words[s.pos].txt.contains("وَالْقَمَرِ") && s.words[s.pos].state == com.ahmad.tasmee3.core.WState.BAD)
         }
     }
 

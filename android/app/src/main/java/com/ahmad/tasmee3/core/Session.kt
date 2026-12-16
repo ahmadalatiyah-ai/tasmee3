@@ -23,8 +23,6 @@ data class Word(
     val gid: Int = 0,
     /** Read in an earlier sitting (restored), so it doesn't count in this sitting's numbers. */
     val prior: Boolean = false,
-    /** In a verse the reader left out (see flagLeftOut): red, not orange. */
-    val leftOut: Boolean = false,
     /** How the word is written on screen when that differs from [txt], which is what is
      *  matched against speech: the Qur'an is shown in the Uthmani script. */
     val shown: String = "",
@@ -212,7 +210,7 @@ class Session {
                 errs = maxOf(0, errs - 1)
                 errsBeforeBad = maxOf(0, errsBeforeBad - 1)
             }
-            words[i] = words[i].copy(state = WState.SHOWN, revealed = false, leftOut = false)
+            words[i] = words[i].copy(state = WState.SHOWN, revealed = false)
             if (i == pos) {   // the word the reading is held up at: go on after it
                 pos += 1
                 badAt = null; rp = null
@@ -282,18 +280,10 @@ class Session {
      * once: if it wasn't marked wrong, count it as read.
      */
     /** In the Qur'an a whole verse (two words or more, not the basmala) left out is the reader's
-     *  slip: the reader who read a verse, left out the next two and went on to the fourth. The
-     *  app goes on with the reader (the recogniser too loses a short verse now and then) but each
-     *  word of it is a mistake, in red, until the reader says «قرأتها صحيحة». */
-    private fun flagLeftOut(verses: List<IntRange>) {
-        for (v in verses) {
-            for (q in v) {
-                words[q] = words[q].copy(state = WState.MISSED, leftOut = true)
-                if (errAt.add(q)) errs++
-            }
-            logEvent("آية متروكة: ${v.joinToString(" ") { words[it].txt }}")
-        }
-    }
+     *  slip: the reader who read a verse, left out the next two and went on to the fourth is held
+     *  at the first word left out, in red, unless following along (the user, 17 Dec 2026). A
+     *  verse the recogniser lost is read again, or passed with «قرأتها صحيحة». */
+    private fun skipsWholeVerse(missed: List<Int>): Boolean = leftOutVerses(missed).isNotEmpty()
     private fun leftOutVerses(missed: List<Int>): List<IntRange> {
         if (!quran || autoSkip || missed.isEmpty()) return emptyList()
         val set = missed.toSet()
@@ -346,7 +336,7 @@ class Session {
         }
 
     /** Words the app moved past without hearing them right. */
-    val missedCount: Int get() = words.count { it.state == WState.MISSED && !it.leftOut }
+    val missedCount: Int get() = words.count { it.state == WState.MISSED }
 
     private fun skipTrailingOptional() {
         if (pos < words.size && (pos until words.size).all { words[it].opt }) {
@@ -538,12 +528,11 @@ class Session {
                 for (skip in 1..3) {
                     if (pos + skip + 2 >= words.size) break
                     if (!(0 until 3).all { same(hs[it], pos + skip + it) }) continue
-                    val left = leftOutVerses((pos until pos + skip).toList())
+                    if (skipsWholeVerse((pos until pos + skip).toList())) continue
                     val missed = (pos until pos + skip).joinToString(" ") { words[it].txt }
                     logEvent("لم يُلتقط: $missed — سُمع بعده: ${heard(list, k - 2, k)}")
                     for (q in pos until pos + skip) markMissed(q)
                     for (q in pos + skip until pos + skip + 3) set(q, WState.SHOWN)
-                    flagLeftOut(left)
                     pos += skip + 3
                     return true
                 }
@@ -562,12 +551,11 @@ class Session {
                 if (hs.size < need) continue
                 if (!(hs.size >= 3 || (hs.all { it.length >= 4 } && (final || k < list.size - 1)))) continue
                 val a = align(hs, pos + skip) ?: continue
-                val left = leftOutVerses((pos until pos + skip).toList() + a.passed.filter { it < a.next })
+                if (skipsWholeVerse((pos until pos + skip).toList() + a.passed.filter { it < a.next })) continue
                 val missed = (pos until pos + skip).joinToString(" ") { words[it].txt }
                 logEvent("لم يُلتقط: $missed — سُمع بعده: ${heard(list, st, k)}")
                 for (q in pos until pos + skip) markMissed(q)
                 for (q in pos + skip until a.next) if (q in a.passed) markMissed(q) else set(q, WState.SHOWN)
-                flagLeftOut(left)
                 pos = a.next
                 return true
             }
@@ -618,17 +606,20 @@ class Session {
             !(long >= 6 && pairs.size * 4 >= hs.size * 3 && st == 0 && first.first <= 1)) return false
         val shown = pairs.map { pos + it.second }.toSet()
         val end = pos + last.second
+        // No more passed over than twice what was heard: a few common words far apart («وعلى»,
+        // «اللهم» in زيارة عاشوراء, where the same phrases come again and again) aren't the reader
+        // forty words on.
+        if (end - pos + 1 - shown.size > 2 * hs.size) return false
         // A verse left out with nothing heard where it should be was left out by the reader; with
         // something heard there ("ماك" for «ما أغنى عنه ماله وما كسب») the recogniser lost it.
-        val left = leftOutVerses((pos..end).filter { it !in shown }).filter { v ->
+        for (v in leftOutVerses((pos..end).filter { it !in shown })) {
             val before = pairs.lastOrNull { pos + it.second < v.first }?.first ?: -1
             val after = pairs.firstOrNull { pos + it.second > v.last }?.first ?: hs.size
-            after - before <= 1
+            if (after - before <= 1) return false
         }
         val missed = (pos..end).filter { it !in shown }.joinToString(" ") { words[it].txt }
         logEvent("لم يُلتقط: $missed — سُمع متفرقًا: ${heard(list, st, k)}")
         for (q in pos..end) if (q in shown) set(q, WState.SHOWN) else markMissed(q)
-        flagLeftOut(left)
         pos = end + 1
         return true
     }

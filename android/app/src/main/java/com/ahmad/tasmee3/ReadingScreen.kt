@@ -288,7 +288,7 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, modifier: 
                         w = when {
                             g.state == WState.BAD || w.state == WState.BAD -> w.copy(state = WState.BAD)
                             g.state == WState.HIDDEN -> w.copy(state = WState.HIDDEN)
-                            g.state == WState.MISSED -> w.copy(state = WState.MISSED, leftOut = g.leftOut)
+                            g.state == WState.MISSED -> w.copy(state = WState.MISSED)
                             else -> w
                         }
                         j++

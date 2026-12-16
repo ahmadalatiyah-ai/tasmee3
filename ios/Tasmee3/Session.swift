@@ -20,8 +20,6 @@ struct Word: Identifiable, Equatable {
     var revealed = false
     /// Index of this word in the whole text, when only some segments are loaded.
     var gid = 0
-    /// In a verse the reader left out (see `flagLeftOut`): red, not orange.
-    var leftOut = false
     /// Read in an earlier sitting (restored), so it doesn't count in this sitting's numbers.
     var prior = false
     /// How the word is written on screen when that differs from `txt`, which is what is
@@ -280,7 +278,6 @@ final class Session: ObservableObject {
             }
             words[i].state = .shown
             words[i].revealed = false
-            words[i].leftOut = false
             if i == pos {   // the word the reading is held up at: go on after it
                 pos += 1
                 badAt = nil; rp = nil
@@ -347,18 +344,10 @@ final class Session: ObservableObject {
     /// A short word repeated close by ("وإلى رسوله وإلى أمير المؤمنين") is often heard only
     /// once by Apple: if it wasn't marked wrong, count it as read.
     /// In the Qur'an a whole verse (two words or more, not the basmala) left out is the reader's
-    /// slip: the reader who read a verse, left out the next two and went on to the fourth. The
-    /// app goes on with the reader (the recogniser too loses a short verse now and then) but each
-    /// word of it is a mistake, in red, until the reader says «قرأتها صحيحة».
-    private func flagLeftOut(_ verses: [ClosedRange<Int>]) {
-        for v in verses {
-            for q in v {
-                words[q].state = .missed; words[q].leftOut = true
-                if errAt.insert(q).inserted { errs += 1 }
-            }
-            logEvent("آية متروكة: \(words[v].map { $0.txt }.joined(separator: " "))")
-        }
-    }
+    /// slip: the reader who read a verse, left out the next two and went on to the fourth is held
+    /// at the first word left out, in red, unless following along (the user, 17 Dec 2026). A
+    /// verse the recogniser lost is read again, or passed with «قرأتها صحيحة».
+    private func skipsWholeVerse(_ missed: [Int]) -> Bool { !leftOutVerses(missed).isEmpty }
     private func leftOutVerses(_ missed: [Int]) -> [ClosedRange<Int>] {
         guard quran && !autoSkip, !missed.isEmpty else { return [] }
         let set = Set(missed)
@@ -417,7 +406,7 @@ final class Session: ObservableObject {
     }
 
     /// Words the app moved past without hearing them right, for the count under the text.
-    var missedCount: Int { words.reduce(0) { $0 + ($1.state == .missed && !$1.leftOut ? 1 : 0) } }
+    var missedCount: Int { words.reduce(0) { $0 + ($1.state == .missed ? 1 : 0) } }
 
     private func skipTrailingOptional() {
         if pos < words.count && words[pos...].allSatisfy({ $0.opt }) {
@@ -584,13 +573,12 @@ final class Session: ObservableObject {
             if hs.allSatisfy({ !$0.isEmpty }), hs.filter({ $0.count >= 3 }).count >= 2,
                !(pos >= 2 && (0..<3).allSatisfy({ same(hs[$0], pos - 2 + $0) })) {
                 for skip in 1...3 where pos + skip + 2 < words.count
-                    && (0..<3).allSatisfy({ same(hs[$0], pos + skip + $0) }) {
-                    let left = leftOutVerses(Array(pos..<(pos + skip)))
+                    && (0..<3).allSatisfy({ same(hs[$0], pos + skip + $0) })
+                    && !skipsWholeVerse(Array(pos..<(pos + skip))) {
                     let missed = words[pos..<(pos + skip)].map { $0.txt }.joined(separator: " ")
                     logEvent("لم يُلتقط: \(missed) — سُمع بعده: \(list[(k - 2)...k].joined(separator: " "))")
                     for q in pos..<(pos + skip) { markMissed(q) }
                     for q in (pos + skip)..<(pos + skip + 3) { words[q].state = .shown }
-                    flagLeftOut(left)
                     pos += skip + 3
                     return true
                 }
@@ -608,13 +596,12 @@ final class Session: ObservableObject {
             for st in stride(from: max(0, k - 12), through: k - need + 1, by: 1) {
                 let hs = list[st...k].map { AR.norm($0) }.filter { !$0.isEmpty }
                 guard hs.count >= need, hs.count >= 3 || (hs.allSatisfy({ $0.count >= 4 }) && (final || k < list.count - 1)),
-                      let (next, passed) = align(hs, from: pos + skip) else { continue }
-                let left = leftOutVerses(Array(pos..<(pos + skip)) + passed.filter { $0 < next })
+                      let (next, passed) = align(hs, from: pos + skip),
+                      !skipsWholeVerse(Array(pos..<(pos + skip)) + passed.filter { $0 < next }) else { continue }
                 let missed = words[pos..<(pos + skip)].map { $0.txt }.joined(separator: " ")
                 logEvent("لم يُلتقط: \(missed) — سُمع بعده: \(list[st...k].joined(separator: " "))")
                 for q in pos..<(pos + skip) { markMissed(q) }
                 for q in (pos + skip)..<next { if passed.contains(q) { markMissed(q) } else { words[q].state = .shown } }
-                flagLeftOut(left)
                 pos = next
                 return true
             }
@@ -663,17 +650,20 @@ final class Session: ObservableObject {
             && !(long >= 6 && pairs.count * 4 >= hs.count * 3 && max(fresh, k - 11) == 0 && first.h <= 1) { return false }
         let shown = Set(pairs.map { pos + $0.t })
         let end = pos + last.t
+        // No more passed over than twice what was heard: a few common words far apart («وعلى»,
+        // «اللهم» in زيارة عاشوراء, where the same phrases come again and again) aren't the reader
+        // forty words on.
+        if end - pos + 1 - shown.count > 2 * hs.count { return false }
         // A verse left out with nothing heard where it should be was left out by the reader; with
         // something heard there ("ماك" for «ما أغنى عنه ماله وما كسب») the recogniser lost it.
-        let left = leftOutVerses((pos...end).filter { !shown.contains($0) }).filter { v in
+        for v in leftOutVerses((pos...end).filter { !shown.contains($0) }) {
             let before = pairs.last(where: { pos + $0.t < v.lowerBound })?.h ?? -1
             let after = pairs.first(where: { pos + $0.t > v.upperBound })?.h ?? hs.count
-            return after - before <= 1
+            if after - before <= 1 { return false }
         }
         let missed = (pos...end).filter { !shown.contains($0) }.map { words[$0].txt }.joined(separator: " ")
         logEvent("لم يُلتقط: \(missed) — سُمع متفرقًا: \(list[max(fresh, k - 11)...k].joined(separator: " "))")
         for q in pos...end { if shown.contains(q) { words[q].state = .shown } else { markMissed(q) } }
-        flagLeftOut(left)
         pos = end + 1
         return true
     }
