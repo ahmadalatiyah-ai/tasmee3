@@ -231,6 +231,15 @@ class QuranTest {
         }
     }
 
+    /** al-Shams on the iPad: «والنهار إذا جلاها والليل إذا يغشاها» left out. «إذا تلاها», already
+     *  read, was taken again for «إذا جلاها», and the app went on to «والسماء». */
+    @Test fun wordsAlreadyReadAreNotTakenAgain() {
+        val s = surah("سورة الشمس")
+        val a = "بسم الله الرحمن الرحيم والشمس وضحاها والقمر إذا تلاها والسماء وما بناها والأرض وما طحاها".split(" ")
+        for (n in 1..a.size) s.feed(a.take(n), false)
+        assertTrue(s.log.toString(), AR.norm(s.words[s.pos].txt) == AR.norm("والنهار") && s.errs > 0)
+    }
+
     /** al-Nasr on the phone: «الله» of «نصر الله» left out, the reader went on, and the later
      *  «الله» of «دين الله» was taken for it. */
     @Test fun aWordReadLaterIsNotTheRedOne() {

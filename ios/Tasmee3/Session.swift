@@ -483,6 +483,17 @@ final class Session: ObservableObject {
     /// for a like verse is near («والنهار إذا جلاها» for «والقمر إذا تلاها»).
     private func confirms(_ h: String, _ i: Int) -> Bool { quran && !autoSkip ? i < words.count && h == words[i].n : same(h, i) }
 
+    /// The first heard word not yet matched to the text. The ones before it were read before
+    /// `pos`; a like passage further on must not take them again («إذا تلاها» read, then
+    /// «والسماء» heard where «والنهار إذا جلاها» was left out, in al-Shams).
+    /// Found as the heard word after the latest one that is the word before `pos`.
+    private func unmatchedFrom(_ list: [String], _ k: Int) -> Int {
+        if pos > 0 {
+            for j in stride(from: k, through: max(fresh, k - 14), by: -1) where same(AR.norm(list[j]), pos - 1) { return j + 1 }
+        }
+        return words[pos].state == .bad ? min(badAt ?? k, k) : max(fresh, k - 11)
+    }
+
     /// `a` then `b` are two words in a row of the text after the red word at `pos`.
     private func readsAhead(_ a: String, _ b: String) -> Bool {
         guard !a.isEmpty, !b.isEmpty, max(a.count, b.count) >= 3 else { return false }
@@ -568,7 +579,7 @@ final class Session: ObservableObject {
         // ("قد في الحمل وقد خاب من" for «قد أفلح من زكاها وقد خاب من»): the recogniser lost a
         // word or two and the reader went on. Waiting for five made the reader stop at the red
         // word and nothing moved.
-        if words[pos].state == .bad, k - fresh + 1 >= 3 {
+        if words[pos].state == .bad, k - fresh + 1 >= 3, k - 2 >= unmatchedFrom(list, k) {
             let hs = list[(k - 2)...k].map { AR.norm($0) }
             if hs.allSatisfy({ !$0.isEmpty }), hs.filter({ $0.count >= 3 }).count >= 2,
                !(pos >= 2 && (0..<3).allSatisfy({ same(hs[$0], pos - 2 + $0) })) {
@@ -593,7 +604,7 @@ final class Session: ObservableObject {
             // words must fit after it before the app jumps there.
             let need = skip <= 3 ? (final ? 1 : 2) + skip : 6
             guard k - fresh + 1 >= (skip <= 3 ? 2 : 6) else { continue }
-            for st in stride(from: max(0, k - 12), through: k - need + 1, by: 1) {
+            for st in stride(from: max(unmatchedFrom(list, k), k - 12), through: k - need + 1, by: 1) {
                 let hs = list[st...k].map { AR.norm($0) }.filter { !$0.isEmpty }
                 guard hs.count >= need, hs.count >= 3 || (hs.allSatisfy({ $0.count >= 4 }) && (final || k < list.count - 1)),
                       let (next, passed) = align(hs, from: pos + skip),
@@ -617,8 +628,9 @@ final class Session: ObservableObject {
     /// words among them and the first not far off, go on after the last: what fit shown, what
     /// was not heard in between passed over (orange).
     private func sparseResync(_ list: [String], _ k: Int) -> Bool {
-        guard k - fresh + 1 >= 4 else { return false }
-        let hs = list[max(fresh, k - 11)...k].map { AR.norm($0) }
+        let lo = max(fresh, k - 11, unmatchedFrom(list, k))
+        guard k - lo + 1 >= 4 else { return false }
+        let hs = list[lo...k].map { AR.norm($0) }
         let w = min(words.count - pos, 40)
         guard w > 1 else { return false }
         var dp = Array(repeating: Array(repeating: 0, count: w + 1), count: hs.count + 1)
@@ -647,13 +659,13 @@ final class Session: ObservableObject {
         // more in order, three in four of what was heard, and only at the start of what was heard
         // after a break: a reader who forgot a passage and went on without a break is still told.
         if first.t > (autoSkip ? 40 : Session.farthest)
-            && !(long >= 6 && pairs.count * 4 >= hs.count * 3 && max(fresh, k - 11) == 0 && first.h <= 1) { return false }
+            && !(long >= 6 && pairs.count * 4 >= hs.count * 3 && lo == 0 && first.h <= 1) { return false }
         let shown = Set(pairs.map { pos + $0.t })
         let end = pos + last.t
         // No more passed over than twice what was heard: a few common words far apart («وعلى»,
         // «اللهم» in زيارة عاشوراء, where the same phrases come again and again) aren't the reader
         // forty words on.
-        if end - pos + 1 - shown.count > 2 * hs.count { return false }
+        if end - pos + 1 - shown.count > 2 * hs.count + 4 { return false }
         // A verse left out with nothing heard where it should be was left out by the reader; with
         // something heard there ("ماك" for «ما أغنى عنه ماله وما كسب») the recogniser lost it.
         for v in leftOutVerses((pos...end).filter { !shown.contains($0) }) {
@@ -662,7 +674,7 @@ final class Session: ObservableObject {
             if after - before <= 1 { return false }
         }
         let missed = (pos...end).filter { !shown.contains($0) }.map { words[$0].txt }.joined(separator: " ")
-        logEvent("لم يُلتقط: \(missed) — سُمع متفرقًا: \(list[max(fresh, k - 11)...k].joined(separator: " "))")
+        logEvent("لم يُلتقط: \(missed) — سُمع متفرقًا: \(list[lo...k].joined(separator: " "))")
         for q in pos...end { if shown.contains(q) { words[q].state = .shown } else { markMissed(q) } }
         pos = end + 1
         return true
