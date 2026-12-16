@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ahmad.tasmee3.core.AR
+import com.ahmad.tasmee3.core.Amal
 import com.ahmad.tasmee3.core.Session
 import com.ahmad.tasmee3.core.Sections
 import com.ahmad.tasmee3.core.TextItem
@@ -89,6 +90,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var cat by mutableStateOf(ALL)
     /** The sub-section chosen under a section; null is «الكل». */
     var sub by mutableStateOf<String?>(null)
+    /** The a'mal of the Hijri months (amal.json). */
+    val amal = Amal.parse(runCatching { app.assets.open("amal.json").bufferedReader().use { it.readText() } }.getOrDefault("{}"))
     private val allSections = Sections.parse(runCatching { app.assets.open("sections.json").bufferedReader().use { it.readText() } }.getOrDefault("{}"))
     /** The sections of the texts there are: sections.json, then any other category. */
     val sections get() = Sections.arrange(bundled.filter { b -> userTexts.none { it.title == b.title } }, allSections)

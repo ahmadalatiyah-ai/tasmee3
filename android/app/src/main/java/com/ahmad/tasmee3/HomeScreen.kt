@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.sp
 import com.ahmad.tasmee3.core.AR
 import com.ahmad.tasmee3.core.Sections
 import com.ahmad.tasmee3.core.Today
+import com.ahmad.tasmee3.core.Amal
 import com.ahmad.tasmee3.core.TextItem
 import com.ahmad.tasmee3.core.arNum
 
@@ -292,7 +293,10 @@ private fun Heading(text: String, small: Boolean) {
 @Composable
 private fun TodayCard(model: AppModel, kind: String) {
     val items = Today.items(kind, model.texts)
-    if (items.isEmpty()) return
+    val amal = Amal.day(model.amal, model.settings.hijriOffset)
+    var showAmal by remember { mutableStateOf(false) }
+    if (showAmal) AmalSheet(model) { showAmal = false }
+    if (items.isEmpty() && amal.isEmpty) return
     Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 12.dp).fillMaxWidth()
         .clip(RoundedCornerShape(18.dp)).background(Theme.card).border(1.dp, Theme.line, RoundedCornerShape(18.dp))
         .padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -306,6 +310,13 @@ private fun TodayCard(model: AppModel, kind: String) {
                 if (model.progress.done(t.title)) Text("تم ✓", color = Theme.teal, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                 else Text("‹", color = Theme.faint, fontSize = 20.sp)
             }
+        }
+        if (!amal.isEmpty) Row(Modifier.fillMaxWidth().clickable { showAmal = true }.padding(vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(amal.day.text, color = Theme.sub, fontSize = 12.sp)
+                TitleText(if (amal.count > 0) "أعمال اليوم والليلة" else "أعمال ${Amal.months[amal.day.m - 1]}", 19f)
+            }
+            Text("‹", color = Theme.faint, fontSize = 20.sp)
         }
     }
 }

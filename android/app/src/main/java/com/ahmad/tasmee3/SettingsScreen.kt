@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ahmad.tasmee3.core.AR
+import com.ahmad.tasmee3.core.Amal
 import com.ahmad.tasmee3.core.arNum
 import kotlin.math.roundToInt
 
@@ -100,6 +101,11 @@ fun SettingsScreen(model: AppModel) {
                         ToggleRow("تسجيل قراءتك للمراجعة", "يبقى التسجيل في جهازك، ويُمسح عند بدء تسميع جديد", set.keepVoice) { set.keepVoice = it }
                     }
                 }
+            }
+            Section("التاريخ الهجري") {
+                Text("اليوم ${Amal.hijri(java.time.LocalDate.now(), set.hijriOffset).text} — عدّله إذا رُئي الهلال عندكم قبل تقويم أم القرى أو بعده",
+                    color = Theme.sub, fontSize = 12.5.sp)
+                Segments(listOf(-1 to "يوم قبله", 0 to "كما هو", 1 to "يوم بعده"), set.hijriOffset) { set.hijriOffset = it }
             }
             Section("تواصل معنا") {
                 Card {

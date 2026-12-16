@@ -10,6 +10,7 @@ struct ContentView: View {
     @State private var bundled: [TextItem] = []
     @State private var userTexts: [TextItem] = []
     @State private var showAdd = false
+    @State private var showAmal = false
     @State private var deleting: TextItem?
     @State private var wordCounts: [String: Int] = [:]
     @State private var current: TextItem?
@@ -96,6 +97,9 @@ struct ContentView: View {
             showNewList()
         }) { q in
             if let h = heardBy { QuizView(start: q, texts: texts, speech: speech, heardBy: h) }
+        }
+        .sheet(isPresented: $showAmal) {
+            AmalView(texts: texts) { open($0) }
         }
         .sheet(isPresented: $showAdd) {
             AddTextView(cats: addCats, taken: Set(texts.map(\.title))) { t in
@@ -364,7 +368,8 @@ struct ContentView: View {
     /// «اليوم الاثنين»: the du'a of the day and of tonight, and the ziyara of the day.
     @ViewBuilder private func todayCard(_ kind: String) -> some View {
         let items = Today.items(kind, texts)
-        if !items.isEmpty {
+        let amal = Amal.day()
+        if !items.isEmpty || !amal.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 Text("اليوم " + Today.names().day)
                     .font(.system(size: 13, weight: .semibold))
@@ -383,6 +388,21 @@ struct ContentView: View {
                             } else {
                                 Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.faint)
                             }
+                        }
+                        .padding(.vertical, 8)
+                        .contentShape(Rectangle())
+                    }
+                }
+                if !amal.isEmpty {
+                    Button { showAmal = true } label: {
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(amal.day.text).font(.system(size: 12)).foregroundColor(Theme.sub)
+                                Text(amal.count > 0 ? "أعمال اليوم والليلة" : "أعمال \(Amal.months[amal.day.m - 1])")
+                                    .font(Theme.text(19)).foregroundColor(Theme.ink)
+                            }
+                            Spacer(minLength: 8)
+                            Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.faint)
                         }
                         .padding(.vertical, 8)
                         .contentShape(Rectangle())
