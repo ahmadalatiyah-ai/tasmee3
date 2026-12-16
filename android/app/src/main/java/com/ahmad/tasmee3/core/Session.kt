@@ -493,7 +493,46 @@ class Session {
                 return true
             }
         }
-        return false
+        return sparseResync(list, k)
+    }
+
+    /**
+     * The recogniser drops words now and then all through a slow recitation ("تبا له وتب ماك
+     * سيصل ذات امرأة في" for «تبت يدا أبي لهب وتب ما أغنى عنه ماله وما كسب سيصلى نارا ذات
+     * لهب وامرأته…»): no three heard words in a row fit, though the reader goes on right.
+     * Line up the new heard words with the next forty words of the text, in order, as many as
+     * fit. If at least three long ones fit, half of what was heard or more, the latest heard
+     * words among them and the first not far off, go on after the last: what fit shown, what
+     * was not heard in between passed over (orange).
+     */
+    private fun sparseResync(list: List<String>, k: Int): Boolean {
+        if (k - fresh + 1 < 4) return false
+        val st = maxOf(fresh, k - 11)
+        val hs = (st..k).map { AR.norm(list[it]) }
+        val w = minOf(words.size - pos, 40)
+        if (w <= 1) return false
+        val dp = Array(hs.size + 1) { IntArray(w + 1) }
+        for (i in 1..hs.size) for (j in 1..w) {
+            val fit = if (hs[i - 1].isNotEmpty() && same(hs[i - 1], pos + j - 1)) dp[i - 1][j - 1] + 1 else 0
+            dp[i][j] = maxOf(dp[i - 1][j], dp[i][j - 1], fit)
+        }
+        val pairs = ArrayList<Pair<Int, Int>>()
+        var i = hs.size; var j = w
+        while (i > 0 && j > 0) {
+            if (hs[i - 1].isNotEmpty() && same(hs[i - 1], pos + j - 1) && dp[i][j] == dp[i - 1][j - 1] + 1) {
+                pairs.add(0, (i - 1) to (j - 1)); i--; j--
+            } else if (dp[i - 1][j] >= dp[i][j - 1]) i-- else j--
+        }
+        if (pairs.count { hs[it.first].length >= 3 } < 3 || pairs.size * 2 < hs.size) return false
+        val first = pairs.first(); val last = pairs.last()
+        if (first.second > (if (autoSkip) 40 else FARTHEST) || last.first < hs.size - 2) return false
+        val shown = pairs.map { pos + it.second }.toSet()
+        val end = pos + last.second
+        val missed = (pos..end).filter { it !in shown }.joinToString(" ") { words[it].txt }
+        logEvent("لم يُلتقط: $missed — سُمع متفرقًا: ${heard(list, st, k)}")
+        for (q in pos..end) if (q in shown) set(q, WState.SHOWN) else markMissed(q)
+        pos = end + 1
+        return true
     }
 
     /**
