@@ -147,4 +147,25 @@ class QuranTest {
         for (n in 1..said.size) s.feed(said.take(n), false)
         assertEquals(s.log.toString(), words.indexOfFirst { AR.norm(it.txt) == "دساها" }, s.pos)
     }
+
+    /** The recogniser's usual mix-ups in recitation (the log of 16 Dec 2026) pass in the
+     *  Qur'an; another word is still a mistake. */
+    @Test fun quranMishearings() {
+        fun read(title: String, said: String, from: Int = 0): Session {
+            val t = all.first { it.title == title }
+            val s = Session().apply { load(t, null); taskStarted() }
+            val ws = Session.wordsOf(t).map { AR.stripDiacritics(it.txt) }
+            val all = ws.take(from) + said.split(" ")
+            for (n in 1..all.size) s.feed(all.take(n), n == all.size)
+            return s
+        }
+        fun at(title: String, word: String) = Session.wordsOf(all.first { it.title == title }).indexOfFirst { AR.norm(it.txt) == AR.norm(word) }
+        val yasin = at("سورة يس", "لتنذر")
+        assertEquals(0, read("سورة يس", "لتنزيل قوما ما أنذر آباؤهم فهم غافلون", yasin).errs)
+        assertEquals(0, read("سورة يس", "أم لم تنظر لهم لا يؤمنون", at("سورة يس", "تنذرهم") - 2).errs)
+        assertEquals(0, read("سورة الشمس", "والنهار إذا جاءها والليل إذا يغشاها", at("سورة الشمس", "جلاها") - 2).errs)
+        assertEquals(0, read("سورة الشمس", "إذ انبعث عشقها فقال لهم", at("سورة الشمس", "انبعث") - 1).errs)
+        // A different word, not a mix-up of letters.
+        assertTrue(read("سورة البقرة", "ذلك الكتاب لا شك فيه هدى للمتقين", at("سورة البقرة", "ذلك")).errs > 0)
+    }
 }

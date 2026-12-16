@@ -82,6 +82,30 @@ enum AR {
 
     private static let groups = ["قغك", "سصث", "تط", "ذزظض", "حخ"]
 
+    /// The Qur'an only: letters Apple's recogniser mixes up in recitation, as one
+    /// («تنذر» heard «تنظر» or «تنزلهم», «أشقاها» heard «عشقها», «جلاها» heard «جاءها»).
+    static func foldQuran(_ s: String) -> String {
+        collapse(String(s.map { c -> Character in
+            switch c {
+            case "ذ", "ظ", "ض": return "ز"
+            case "ص", "ث": return "س"
+            case "ط": return "ت"
+            case "ع", "ء": return "ا"
+            default: return c
+            }
+        }))
+    }
+
+    /// The Qur'an only: the same word once those letters are folded, or a long word whose
+    /// first four letters are right and that is at most two letters off («لتنذر» heard «لتنزيل»).
+    static func sameQuran(_ a: String, _ b: String) -> Bool {
+        let fa = foldQuran(a), fb = foldQuran(b)
+        if fa == fb || same(fa, fb) { return true }
+        guard fa.count >= 5, fb.count >= 5, abs(fa.count - fb.count) <= 2,
+              fa.prefix(4) == fb.prefix(4) else { return false }
+        return lev(fa, fb) <= 2
+    }
+
     private static func same0(_ a0: String, _ b0: String) -> Bool {
         if a0.isEmpty || b0.isEmpty { return false }
         let a = ph(a0), b = ph(b0)

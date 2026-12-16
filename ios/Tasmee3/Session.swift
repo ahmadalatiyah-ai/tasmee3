@@ -125,6 +125,8 @@ final class Session: ObservableObject {
     private var errPos = -1
     /// Index in the task's word list after the last word that moved `pos`: only words from
     /// here on say where the reader is now. `freshPos` is the `pos` it belongs to.
+    /// The text is the Qur'an (see `sim`).
+    private(set) var quran = false
     private var fresh = 0
     private var freshPos = 0
 
@@ -142,6 +144,7 @@ final class Session: ObservableObject {
 
     /// `segs`: load only these segments (lines) of the text, for a range or a review.
     func load(_ item: TextItem, segs: Set<Int>? = nil, quiet: Bool = false) {
+        quran = item.shown != nil
         var out: [Word] = []
         var gid = 0
         for (si, line) in item.lines.enumerated() {
@@ -265,6 +268,9 @@ final class Session: ObservableObject {
 
     // MARK: matching
 
+    /// Two words alike; in the Qur'an also with the recogniser's usual letter mix-ups.
+    private func sim(_ a: String, _ b: String) -> Bool { AR.same(a, b) || (quran && AR.sameQuran(a, b)) }
+
     private func same(_ heard: String, _ i: Int) -> Bool {
         guard i < words.count else { return false }
         let e = words[i].n
@@ -276,7 +282,7 @@ final class Session: ObservableObject {
             let joined = i > 0 && words[i].glue && AR.isLetterName(words[i - 1].txt) && heard == words[i - 1].n + e
             return heard == e || AR.sameLetter(heard, e) || joined
         }
-        if AR.same(heard, e) { return true }
+        if sim(heard, e) { return true }
         // Apple often hears «ابن» as «أبناء» ("يا أبناء أمير", "وأبناء آكلة").
         if Session.ibn.contains(dropWaw(e)) && Session.ibnHeard.contains(dropWaw(heard)) { return true }
         // A long word cut short by the recogniser ("بالت" for "بالتمكين").
@@ -402,9 +408,9 @@ final class Session: ObservableObject {
         guard base > 0 else { return }
         func fits(_ j: Int) -> Bool {
             guard j >= 2, j <= list.count else { return false }
-            return AR.same(AR.norm(list[j - 1]), words[pos - 1].n) && AR.same(AR.norm(list[j - 2]), words[pos - 2].n)
+            return sim(AR.norm(list[j - 1]), words[pos - 1].n) && sim(AR.norm(list[j - 2]), words[pos - 2].n)
         }
-        if base <= list.count && AR.same(AR.norm(list[base - 1]), words[pos - 1].n) { return }
+        if base <= list.count && sim(AR.norm(list[base - 1]), words[pos - 1].n) { return }
         for d in [-1, 1, -2, 2, -3, 3, -4, -5, -6, -7, -8] where fits(base + d) {
             if bad {
                 guard d < 0 else { return }
@@ -428,9 +434,9 @@ final class Session: ObservableObject {
     private func isSplitTail(_ list: [String], _ k: Int) -> Bool {
         guard k > 0, pos > 0, words[pos - 1].state == .shown else { return false }
         let h = AR.norm(list[k]), prev = AR.norm(list[k - 1]), w = words[pos - 1].n
-        guard h.count >= 1, h.count <= 3, w.count > h.count + 1, AR.same(prev, w) else { return false }
+        guard h.count >= 1, h.count <= 3, w.count > h.count + 1, sim(prev, w) else { return false }
         return w.hasSuffix(h) || (h.count >= 2 && w.hasSuffix(String(h.dropFirst())))
-            || AR.same(prev + h, w)
+            || sim(prev + h, w)
     }
 
     private func align(_ hs: [String], from: Int) -> (next: Int, passed: [Int])? {
@@ -440,9 +446,9 @@ final class Session: ObservableObject {
             let h = hs[i]
             guard e < words.count else { return nil }
             if same(h, e) { e += 1; i += 1; continue }
-            if e + 1 < words.count && AR.same(h, words[e].n + words[e + 1].n) { e += 2; i += 1; continue }
+            if e + 1 < words.count && sim(h, words[e].n + words[e + 1].n) { e += 2; i += 1; continue }
             // two heard words for one expected word ("رتب" "كم" for "رتبكم")
-            if i + 1 < hs.count && AR.same(h + hs[i + 1], words[e].n) { e += 1; i += 2; continue }
+            if i + 1 < hs.count && sim(h + hs[i + 1], words[e].n) { e += 1; i += 2; continue }
             if e > from, i > 0, hs[i].count <= 3, words[e - 1].n.count > hs[i].count + 1,
                words[e - 1].n.hasSuffix(hs[i]) || (hs[i].count >= 2 && words[e - 1].n.hasSuffix(String(hs[i].dropFirst()))) {
                 i += 1; continue   // split-off tail of the word just matched ("مراتب" "بكم")
@@ -580,7 +586,7 @@ final class Session: ObservableObject {
             skipTrailingOptional(); checkFinish()
         } else if pos > 0, pos < words.count, words[pos].state == .bad, let b = badAt,
                   b > 0, b - 1 < list.count, words[pos - 1].state == .shown,
-                  AR.same(AR.norm(list[b - 1]), words[pos - 1].n + words[pos].n) {
+                  sim(AR.norm(list[b - 1]), words[pos - 1].n + words[pos].n) {
             // A revision merged the previous word with this one ("عبد" "الله" → "عبدالله").
             words[pos].state = .shown
             logEvent("تصحيح: «\(words[pos].txt)» كانت ملتصقة بالكلمة قبلها")
@@ -636,7 +642,7 @@ final class Session: ObservableObject {
             // The recogniser merged two words in a revision ("عبد" "الله" → "عبدالله"), which
             // shifts the list: the word at `pos` was already said, inside the previous heard word.
             if !same(heard, pos), k > 0, pos > 0, words[pos - 1].state == .shown,
-               AR.same(AR.norm(list[k - 1]), words[pos - 1].n + words[pos].n) {
+               sim(AR.norm(list[k - 1]), words[pos - 1].n + words[pos].n) {
                 badAt = nil; rp = nil
                 words[pos].state = .shown
                 pos += 1
@@ -663,7 +669,7 @@ final class Session: ObservableObject {
             if !same(heard, pos) {
                 // heard word glued from two expected words, or two heard words for one expected word
                 let nx = k + 1 < list.count ? AR.norm(list[k + 1]) : ""
-                if !nx.isEmpty && AR.same(heard + nx, words[pos].n) {
+                if !nx.isEmpty && sim(heard + nx, words[pos].n) {
                     badAt = nil
                     words[pos].state = .shown
                     pos += 1
@@ -673,10 +679,10 @@ final class Session: ObservableObject {
                     continue
                 }
                 var m = -1
-                if pos + 1 < words.count && AR.same(heard, words[pos].n + words[pos + 1].n) {
+                if pos + 1 < words.count && sim(heard, words[pos].n + words[pos + 1].n) {
                     m = pos + 1
                 } else if pos + 2 < words.count && words[pos + 1].opt
-                            && AR.same(heard, words[pos].n + words[pos + 2].n) {
+                            && sim(heard, words[pos].n + words[pos + 2].n) {
                     m = pos + 2
                 }
                 if m >= 0 {
