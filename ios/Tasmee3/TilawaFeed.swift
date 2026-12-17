@@ -68,6 +68,12 @@ final class TilawaFeed {
     /// Words Tilawa matched the reader's voice to in its latest reading (its span: from where
     /// it follows the reader to where they are), whatever word it reported.
     private var aligned: Set<Int> = []
+    /// Tilawa left word `from` for one far word (`at` ms): a word said that isn't here, if it
+    /// comes back to the next word («اللهم» said again in دعاء كميل, taken for an «اللهم» elsewhere).
+    private var exc: (from: Int, t: Double)?
+    static let excWait = 2500.0
+    /// The word an added word was said before: the reader stops there until reading it again.
+    private var addedStop: Int?
     /// In a du'a, at most so many words of a gap that Tilawa matched to nothing are taken as read.
     static let duaFill = 2
     /// So short a stay on a word (audio ms) before a jump is Tilawa passing through it.
@@ -147,6 +153,17 @@ final class TilawaFeed {
         if let c = cur, i < c { aligned = aligned.filter { $0 < (s0 ?? i) } }
         if let s = s0 { for k in s...i { aligned.insert(k) } } else { aligned.insert(i) }
         guard i != cur else { return }
+        if holdDoubts, let c = cur, c >= 0 {
+            if let x = exc, i - x.from >= 1, i - x.from <= 2, timeMs - x.t <= Self.excWait,
+               Self.key(groups[c]) != Self.key(groups[x.from + 1]) {
+                exc = nil
+                addedAt(x.from, back: i, timeMs: timeMs, now: now)
+                return
+            }
+            let far = refOf[i].ayah != refOf[c].ayah || abs(i - c) > 3
+            if far && s0 == i { if exc == nil { exc = (c, timeMs) } } else { exc = nil }
+        }
+        if let x = addedStop, let c = cur, i < c, (s0 ?? i) <= x { addedStop = nil }
         if let c = cur {
             if i == c + 1 {
                 if !curSaid { say(c) }
@@ -237,8 +254,23 @@ final class TilawaFeed {
            let e = expected?(), e > 0, e <= groupAt.count, let w = groupAt.firstIndex(of: i), w < e, e - w <= 12 {
             note("كلمة زائدة قبل \(groups[i].joined(separator: " "))")
             onBack?(w)
+            addedStop = i
             push([Self.wrong])
         }
+    }
+
+    /// A word said after word `c` that isn't in the text: the words up to `c` were read, then
+    /// `Session` stops at the next word. Tilawa came back at `i`.
+    private func addedAt(_ c: Int, back i: Int, timeMs: Double, now: Date) {
+        note("كلمة زائدة بعد \(groups[c].joined(separator: " "))")
+        if let g = gap, !g.back, g.from > c { gap = nil }
+        let wait = queue.filter { $0 <= c }.sorted(); queue = []
+        if (lastSaid ?? -1) < c && hold?.i != c && !wait.contains(c) { say(c) }
+        for k in wait { say(k) }
+        addedStop = c + 1
+        say(c + 1)
+        cur = i; curAt = timeMs; curSaid = i == c + 1; curSince = now
+        aligned.insert(i)
     }
 
     /// Called every fraction of a second: the word the reader stopped on, before a pause.
@@ -315,7 +347,8 @@ final class TilawaFeed {
                     // (Words before the one `Session` waits for were read already: going over them
                     // again, or not, changes nothing.)
                     let wanted = expected.map { groupAt[min(max($0(), 0), groupAt.count - 1)] } ?? i
-                    let unmatched = (max(i, wanted)..<(j + 1)).filter { !aligned.contains($0) && !g.seen.contains(Self.key(groups[$0])) }
+                    let lo = max(i, wanted)   // (all of them before it: none to judge)
+                    let unmatched = (lo <= j ? Array(lo...j) : []).filter { !aligned.contains($0) && !g.seen.contains(Self.key(groups[$0])) }
                     // Words Tilawa heard further on, none of them any of these: the reader said them
                     // in place of these, so a word of these not matched was said otherwise, not lost.
                     // (If some are, Tilawa took the reader's words for like words there and lost them.)
@@ -378,6 +411,7 @@ final class TilawaFeed {
         // The reader started the surah: the basmala was said before its first ayah.
         if r.ayah == 1, r.word == 1, lastSaid != i, let b = basmala[r.surah] { push(b) }
         lastSaid = i
+        if let x = addedStop, i >= x { push([Self.wrong]); return }
         if holdDoubts, let e = expected?(), e >= 0, e < groupAt.count, groupAt[e] != i {
             let at = groupAt[e]
             // Not the word `Session` waits for: before it, words read again (nothing for
