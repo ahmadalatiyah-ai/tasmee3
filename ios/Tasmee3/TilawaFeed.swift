@@ -56,7 +56,13 @@ final class TilawaFeed {
         /// gap. Words of the gap that read the same were read (it took them for the like words
         /// there); other words were not: the reader said something else in their place.
         var seen: Set<String> = []
+        /// In a du'a: the words of the stretch Tilawa matched the voice to just before it jumped.
+        /// The same words in the gap were read: it took them for their copy there («اللهم اغفر
+        /// لي الذنوب التي» comes again and again in دعاء كميل).
+        var alt: Set<String> = []
     }
+    /// Tilawa's latest span (where the run it matched the voice to began, to the word).
+    private var span: ClosedRange<Int>?
     private var gap: Gap?
     private var queue: [Int] = []
     /// A du'a or ziyara (not the Qur'an): Tilawa hears these less surely, so a word it doubts
@@ -152,6 +158,9 @@ final class TilawaFeed {
         let s0 = holdDoubts ? start.flatMap(at).map { min($0, i) } : nil
         if let c = cur, i < c { aligned = aligned.filter { $0 < (s0 ?? i) } }
         if let s = s0 { for k in s...i { aligned.insert(k) } } else { aligned.insert(i) }
+        let before = span
+        span = (s0 ?? i)...i
+        let alt = Set((before.map { Array($0) } ?? []).map { Self.key(groups[$0]) })
         guard i != cur else { return }
         if holdDoubts, let c = cur, c >= 0 {
             if let x = exc, i - x.from >= 1, i - x.from <= 2, timeMs - x.t <= Self.excWait,
@@ -183,11 +192,11 @@ final class TilawaFeed {
                     // (In a du'a a word Tilawa was on only for a moment before it jumped is one of
                     // the words gone past: it passed through it on the way to like words further on.)
                     if holdDoubts, !curSaid, c >= 0, timeMs - curAt < Self.brief {
-                        gap = Gap(prev: nil, from: c, to: i - 1, since: now); aligned.remove(c)
+                        gap = Gap(prev: nil, from: c, to: i - 1, since: now, alt: alt.subtracting([Self.key(groups[c])])); aligned.remove(c)
                     } else if holdDoubts {
                         // (The word it stayed on was read: shown now, not after the jump is judged.)
                         if !curSaid, c >= 0 { say(c) }
-                        gap = Gap(prev: nil, from: c + 1, to: i - 1, since: now)
+                        gap = Gap(prev: nil, from: c + 1, to: i - 1, since: now, alt: alt)
                     } else {
                         gap = Gap(prev: curSaid || c < 0 ? nil : c, from: c + 1, to: i - 1, since: now)
                     }
@@ -348,13 +357,16 @@ final class TilawaFeed {
                     // again, or not, changes nothing.)
                     let wanted = expected.map { groupAt[min(max($0(), 0), groupAt.count - 1)] } ?? i
                     let lo = max(i, wanted)   // (all of them before it: none to judge)
-                    let unmatched = (lo <= j ? Array(lo...j) : []).filter { !aligned.contains($0) && !g.seen.contains(Self.key(groups[$0])) }
+                    let open = (lo <= j ? Array(lo...j) : []).filter { !aligned.contains($0) && !g.seen.contains(Self.key(groups[$0])) }
+                    // (Words read as their copy: then every word must be one, none left over.)
+                    let viaAlt = open.contains { g.alt.contains(Self.key(groups[$0])) }
+                    let unmatched = open.filter { !g.alt.contains(Self.key(groups[$0])) }
                     // Words Tilawa heard further on, none of them any of these: the reader said them
                     // in place of these, so a word of these not matched was said otherwise, not lost.
                     // (If some are, Tilawa took the reader's words for like words there and lost them.)
                     let keys = Set((g.from...g.to).map { Self.key(groups[$0]) })
                     let said = !g.seen.isEmpty && g.seen.isDisjoint(with: keys)
-                    if unmatched.isEmpty || (!said && unmatched.count <= Self.duaFill) {
+                    if unmatched.isEmpty || (!said && !viaAlt && unmatched.count <= Self.duaFill) {
                         for k in i...j { say(k) }
                     } else {
                         for k in i..<unmatched[0] { say(k) }
