@@ -147,7 +147,7 @@ class Session {
 
     fun resetProgress() {
         for (i in words.indices) words[i] = words[i].copy(state = WState.HIDDEN, revealed = false, prior = false)
-        errAt.clear(); errPos = -1; heardAtErr.clear()
+        errAt.clear(); errPos = -1; heardAtErr.clear(); recentAt = -1
         pos = 0; errs = 0; rp = null; consumed = 0; finished = false; badAt = null
         fresh = 0; freshPos = 0
         message = START
@@ -200,6 +200,9 @@ class Session {
 
     /** What was heard where each red word was first marked: learned if the reader says it was right. */
     private val heardAtErr = mutableMapOf<Int, String>()
+    /** Where the reader was when a word heard was taken for one read just before (read again). */
+    private var recentAt = -1
+    private var recentK = -1
 
     /** A copy of where the recital got to, to be reviewed after the session goes on to something else. */
     fun snapshot(): Session = Session().also { c ->
@@ -425,8 +428,10 @@ class Session {
      *  and in the Qur'an one of the two after it be the very word. */
     private fun confirmsSlip(h: String, c1: String, c2: String, lastCut: Boolean): Boolean {
         if (!same(c1, pos + 1) || !(same(c2, pos + 2) || (lastCut && startsWord(c2, pos + 2)))) return false
-        if (!(strict || (quran && !autoSkip))) return true
-        return misheard(h, pos) && (!quran || c1 == words[pos + 1].n || c2 == words[pos + 2].n)
+        if (!(strict || !autoSkip)) return true
+        // (In a du'a a word of the du'a itself is the reader's: «وبجبروتك» for «وبقوتك».)
+        if (!quran && !strict && isOtherWord(h)) return false
+        return misheard(h, pos, !quran && !strict) && (!quran || c1 == words[pos + 1].n || c2 == words[pos + 2].n)
     }
 
     /** The first heard word not yet matched to the text. The ones before it were read before
@@ -441,9 +446,9 @@ class Session {
     /** A heard word that may be the recogniser's slip for the word at `i`: either is short, or
      *  most letters of the shorter are in the longer, «و» and «ال» set aside («والنهار» isn't
      *  «والقمر»; «لا» may be «إذا»). */
-    private fun misheard(h0: String, i: Int): Boolean {
+    private fun misheard(h0: String, i: Int, sound: Boolean = false): Boolean {
         fun core(w0: String): String {
-            var w = w0
+            var w = if (sound) w0.map { soundOf[it] ?: it }.joinToString("") else w0
             if (w.startsWith("و") && w.length > 3) w = w.drop(1)
             if (w.startsWith("ال") && w.length > 3) w = w.drop(2)
             return w
@@ -455,6 +460,15 @@ class Session {
         for (c in if (h.length >= e.length) e else h) { val x = pool.indexOf(c); if (x >= 0) { pool.removeAt(x); hit++ } }
         return hit * 10 >= minOf(h.length, e.length) * 6
     }
+
+    /** `h` is, letter for letter, another word of the text near `pos` (a leading «و» aside). */
+    private fun isOtherWord(h: String): Boolean {
+        val bare = dropWaw(h); val mine = dropWaw(words[pos].n)
+        if (bare.length < 3 || bare == mine) return false
+        return (maxOf(0, pos - 80) until minOf(words.size, pos + 80)).any { !words[it].opt && dropWaw(words[it].n) == bare }
+    }
+
+    private val soundOf = mapOf('ث' to 'ف', 'ذ' to 'ز', 'ظ' to 'ز', 'ض' to 'ز', 'ص' to 'س', 'ط' to 'ت', 'ء' to 'ا')
 
     /** `a` then `b` are two words in a row of the text after the red word at `pos`. */
     private fun readsAhead(a: String, b: String): Boolean {
@@ -539,42 +553,17 @@ class Session {
      * two for a short): in «وسعت كل شيء وبسلطانك الذي» the
      * first three were read in their own place.
      */
-    /** How much two words share: letters of the shorter found in the longer, over the longer's
-     *  length, a leading «و» and «ال» set aside. */
-    private fun overlap(a0: String, b0: String): Double {
-        fun core(w0: String): String {
-            var w = w0
-            if (w.startsWith("و") && w.length > 3) w = w.drop(1)
-            if (w.startsWith("ال") && w.length > 3) w = w.drop(2)
-            return w
-        }
-        val a = core(a0); val b = core(b0)
-        if (a.isEmpty() || b.isEmpty()) return 0.0
-        val pool = (if (a.length >= b.length) a else b).toMutableList()
-        var hit = 0
-        for (c in (if (a.length >= b.length) b else a)) { val x = pool.indexOf(c); if (x >= 0) { pool.removeAt(x); hit++ } }
-        return hit.toDouble() / maxOf(a.length, b.length)
-    }
-
     private fun resyncPastMissedWord(list: List<String>, k: Int, final: Boolean): Boolean {
         if (k >= list.size) return false
-        // A du'a: a word heard at the red word that is plainly another word («وبجبروتك» for
-        // «وبعظمتك») is the reader's slip, not the recogniser's: the reader is held there until
-        // they read it again. Judged by what was heard when the word went red (the recogniser
-        // revises it after); a word just ahead heard there means it lost the words before it.
-        val b0 = badAt
-        if (!quran && !autoSkip && words[pos].state == WState.BAD && b0 != null && b0 < list.size) {
-            var h = heardAtErr[pos] ?: AR.norm(list[b0])
-            if (h.length <= 3 && b0 + 1 < list.size && !same(AR.norm(list[b0 + 1]), pos + 1)) h += AR.norm(list[b0 + 1])
-            val ahead = ((pos + 1) until minOf(words.size, pos + 4)).any { same(h, it) || startsWord(h, it) }
-            // Plainly another word of the du'a, more than the word written: the reader's. (Apple's
-            // slips are words of its own: «أبنائك» for «فناء».)
-            val own = overlap(h, words[pos].n)
-            val other = (maxOf(0, pos - 80) until minOf(words.size, pos + 80))
-                .filter { !words[it].opt && words[it].n != words[pos].n }
-                .maxOfOrNull { overlap(h, words[it].n) } ?: 0.0
-            if (h.length >= 4 && !ahead && other >= 0.75 && other > own + 0.15) return false
-        }
+        // A du'a with «تجاوز الكلمات غير المسموعة» off: a red word was heard as another word.
+        // It passes only as the recogniser's slip for it (heard like it, then the two words after
+        // it), or when what was heard there is one of the next two words (the recogniser lost one
+        // or two). Else the reader is held at it until they read it again, as in strict recitation.
+        // (Not if a word heard there was taken for one read before: «وبقوتك» said for «وبجبروتك».)
+        val hErr = heardAtErr[pos]
+        val lost = hErr != null && !(recentAt == pos && (badAt ?: -9) - recentK == 1) &&
+            ((pos + 1) until minOf(words.size, pos + 3)).any { same(hErr, it) }
+        val holdRed = !quran && !autoSkip && words[pos].state == WState.BAD && !lost
         // One word misheard in its place ("ومن" for "وابن") and the next two heard right
         // ("سيد الوصي…"): move on now. The reader sees the red word and may stop, so waiting
         // for more words would leave both waiting. In strict recitation only a short word, or
@@ -590,7 +579,7 @@ class Session {
             return true
         }
         // Strict recitation passes over nothing more: the reader is held at the word.
-        if (strict) return false
+        if (strict || holdRed) return false
         // Three new heard words that are, word for word, the text one to three words ahead
         // ("قد في الحمل وقد خاب من" for «قد أفلح من زكاها وقد خاب من»): the recogniser lost a
         // word or two and the reader went on. Waiting for five made the reader stop at the red
@@ -937,6 +926,7 @@ class Session {
                 val r = recent(heard)
                 if (r != null) {
                     rp = r
+                    if (heard.length >= 4 && !sim(heard, words[pos].n)) { recentAt = pos; recentK = k }
                     consumed = k + 1; k += 1
                     message = "أنتظر الكلمة المطلوبة…"
                 } else {
