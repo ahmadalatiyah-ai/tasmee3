@@ -116,6 +116,8 @@ final class Session: ObservableObject {
     /// The heard words come from a recogniser that doesn't mishear (Tilawa, for the Qur'an):
     /// a word not heard was not read, so none is passed over as a recogniser's slip.
     var exactInput = false
+    /// What such a recogniser gives for a word it heard read wrong: a word that is nowhere in any text.
+    static let unheard = "ززززز"
     /// Title of the loaded text, so progress is only ever saved under the text it belongs to.
     private(set) var title = ""
     var consumed = 0
@@ -880,6 +882,26 @@ final class Session: ObservableObject {
                     if pos >= words.count { return }
                     continue
                 }
+            }
+
+            // Tilawa: a word left out or read wrong, and the reader went on to the next one. Out
+            // of strict recitation it stays red and the reading goes on; a whole verse left out
+            // still holds the reader (the next word heard isn't the one after it).
+            // (The very word, and right after the word before it or a wrong word: «الناس» comes
+            // again and again in al-Nas.)
+            if exactInput, !strict, !same(heard, pos), pos + 1 < words.count, !words[pos].opt,
+               heard == words[pos + 1].n, k > 0, !skipsWholeVerse([pos]),
+               AR.norm(list[k - 1]) == Session.unheard || (pos > 0 && AR.norm(list[k - 1]) == words[pos - 1].n) {
+                if words[pos].state != .bad {
+                    errsBeforeBad = errs
+                    errs += 1
+                    errAt.insert(pos)
+                }
+                logEvent("خطأ عند «\(words[pos].txt)» (\(pos)) وأكمل القارئ: \(list[k])")
+                words[pos].state = .bad
+                pos += 1
+                rp = nil; badAt = nil
+                continue   // the same heard word, at the next expected word
             }
 
             if !exactInput, !same(heard, pos) && resyncPastMissedWord(list, k, final: final) {
