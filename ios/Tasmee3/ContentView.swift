@@ -543,13 +543,24 @@ struct ContentView: View {
             let v = heard.session === main ? voice : heard.voice
             heard.recorder = v
             v?.begin(f, heard.session)
+            #if DEBUG
+            TestRecording.shared.begin(f, heard.session, current, tilawa: !speech.recognize)
+            #endif
             if !speech.recognize, let item = current, let words = speech.onWords {
                 TilawaEar.shared.start(main, item, onWords: words, onTaskStart: { heard.taskStarted() })
             }
         }
-        speech.onAudio = { heard.recorder?.add($0); TilawaEar.shared.push($0) }
+        speech.onAudio = {
+            heard.recorder?.add($0); TilawaEar.shared.push($0)
+            #if DEBUG
+            TestRecording.shared.add($0)
+            #endif
+        }
         speech.onClose = {
             heard.recorder?.note(heard.session); heard.recorder?.end(); heard.recorder = nil
+            #if DEBUG
+            TestRecording.shared.end(heard.session)
+            #endif
             TilawaEar.shared.stop()
         }
         // The Qur'an is heard by Tilawa once its model is on the phone (downloaded the first

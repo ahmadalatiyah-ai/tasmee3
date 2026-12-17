@@ -44,6 +44,7 @@ struct SettingsView: View {
     @AppStorage(Pref.textFont) private var textFont = "amiri"
     @AppStorage(Look.key) private var look = Look.auto.rawValue
     @AppStorage("tilawaQuran") private var tilawaQuran = true
+    @AppStorage("testRecording") private var testRecording = false
     @ObservedObject private var ear = TilawaEar.shared
     @AppStorage(Tone.key) private var tone = true
     @AppStorage(Tone.errorKey) private var errorTone = false
@@ -221,6 +222,10 @@ struct SettingsView: View {
                         VStack(spacing: 0) {
                             toggle("محرك «تلاوة» للقرآن الكريم", tilawaNote, $tilawaQuran)
                             divider
+                            #if DEBUG
+                            toggle("سجّل قراءتي للاختبار (مؤقت)", testRecordingNote, $testRecording)
+                            divider
+                            #endif
                             toggle("تزويد آبل بالنص المتوقع", "يساعد في التعرّف على الكلمات النادرة", $useHints)
                             divider
                             toggle("المعالجة على الجهاز فقط", "من دون إنترنت، ودقتها أقل غالباً", $onDevice)
@@ -309,6 +314,14 @@ struct SettingsView: View {
     }
 
     /// Tilawa (tilawa.dev), credited as its licence asks.
+    #if DEBUG
+    private var testRecordingNote: String {
+        let n = TestRecording.count
+        return "يحفظ صوتك في كل قراءة على هذا الجهاز ليُختبر عليه التسميع، ولا يُرسل إلى أي مكان"
+            + (n == 0 ? "" : ". المحفوظ: \(arNum(n)) قراءة")
+    }
+    #endif
+
     private var tilawaNote: String {
         let base = "يتعرّف على تلاوتك على الجهاز بدقة أعلى بكثير من آبل، ومن دون إنترنت. للقرآن فقط. من مشروع Tilawa ‏(tilawa.dev)"
         switch ear.state {
