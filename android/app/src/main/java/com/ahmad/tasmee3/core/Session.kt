@@ -79,6 +79,10 @@ class Session {
     var heardNow = ""
     val log = mutableListOf<String>()
     var autoSkip = false
+    /** How many words in a row may be passed over as not heard (orange): in a du'a or ziyara a word
+     *  or two the recogniser lost; a reader who left out more is held at the first, unless
+     *  «تجاوز الكلمات غير المسموعة» is on. (The Qur'an has its own, stricter, rules.) */
+    private val reach: Int get() = if (autoSkip) 40 else if (quran) FARTHEST else 2
     /** Never move past a word that wasn't heard right or revealed (only optional [ ] text). */
     var strict = false
     /** Title of the loaded text, so progress is only ever saved under the text it belongs to. */
@@ -559,7 +563,7 @@ class Session {
             val hs = (k - 2..k).map { AR.norm(list[it]) }
             if (hs.all { it.isNotEmpty() } && hs.count { it.length >= 3 } >= 2 &&
                 !(pos >= 2 && (0 until 3).all { same(hs[it], pos - 2 + it) })) {
-                for (skip in 1..3) {
+                for (skip in 1..minOf(3, reach)) {
                     if (pos + skip + 2 >= words.size) break
                     if (!(0 until 3).all { same(hs[it], pos + skip + it) }) continue
                     if (skipsWholeVerse((pos until pos + skip).toList())) continue
@@ -574,7 +578,7 @@ class Session {
         }
         // A reader who left out whole lines is held at the first of them; only following along
         // («تجاوز الكلمات غير المسموعة», or the open text) goes further.
-        for (skip in 1..(if (autoSkip) 40 else FARTHEST)) {
+        for (skip in 1..reach) {
             if (pos + skip >= words.size) break
             // One missed word needs two long heard words after it; more missed words need
             // more. Past three words a whole phrase was dropped: six heard words must fit.
@@ -636,7 +640,7 @@ class Session {
         // never heard (al-Shams offline, «قد أفلح» to «فكذبوه» lost), then six long words or
         // more in order, three in four of what was heard, and only at the start of what was heard
         // after a break: a reader who forgot a passage and went on without a break is still told.
-        if (first.second > (if (autoSkip) 40 else FARTHEST) &&
+        if (first.second > reach &&
             !(long >= 6 && pairs.size * 4 >= hs.size * 3 && st == 0 && first.first <= 1)) return false
         val shown = pairs.map { pos + it.second }.toSet()
         val end = pos + last.second
@@ -644,6 +648,12 @@ class Session {
         // «اللهم» in زيارة عاشوراء, where the same phrases come again and again) aren't the reader
         // forty words on.
         if (end - pos + 1 - shown.size > 2 * hs.size + 4) return false
+        // Nor, in a du'a, more in a row than `reach`.
+        if (!quran && !autoSkip) {
+            var run = 0; var longest = 0
+            for (q in pos..end) { if (q in shown || words[q].opt) run = 0 else { run++; longest = maxOf(longest, run) } }
+            if (longest > reach) return false
+        }
         // A verse left out with nothing heard where it should be was left out by the reader; with
         // something heard there ("ماك" for «ما أغنى عنه ماله وما كسب») the recogniser lost it.
         for (v in leftOutVerses((pos..end).filter { it !in shown })) {

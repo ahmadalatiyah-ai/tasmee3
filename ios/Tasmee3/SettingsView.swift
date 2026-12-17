@@ -44,6 +44,7 @@ struct SettingsView: View {
     @AppStorage(Pref.textFont) private var textFont = "amiri"
     @AppStorage(Look.key) private var look = Look.auto.rawValue
     @AppStorage("tilawaQuran") private var tilawaQuran = true
+    @AppStorage("tilawaDua") private var tilawaDua = true
     @AppStorage("testRecording") private var testRecording = false
     @ObservedObject private var ear = TilawaEar.shared
     @AppStorage(Tone.key) private var tone = true
@@ -222,6 +223,8 @@ struct SettingsView: View {
                         VStack(spacing: 0) {
                             toggle("محرك «تلاوة» للقرآن الكريم", tilawaNote, $tilawaQuran)
                             divider
+                            toggle("«تلاوة» للأدعية والزيارات (تجريبي)", "يستمع إلى الأدعية والزيارات بالمحرك نفسه بدل آبل. ما زال قيد التجربة", $tilawaDua)
+                            divider
                             #if DEBUG
                             toggle("سجّل قراءتي للاختبار (مؤقت)", testRecordingNote, $testRecording)
                             divider
@@ -323,7 +326,7 @@ struct SettingsView: View {
     #endif
 
     private var tilawaNote: String {
-        let base = "يتعرّف على تلاوتك على الجهاز بدقة أعلى بكثير من آبل، ومن دون إنترنت. للقرآن فقط. من مشروع Tilawa ‏(tilawa.dev)"
+        let base = "يتعرّف على تلاوتك على الجهاز بدقة أعلى بكثير من آبل، ومن دون إنترنت. من مشروع Tilawa ‏(tilawa.dev)"
         switch ear.state {
         case .loading(let f): return base + "\nيُنزَّل الآن (\(arNum(Int(f * 100)))٪)…"
         case .failed: return base + "\nتعذّر تنزيله، وسيُعاد المحاولة عند التسميع القادم"

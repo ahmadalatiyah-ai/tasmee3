@@ -567,9 +567,10 @@ struct ContentView: View {
         // time, while Apple's recogniser hears this reading).
         speech.beforeStart = {
             let ear = TilawaEar.shared
-            let quran = heard.session === main && main.quran && TilawaEar.enabled && current.flatMap(TilawaEar.refs) != nil
-            if quran && !ear.ready { ear.prepare() }
-            speech.recognize = !(quran && ear.ready)
+            let quran = heard.session === main && main.quran && TilawaEar.enabled && current.flatMap(TilawaEar.quranRefs) != nil
+            let dua = heard.session === main && !main.quran && TilawaEar.duaEnabled && current != nil
+            if quran || dua { ear.prepare(current) }
+            speech.recognize = !((quran || dua) && ear.ready && current.flatMap(ear.refs) != nil)
         }
         speech.onWords = { words, final in
             let session = heard.session
@@ -587,7 +588,7 @@ struct ContentView: View {
         // `-openText "سورة الشمس" -micFile x.wav`: opens the text from its start and reads the
         // file into it as the microphone, once Tilawa is ready (testing on a device).
         if let t = UserDefaults.standard.string(forKey: "openText"), let item = texts.first(where: { $0.title == t }) {
-            TilawaEar.shared.prepare()
+            TilawaEar.shared.prepare(item)
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
                 open(item); session.restore(0)
                 Task { @MainActor in
@@ -665,6 +666,8 @@ struct ContentView: View {
             session.load(t)
             session.restore(Progress.done(t.title) ? 0 : Progress.pos(t.title))
         }
+        // Tilawa is loaded with a du'a's text as it opens, to be ready when the reader starts.
+        if TilawaEar.duaEnabled && t.marks == nil { TilawaEar.shared.prepare(t) }
         withAnimation(.easeInOut(duration: 0.25)) { reading = true }
     }
 

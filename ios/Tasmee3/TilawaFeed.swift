@@ -42,9 +42,15 @@ final class TilawaFeed {
     /// The reader went on past words Tilawa didn't follow them through: `prev` is the word they
     /// were on (not yet taken), `from...to` the words gone past. Taken as read unless Tilawa
     /// doubts them; meanwhile what comes after waits.
-    private struct Gap { var prev: Int?, from: Int, to: Int, since: Date, back = false }
+    private struct Gap { var prev: Int?, from: Int, to: Int, since: Date, back = false, credit = 0 }
     private var gap: Gap?
     private var queue: [Int] = []
+    /// A du'a or ziyara (not the Qur'an): Tilawa hears these less surely, so a word it doubts
+    /// waits (`hold`) until it confirms the doubt, drops it, or `holdWait` passes, and is
+    /// wrong only if confirmed; what comes after waits with it. In the Qur'an a doubt is enough.
+    private let holdDoubts: Bool
+    private var hold: (i: Int, since: Date)?
+    static let holdWait = 4.0
 
     static let wrong = Session.unheard
     static let taskLength = 30
@@ -60,9 +66,12 @@ final class TilawaFeed {
     /// `refs`: for each line of the text, its surah and ayah (ayah 0 for a basmala).
     /// `from`: the word of `words` the reader starts at.
     init(words: [Word], refs: [(surah: Int, ayah: Int)], from: Int = 0) {
+        holdDoubts = refs.contains { $0.surah > 114 }
         var lineGroups: [Int: [[String]]] = [:]
         var groupOfWord: [Int: (seg: Int, k: Int)] = [:]
         for (wi, word) in words.enumerated() {
+            // Optional [ ] text isn't in Tilawa's text (TilawaText): never said, so `Session` passes it.
+            if word.opt { continue }
             if word.glue, var g = lineGroups[word.seg], !g.isEmpty {
                 g[g.count - 1].append(word.txt); lineGroups[word.seg] = g
             } else {
@@ -71,7 +80,7 @@ final class TilawaFeed {
             groupOfWord[wi] = (word.seg, lineGroups[word.seg]!.count - 1)
         }
         var start: Int?
-        let s0 = groupOfWord[from]
+        let s0 = groupOfWord[from] ?? words.indices.dropFirst(from).lazy.compactMap { groupOfWord[$0] }.first
         for seg in lineGroups.keys.sorted() where seg < refs.count {
             let r = refs[seg]
             for (k, g) in lineGroups[seg]!.enumerated() {
@@ -107,12 +116,21 @@ final class TilawaFeed {
             } else if i > c + 1 {
                 // Gone on past words: settled once Tilawa has had time to doubt them.
                 if var g = gap {
-                    if !curSaid { g.to = max(g.to, c) }   // the word read inside the gap
+                    if !curSaid { say(c) }   // the word read inside the gap (waits with it)
                     g.to = max(g.to, i - 1); gap = g
                 } else {
                     gap = Gap(prev: curSaid || c < 0 ? nil : c, from: c + 1, to: i - 1, since: now)
                 }
                 note("قفز من \(c >= 0 ? "\(refOf[c].ayah):\(refOf[c].word)" : "البداية") إلى \(r.ayah):\(r.word)")
+            } else if var g = gap, !g.back, i >= g.from, i <= g.to + 1 {
+                // Back into words it had jumped past: the jump was Tilawa's passing guess (to like
+                // words further on). What it heard there stood for words of the gap, which may be
+                // more than a few by that many.
+                let far = queue.filter { $0 >= i }.count + (curSaid ? 0 : 1)
+                queue.removeAll { $0 >= i }
+                g.to = i - 1; g.credit += far; gap = g
+                for (id, d) in doubts where d.at >= i { doubts[id] = nil }
+                note("عودة من قفزة إلى \(r.ayah):\(r.word)")
             } else {
                 // Went back to read again: the word they were on was read; and Tilawa may come
                 // back in at the second word of the ayah or later («ما ودعك» heard from «ودعك»),
@@ -158,6 +176,7 @@ final class TilawaFeed {
     /// The end of the recital: the word the reader was on.
     func finish() {
         settle(.distantFuture)
+        release(.distantFuture, force: true)
         if let c = cur, c >= 0, !curSaid { say(c) }
     }
 
@@ -167,22 +186,26 @@ final class TilawaFeed {
     }
 
     private func settle(_ now: Date) {
+        release(now)
         guard let g = gap else { return }
         let lo = g.prev ?? g.from
         // Doubts about these words; and a passage left out that Tilawa raised as the reader
         // jumped, wherever it puts it (in like verses it may put it at the like one before).
+        // (In a du'a only doubts at these words, and only confirmed ones: Tilawa raises passages
+        // left out elsewhere, around optional text it doesn't have.)
         let near = doubts.values.filter {
             $0.kind != "added_word" && ($0.at >= lo && $0.at <= g.to + 1
-                || $0.kind == "skipped_passage" && $0.since.timeIntervalSince(g.since) > -1)
+                || !holdDoubts && $0.kind == "skipped_passage" && $0.since.timeIntervalSince(g.since) > -1)
         }
         let waited = now.timeIntervalSince(g.since)
         let left: Bool
-        if near.contains(where: { open($0) && ($0.state == "confirmed" || $0.kind == "skipped_passage") }) {
+        if near.contains(where: { open($0) && ($0.state == "confirmed" || !holdDoubts && $0.kind == "skipped_passage") }) {
             guard waited >= Self.gapWait else { return }
             left = true
         } else if near.contains(where: { $0.state == "suspected" }) {
-            guard waited >= Self.doubtWait else { return }
-            left = true
+            // (In a du'a an unconfirmed doubt doesn't make words left out: they are held instead.)
+            guard waited >= (holdDoubts ? Self.holdWait : Self.doubtWait) else { return }
+            left = !holdDoubts
         } else {
             guard waited >= Self.gapWait else { return }
             left = false
@@ -191,20 +214,58 @@ final class TilawaFeed {
         let wait = queue; queue = []
         // The word the reader was on before the jump was read, unless Tilawa doubts it.
         if let p = g.prev, !(left && near.contains(where: { $0.at == p && open($0) })) { say(p) }
-        // The words gone past only when few and none doubted.
+        // The words gone past only when few and none doubted. A gap that grew with a second jump
+        // holds words read between the two (waiting): each stretch of words not read is judged
+        // apart, and all are said in order.
         if left { note("تُرك ما بعد الكلمة \(g.from)") }
-        else if g.from <= g.to, g.to - g.from + 1 <= Self.gapFill { for i in g.from...g.to { say(i) } }
-        for i in wait { say(i) }
+        var said = Set<Int>()
+        if g.from <= g.to {
+            var i = g.from
+            while i <= g.to {
+                if wait.contains(i) { say(i); said.insert(i); i += 1; continue }
+                var j = i
+                while j + 1 <= g.to && !wait.contains(j + 1) { j += 1 }
+                if !left && j - i + 1 <= Self.gapFill + g.credit { for k in i...j { say(k) } }
+                i = j + 1
+            }
+        }
+        for i in wait where !said.contains(i) { say(i) }
     }
 
     private func say(_ i: Int) {
         if i == cur { curSaid = true }
-        if gap != nil { if !queue.contains(i) { queue.append(i) }; return }
+        if gap != nil || hold != nil { if !queue.contains(i) && hold?.i != i { queue.append(i) }; return }
+        if holdDoubts, doubted(i) { hold = (i, Date.distantPast); holdStart = true; return }
+        emit(i, wrong: wrong(i))
+    }
+
+    private var holdStart = false
+    private func doubted(_ i: Int) -> Bool {
+        doubts.values.contains { $0.at == i && $0.state == "suspected" && ($0.kind == "wrong_word" || $0.kind == "omitted_word") }
+    }
+    private func confirmed(_ i: Int) -> Bool {
+        doubts.values.contains { $0.at == i && $0.state == "confirmed" && ($0.kind == "wrong_word" || $0.kind == "omitted_word") }
+    }
+
+    /// The held word, once its doubt is settled or has waited long enough; then what waited.
+    private func release(_ now: Date, force: Bool = false) {
+        guard var h = hold else { return }
+        if holdStart { h.since = now; hold = h; holdStart = false }
+        let bad = confirmed(h.i)
+        guard force || bad || !doubted(h.i) || now.timeIntervalSince(h.since) >= Self.holdWait else { return }
+        hold = nil
+        if !bad { note("شك لم يتأكد: \(groups[h.i].joined(separator: " "))") }
+        emit(h.i, wrong: bad)
+        let wait = queue; queue = []
+        for k in wait { say(k) }
+    }
+
+    private func emit(_ i: Int, wrong isWrong: Bool) {
         let r = refOf[i]
         // The reader started the surah: the basmala was said before its first ayah.
         if r.ayah == 1, r.word == 1, lastSaid != i, let b = basmala[r.surah] { push(b) }
         lastSaid = i
-        if wrong(i) {
+        if isWrong {
             note("سُمعت خطأً: \(groups[i].joined(separator: " "))")
             push([Self.wrong])
         } else {
