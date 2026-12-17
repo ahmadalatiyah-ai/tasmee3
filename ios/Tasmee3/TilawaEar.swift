@@ -130,6 +130,7 @@ final class TilawaEar: ObservableObject {
         f.onWords = { [weak self] w, fin in self?.onWords?(w, fin) }
         f.onTaskStart = { [weak self] in self?.onTaskStart?() }
         f.expected = { [weak reading] in reading?.pos ?? -1 }
+        f.onBack = { [weak reading] p in reading?.back(to: p) }
         feed = f
         onTaskStart?()
         LogFile.write(s > 114 ? "تلاوة: بدء «\(item.title)» من السطر \(from) إلى \(last)" : "تلاوة: بدء سورة \(s) من الآية \(from) إلى \(last)")
