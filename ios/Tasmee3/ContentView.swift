@@ -543,9 +543,23 @@ struct ContentView: View {
             let v = heard.session === main ? voice : heard.voice
             heard.recorder = v
             v?.begin(f, heard.session)
+            if !speech.recognize, let item = current, let words = speech.onWords {
+                TilawaEar.shared.start(main, item, onWords: words, onTaskStart: { heard.taskStarted() })
+            }
         }
-        speech.onAudio = { heard.recorder?.add($0) }
-        speech.onClose = { heard.recorder?.note(heard.session); heard.recorder?.end(); heard.recorder = nil }
+        speech.onAudio = { heard.recorder?.add($0); TilawaEar.shared.push($0) }
+        speech.onClose = {
+            heard.recorder?.note(heard.session); heard.recorder?.end(); heard.recorder = nil
+            TilawaEar.shared.stop()
+        }
+        // The Qur'an is heard by Tilawa once its model is on the phone (downloaded the first
+        // time, while Apple's recogniser hears this reading).
+        speech.beforeStart = {
+            let ear = TilawaEar.shared
+            let quran = heard.session === main && main.quran && TilawaEar.enabled && current.flatMap(TilawaEar.refs) != nil
+            if quran && !ear.ready { ear.prepare() }
+            speech.recognize = !(quran && ear.ready)
+        }
         speech.onWords = { words, final in
             let session = heard.session
             session.heardNow = words.suffix(8).joined(separator: " ")
@@ -558,6 +572,21 @@ struct ContentView: View {
         }
         speech.hints = { hintStrings(heard.session) }
         applySettings()
+        #if DEBUG
+        // `-openText "سورة الشمس" -micFile x.wav`: opens the text from its start and reads the
+        // file into it as the microphone, once Tilawa is ready (testing on a device).
+        if let t = UserDefaults.standard.string(forKey: "openText"), let item = texts.first(where: { $0.title == t }) {
+            TilawaEar.shared.prepare()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                open(item); session.restore(0)
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                    while !TilawaEar.shared.ready && TilawaEar.enabled { try? await Task.sleep(nanoseconds: 1_000_000_000) }
+                    speech.start()
+                }
+            }
+        }
+        #endif
     }
 
     /// The published list, or the texts the app came with.
