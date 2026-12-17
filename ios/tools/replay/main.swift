@@ -79,7 +79,16 @@ let traceFile: FileHandle? = {
     return FileHandle(forWritingAtPath: p)
 }()
 
+/// TASMEE3_PARTIALS=FILE: every result Apple gives, as JSON lines (one task per audio piece),
+/// to feed the same results to Session again without Apple (tools/replay-partials).
+let partialsFile: FileHandle? = {
+    guard let p = ProcessInfo.processInfo.environment["TASMEE3_PARTIALS"] else { return nil }
+    FileManager.default.createFile(atPath: p, contents: nil)
+    return FileHandle(forWritingAtPath: p)
+}()
+
 func recognise(_ url: URL, into s: Session) -> String {
+    partialsFile?.write("{\"task\":true}\n".data(using: .utf8)!)
     let req = SFSpeechURLRecognitionRequest(url: url)
     req.shouldReportPartialResults = true
     req.taskHint = .dictation
@@ -91,6 +100,9 @@ func recognise(_ url: URL, into s: Session) -> String {
         DispatchQueue.main.async {
             if let r = r {
                 let words = r.bestTranscription.segments.map { $0.substring }
+                if let pf = partialsFile, let d = try? JSONSerialization.data(withJSONObject: ["f": r.isFinal, "w": words]) {
+                    pf.write(d); pf.write("\n".data(using: .utf8)!)
+                }
                 let before = s.pos, logN = s.log.count
                 s.feed(words, final: r.isFinal)
                 if let t = traceFile {

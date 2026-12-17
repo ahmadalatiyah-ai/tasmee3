@@ -313,6 +313,9 @@ final class Session: ObservableObject {
     private func same(_ heard: String, _ i: Int) -> Bool {
         guard i < words.count else { return false }
         let e = words[i].n
+        // Tilawa's words are the text's own, as written: only the word itself is it («وبعزتك» is
+        // not «وبعظمتك», though they look alike).
+        if exactInput && !quran { return heard == e }
         // A letter of a surah's opening letters, by its name: that name and nothing close to it
         // («الم» said as one word isn't «ألف»).
         if AR.isLetterName(words[i].txt) && (words[i].glue || !words[i].shown.isEmpty) {
@@ -477,7 +480,11 @@ final class Session: ObservableObject {
         if base <= list.count && sim(AR.norm(list[base - 1]), words[pos - 1].n) { return }
         for d in [-1, 1, -2, 2, -3, 3, -4, -5, -6, -7, -8] where fits(base + d) {
             if bad {
-                guard d < 0 else { return }
+                // Only when the shift brings the right word itself into view: a shift alone took
+                // the red mark off, and the next heard word put it back, over and over (the word
+                // blinked red and the reader thought the app had gone back).
+                let j = base + d
+                guard d < 0, j < list.count, sim(AR.norm(list[j]), words[pos].n) else { return }
                 words[pos].state = .hidden
                 errs = errsBeforeBad; errAt.remove(errPos)
                 badAt = nil; rp = nil
@@ -595,6 +602,11 @@ final class Session: ObservableObject {
     /// in «وسعت كل شيء وبسلطانك الذي» the first three were read in their own place, and say nothing about a later «ملأت كل شيء وبسلطانك الذي».
     private func resyncPastMissedWord(_ list: [String], _ k: Int, final: Bool) -> Bool {
         guard k < list.count else { return false }
+        // A du'a heard by Tilawa: what it gives is where the reader is, not guesses at words
+        // (TilawaFeed already takes a word or two it lost as read). Passing words here on the
+        // likeness of common words («التي», «كل شيء» come again and again) took a line the reader
+        // left out as read.
+        if exactInput && !quran && !autoSkip { return false }
         // One word misheard in its place ("ومن" for "وابن") and the next two heard right
         // ("سيد الوصي…"): move on now. The reader sees the red word and may stop, so waiting
         // for more words would leave both waiting. In strict recitation only a short word, or

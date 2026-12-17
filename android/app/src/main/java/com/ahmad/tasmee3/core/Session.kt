@@ -400,7 +400,9 @@ class Session {
         for (d in SHIFTS) {
             if (!fits(base + d)) continue
             if (bad) {
-                if (d >= 0) return
+                // Only when the shift brings the right word itself into view (else the red word blinked).
+                val j = base + d
+                if (d >= 0 || j >= list.size || !sim(AR.norm(list[j]), words[pos].n)) return
                 set(pos, WState.HIDDEN)
                 undoError()
                 badAt = null; rp = null
