@@ -44,7 +44,7 @@ struct SettingsView: View {
     @AppStorage(Pref.textFont) private var textFont = "amiri"
     @AppStorage(Look.key) private var look = Look.auto.rawValue
     @AppStorage("tilawaQuran") private var tilawaQuran = true
-    @AppStorage("tilawaDua") private var tilawaDua = false
+    @AppStorage("tilawaDua") private var tilawaDua = true
     @AppStorage("testRecording") private var testRecording = false
     @ObservedObject private var ear = TilawaEar.shared
     @AppStorage(Tone.key) private var tone = true

@@ -191,13 +191,15 @@ final class TilawaFeed {
         let lo = g.prev ?? g.from
         // Doubts about these words; and a passage left out that Tilawa raised as the reader
         // jumped, wherever it puts it (in like verses it may put it at the like one before).
+        // (In a du'a only doubts at these words, and only confirmed ones: Tilawa raises passages
+        // left out elsewhere, around optional text it doesn't have.)
         let near = doubts.values.filter {
             $0.kind != "added_word" && ($0.at >= lo && $0.at <= g.to + 1
-                || $0.kind == "skipped_passage" && $0.since.timeIntervalSince(g.since) > -1)
+                || !holdDoubts && $0.kind == "skipped_passage" && $0.since.timeIntervalSince(g.since) > -1)
         }
         let waited = now.timeIntervalSince(g.since)
         let left: Bool
-        if near.contains(where: { open($0) && ($0.state == "confirmed" || $0.kind == "skipped_passage") }) {
+        if near.contains(where: { open($0) && ($0.state == "confirmed" || !holdDoubts && $0.kind == "skipped_passage") }) {
             guard waited >= Self.gapWait else { return }
             left = true
         } else if near.contains(where: { $0.state == "suspected" }) {

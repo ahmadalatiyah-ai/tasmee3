@@ -331,6 +331,10 @@ final class Session: ObservableObject {
     }
 
     private static let farthest = 10
+    /// How many words in a row may be passed over as not heard (orange). A du'a or ziyara: a word
+    /// or two the recogniser lost; a reader who left out more is held at the first, as asked,
+    /// unless «تجاوز الكلمات غير المسموعة» is on. (The Qur'an has its own, stricter, rules.)
+    private var reach: Int { autoSkip ? 40 : quran ? Session.farthest : 2 }
     private static let ibn: Set<String> = ["ابن", "بن"]
     private static let ibnHeard: Set<String> = ["ابناء", "ابنا", "ابن", "بن"]
     private func dropWaw(_ w: String) -> String { w.hasPrefix("و") && w.count > 2 ? String(w.dropFirst()) : w }
@@ -615,7 +619,7 @@ final class Session: ObservableObject {
             let hs = list[(k - 2)...k].map { AR.norm($0) }
             if hs.allSatisfy({ !$0.isEmpty }), hs.filter({ $0.count >= 3 }).count >= 2,
                !(pos >= 2 && (0..<3).allSatisfy({ same(hs[$0], pos - 2 + $0) })) {
-                for skip in 1...3 where pos + skip + 2 < words.count
+                for skip in 1...min(3, reach) where pos + skip + 2 < words.count
                     && (0..<3).allSatisfy({ same(hs[$0], pos + skip + $0) })
                     && !skipsWholeVerse(Array(pos..<(pos + skip))) {
                     let missed = words[pos..<(pos + skip)].map { $0.txt }.joined(separator: " ")
@@ -629,7 +633,7 @@ final class Session: ObservableObject {
         }
         // A reader who left out whole lines is held at the first of them; only following along
         // («تجاوز الكلمات غير المسموعة», or the open text) goes further.
-        for skip in 1...(autoSkip ? 40 : Session.farthest) where pos + skip < words.count {
+        for skip in 1...reach where pos + skip < words.count {
             // One missed word needs two long heard words after it ("اشهم" then
             // "وأتباعهم أولياءهم"); more missed words need more.
             // Past three words the reader (or the recogniser) dropped a whole phrase: six heard
@@ -690,7 +694,7 @@ final class Session: ObservableObject {
         // never heard (al-Shams offline, «قد أفلح» to «فكذبوه» lost), then six long words or
         // more in order, three in four of what was heard, and only at the start of what was heard
         // after a break: a reader who forgot a passage and went on without a break is still told.
-        if first.t > (autoSkip ? 40 : Session.farthest)
+        if first.t > reach
             && !(long >= 6 && pairs.count * 4 >= hs.count * 3 && lo == 0 && first.h <= 1) { return false }
         let shown = Set(pairs.map { pos + $0.t })
         let end = pos + last.t
@@ -698,6 +702,12 @@ final class Session: ObservableObject {
         // «اللهم» in زيارة عاشوراء, where the same phrases come again and again) aren't the reader
         // forty words on.
         if end - pos + 1 - shown.count > 2 * hs.count + 4 { return false }
+        // Nor, in a du'a, more in a row than `reach`.
+        if !quran && !autoSkip {
+            var run = 0, longest = 0
+            for q in pos...end { if shown.contains(q) || words[q].opt { run = 0 } else { run += 1; longest = max(longest, run) } }
+            if longest > reach { return false }
+        }
         // A verse left out with nothing heard where it should be was left out by the reader; with
         // something heard there ("ماك" for «ما أغنى عنه ماله وما كسب») the recogniser lost it.
         for v in leftOutVerses((pos...end).filter { !shown.contains($0) }) {
@@ -742,6 +752,9 @@ final class Session: ObservableObject {
 
     /// `list` = words returned so far by the current recognition task. `final` = task finished.
     func feed(_ list: [String], final: Bool) {
+        // Tilawa follows a du'a without its optional [ ] text (TilawaText) and never gives its
+        // words: passed at once, so the same words after it aren't taken for it.
+        if exactInput { while pos < words.count && words[pos].opt { words[pos].state = .skipped; pos += 1 } }
         // On the device (no internet) the recogniser starts its list over after every pause
         // ("بسم الله الرحمن الرحيم", then "الكوثر", then "إن"): what it heard before the pause is
         // gone, not revised. Read the new list from its start, as a new task.

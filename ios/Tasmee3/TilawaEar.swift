@@ -16,8 +16,8 @@ final class TilawaEar: ObservableObject {
 
     /// Read in the settings: Tilawa for the Qur'an (on by default).
     nonisolated static var enabled: Bool { UserDefaults.standard.object(forKey: "tilawaQuran") as? Bool ?? true }
-    /// Read in the settings: Tilawa for du'a and ziyarat too (on trial, off by default).
-    nonisolated static var duaEnabled: Bool { UserDefaults.standard.bool(forKey: "tilawaDua") }
+    /// Read in the settings: Tilawa for du'a and ziyarat too (on trial, on by default).
+    nonisolated static var duaEnabled: Bool { UserDefaults.standard.object(forKey: "tilawaDua") as? Bool ?? true }
 
     /// The text besides the Qur'an that Tilawa was given with it (TilawaText), if any: one at a
     /// time, since many ziyarat share their phrases and Tilawa loses its place among them.
