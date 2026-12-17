@@ -229,6 +229,8 @@ final class Session: ObservableObject {
 
     /// What was heard where each red word was first marked: learned if the reader says it was right.
     private var heardAtErr: [Int: String] = [:]
+    /// Where the reader was when a word heard was taken for one read just before (read again).
+    private var recentAt = -1, recentK = -1
 
     /// A copy of where the recital got to, to be reviewed after the session goes on to something else.
     func snapshot() -> Session {
@@ -241,7 +243,7 @@ final class Session: ObservableObject {
     func resetProgress() {
         for i in words.indices { words[i].state = .hidden; words[i].revealed = false; words[i].prior = false }
         errAt.removeAll(); errPos = -1; heardAtErr.removeAll()
-        pos = 0; errs = 0; rp = nil; consumed = 0; finished = false; badAt = nil
+        pos = 0; errs = 0; rp = nil; consumed = 0; finished = false; badAt = nil; recentAt = -1
         fresh = 0; freshPos = 0
         message = "اضغط الميكروفون وابدأ القراءة"
         heardNow = ""
@@ -512,8 +514,10 @@ final class Session: ObservableObject {
     /// and in the Qur'an one of the two after it be the very word.
     private func confirmsSlip(_ h: String, _ c1: String, _ c2: String, lastCut: Bool) -> Bool {
         guard same(c1, pos + 1), same(c2, pos + 2) || (lastCut && startsWord(c2, pos + 2)) else { return false }
-        guard strict || (quran && !autoSkip) else { return true }
-        return misheard(h, pos) && (!quran || c1 == words[pos + 1].n || c2 == words[pos + 2].n)
+        guard strict || !autoSkip else { return true }
+        // (In a du'a a word of the du'a itself is the reader's: «وبجبروتك» for «وبقوتك».)
+        if !quran && !strict && isOtherWord(h) { return false }
+        return misheard(h, pos, sound: !quran && !strict) && (!quran || c1 == words[pos + 1].n || c2 == words[pos + 2].n)
     }
 
     /// The first heard word not yet matched to the text. The ones before it were read before
@@ -529,10 +533,11 @@ final class Session: ObservableObject {
 
     /// A heard word that may be the recogniser's slip for the word at `i`: either is short, or
     /// most letters of the shorter are in the longer, «و» and «ال» set aside («والنهار» isn't
-    /// «والقمر»; «لا» may be «إذا»).
-    private func misheard(_ h0: String, _ i: Int) -> Bool {
-        func core(_ w: String) -> String {
-            var w = Substring(w)
+    /// «والقمر»; «لا» may be «إذا»). `sound`: letters Apple takes for one another count as one
+    /// («ثنائي» for «فناء»).
+    private func misheard(_ h0: String, _ i: Int, sound: Bool = false) -> Bool {
+        func core(_ w0: String) -> String {
+            var w = Substring(sound ? String(w0.map { Self.soundOf[$0] ?? $0 }) : w0)
             if w.hasPrefix("و") && w.count > 3 { w = w.dropFirst() }
             if w.hasPrefix("ال") && w.count > 3 { w = w.dropFirst(2) }
             return String(w)
@@ -545,22 +550,14 @@ final class Session: ObservableObject {
         return hit * 10 >= min(h.count, e.count) * 6
     }
 
-    /// How much two words share: letters of the shorter found in the longer, over the longer's
-    /// length, a leading «و» and «ال» set aside.
-    static func overlap(_ a0: String, _ b0: String) -> Double {
-        func core(_ w: String) -> String {
-            var w = Substring(w)
-            if w.hasPrefix("و") && w.count > 3 { w = w.dropFirst() }
-            if w.hasPrefix("ال") && w.count > 3 { w = w.dropFirst(2) }
-            return String(w)
-        }
-        let a = core(a0), b = core(b0)
-        guard !a.isEmpty, !b.isEmpty else { return 0 }
-        var pool = Array(a.count >= b.count ? a : b)
-        var hit = 0
-        for c in (a.count >= b.count ? b : a) { if let x = pool.firstIndex(of: c) { pool.remove(at: x); hit += 1 } }
-        return Double(hit) / Double(max(a.count, b.count))
+    /// `h` is, letter for letter, another word of the text near `pos` (a leading «و» aside).
+    private func isOtherWord(_ h: String) -> Bool {
+        let bare = dropWaw(h), mine = dropWaw(words[pos].n)
+        guard bare.count >= 3, bare != mine else { return false }
+        return (max(0, pos - 80)..<min(words.count, pos + 80)).contains { !words[$0].opt && dropWaw(words[$0].n) == bare }
     }
+
+    static let soundOf: [Character: Character] = ["ث": "ف", "ذ": "ز", "ظ": "ز", "ض": "ز", "ص": "س", "ط": "ت", "ء": "ا"]
 
     /// `a` then `b` are two words in a row of the text after the red word at `pos`.
     private func readsAhead(_ a: String, _ b: String) -> Bool {
@@ -634,24 +631,14 @@ final class Session: ObservableObject {
         // likeness of common words («التي», «كل شيء» come again and again) took a line the reader
         // left out as read.
         if exactInput && !quran && !autoSkip { return false }
-        // A du'a: a word heard at the red word that is plainly another word («وبجبروتك» for
-        // «وبعظمتك») is the reader's slip, not the recogniser's: the reader is held there until
-        // they read it again, whatever they read after it. (Apple splits a word at times:
-        // «وبر جبرتك».) Only following along («تجاوز الكلمات غير المسموعة») goes on.
-        if !quran && !autoSkip, words[pos].state == .bad, let b = badAt, b < list.count {
-            // (What it heard when the word went red: Apple revises it after, «وبجيب» to «وبيتك».)
-            var h = heardAtErr[pos] ?? AR.norm(list[b])
-            if h.count <= 3, b + 1 < list.count, !same(AR.norm(list[b + 1]), pos + 1) { h += AR.norm(list[b + 1]) }
-            // (A word just ahead heard there: Apple lost the words before it, the reader didn't.)
-            let ahead = ((pos + 1)..<min(words.count, pos + 4)).contains { same(h, $0) || startsWord(h, $0) }
-            // Plainly another word of the du'a, more than the word written: the reader's. (Apple's
-            // slips are words of its own: «أبنائك» for «فناء».)
-            let own = Self.overlap(h, words[pos].n)
-            let other = (max(0, pos - 80)..<min(words.count, pos + 80))
-                .filter { !words[$0].opt && words[$0].n != words[pos].n }
-                .map { Self.overlap(h, words[$0].n) }.max() ?? 0
-            if h.count >= 4 && !ahead && other >= 0.75 && other > own + 0.15 { return false }
-        }
+        // A du'a with «تجاوز الكلمات غير المسموعة» off: a red word was heard as another word.
+        // It passes only as the recogniser's slip for it (heard like it, then the two words after
+        // it), or when what was heard there is one of the next two words (the recogniser lost one
+        // or two; «تجاوز» off lets that many go). Else
+        // the reader is held at it until they read it again, as in strict recitation.
+        // (Not if a word heard there was taken for one read before: «وبقوتك» said for «وبجبروتك».)
+        let holdRed = !quran && !autoSkip && words[pos].state == .bad
+            && !(!(recentAt == pos && (badAt ?? -9) - recentK == 1) && heardAtErr[pos].map { h in ((pos + 1)..<min(words.count, pos + 3)).contains { same(h, $0) } } == true)
         // One word misheard in its place ("ومن" for "وابن") and the next two heard right
         // ("سيد الوصي…"): move on now. The reader sees the red word and may stop, so waiting
         // for more words would leave both waiting. In strict recitation only a short word, or
@@ -667,7 +654,7 @@ final class Session: ObservableObject {
             return true
         }
         // Strict recitation passes over nothing more: the reader is held at the word.
-        if strict { return false }
+        if strict || holdRed { return false }
         // Three new heard words that are, word for word, the text one to three words ahead
         // ("قد في الحمل وقد خاب من" for «قد أفلح من زكاها وقد خاب من»): the recogniser lost a
         // word or two and the reader went on. Waiting for five made the reader stop at the red
@@ -1014,6 +1001,7 @@ final class Session: ObservableObject {
                 break
             } else if let r = recent(heard) {
                 rp = r
+                if heard.count >= 4 && !sim(heard, words[pos].n) { recentAt = pos; recentK = k }
                 consumed = k + 1; k += 1
                 message = "أنتظر الكلمة المطلوبة…"
             } else {
