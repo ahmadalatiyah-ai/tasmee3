@@ -125,6 +125,18 @@ final class TilawaFeed {
         cur = (start ?? 0) - 1; curSaid = true
     }
 
+    /// After a stop at word `at`, the line Tilawa follows the reader from again: there, as the
+    /// reader goes back a little to read again; the line before when the word is among the first
+    /// of its line. Followed from the start of the text, Tilawa took the reader going back for
+    /// like words further back («السلام عليك يا» comes again and again in زيارة عاشوراء) and lost
+    /// them there.
+    static func lineToRestart(_ words: [Word], at: Int) -> Int {
+        guard at < words.count else { return 0 }
+        let seg = words[at].seg
+        let k = words[..<at].filter { $0.seg == seg && !$0.opt }.count
+        return k < 3 && seg > 0 ? seg - 1 : seg
+    }
+
     /// The surah the reader is in (to start Tilawa again on the next one, in a juz').
     var surah: Int? { cur.flatMap { $0 >= 0 && $0 < refOf.count ? refOf[$0].surah : nil } }
 
@@ -298,7 +310,10 @@ final class TilawaFeed {
                     // A du'a: words Tilawa matched the voice to, or took for like words further on,
                     // were read; of the rest at most `duaFill`. Past that the reader said something
                     // else, or left words out: what was read up to there, then `Session` stops.
-                    let unmatched = (i...j).filter { !aligned.contains($0) && !g.seen.contains(Self.key(groups[$0])) }
+                    // (Words before the one `Session` waits for were read already: going over them
+                    // again, or not, changes nothing.)
+                    let wanted = expected.map { groupAt[min(max($0(), 0), groupAt.count - 1)] } ?? i
+                    let unmatched = (max(i, wanted)..<(j + 1)).filter { !aligned.contains($0) && !g.seen.contains(Self.key(groups[$0])) }
                     // Words Tilawa heard further on, none of them any of these: the reader said them
                     // in place of these, so a word of these not matched was said otherwise, not lost.
                     // (If some are, Tilawa took the reader's words for like words there and lost them.)
