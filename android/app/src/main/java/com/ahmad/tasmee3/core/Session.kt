@@ -539,8 +539,42 @@ class Session {
      * two for a short): in «وسعت كل شيء وبسلطانك الذي» the
      * first three were read in their own place.
      */
+    /** How much two words share: letters of the shorter found in the longer, over the longer's
+     *  length, a leading «و» and «ال» set aside. */
+    private fun overlap(a0: String, b0: String): Double {
+        fun core(w0: String): String {
+            var w = w0
+            if (w.startsWith("و") && w.length > 3) w = w.drop(1)
+            if (w.startsWith("ال") && w.length > 3) w = w.drop(2)
+            return w
+        }
+        val a = core(a0); val b = core(b0)
+        if (a.isEmpty() || b.isEmpty()) return 0.0
+        val pool = (if (a.length >= b.length) a else b).toMutableList()
+        var hit = 0
+        for (c in (if (a.length >= b.length) b else a)) { val x = pool.indexOf(c); if (x >= 0) { pool.removeAt(x); hit++ } }
+        return hit.toDouble() / maxOf(a.length, b.length)
+    }
+
     private fun resyncPastMissedWord(list: List<String>, k: Int, final: Boolean): Boolean {
         if (k >= list.size) return false
+        // A du'a: a word heard at the red word that is plainly another word («وبجبروتك» for
+        // «وبعظمتك») is the reader's slip, not the recogniser's: the reader is held there until
+        // they read it again. Judged by what was heard when the word went red (the recogniser
+        // revises it after); a word just ahead heard there means it lost the words before it.
+        val b0 = badAt
+        if (!quran && !autoSkip && words[pos].state == WState.BAD && b0 != null && b0 < list.size) {
+            var h = heardAtErr[pos] ?: AR.norm(list[b0])
+            if (h.length <= 3 && b0 + 1 < list.size && !same(AR.norm(list[b0 + 1]), pos + 1)) h += AR.norm(list[b0 + 1])
+            val ahead = ((pos + 1) until minOf(words.size, pos + 4)).any { same(h, it) || startsWord(h, it) }
+            // Plainly another word of the du'a, more than the word written: the reader's. (Apple's
+            // slips are words of its own: «أبنائك» for «فناء».)
+            val own = overlap(h, words[pos].n)
+            val other = (maxOf(0, pos - 80) until minOf(words.size, pos + 80))
+                .filter { !words[it].opt && words[it].n != words[pos].n }
+                .maxOfOrNull { overlap(h, words[it].n) } ?: 0.0
+            if (h.length >= 4 && !ahead && other >= 0.75 && other > own + 0.15) return false
+        }
         // One word misheard in its place ("ومن" for "وابن") and the next two heard right
         // ("سيد الوصي…"): move on now. The reader sees the red word and may stop, so waiting
         // for more words would leave both waiting. In strict recitation only a short word, or

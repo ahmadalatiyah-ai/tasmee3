@@ -545,6 +545,23 @@ final class Session: ObservableObject {
         return hit * 10 >= min(h.count, e.count) * 6
     }
 
+    /// How much two words share: letters of the shorter found in the longer, over the longer's
+    /// length, a leading «و» and «ال» set aside.
+    static func overlap(_ a0: String, _ b0: String) -> Double {
+        func core(_ w: String) -> String {
+            var w = Substring(w)
+            if w.hasPrefix("و") && w.count > 3 { w = w.dropFirst() }
+            if w.hasPrefix("ال") && w.count > 3 { w = w.dropFirst(2) }
+            return String(w)
+        }
+        let a = core(a0), b = core(b0)
+        guard !a.isEmpty, !b.isEmpty else { return 0 }
+        var pool = Array(a.count >= b.count ? a : b)
+        var hit = 0
+        for c in (a.count >= b.count ? b : a) { if let x = pool.firstIndex(of: c) { pool.remove(at: x); hit += 1 } }
+        return Double(hit) / Double(max(a.count, b.count))
+    }
+
     /// `a` then `b` are two words in a row of the text after the red word at `pos`.
     private func readsAhead(_ a: String, _ b: String) -> Bool {
         guard !a.isEmpty, !b.isEmpty, max(a.count, b.count) >= 3 else { return false }
@@ -617,6 +634,24 @@ final class Session: ObservableObject {
         // likeness of common words («التي», «كل شيء» come again and again) took a line the reader
         // left out as read.
         if exactInput && !quran && !autoSkip { return false }
+        // A du'a: a word heard at the red word that is plainly another word («وبجبروتك» for
+        // «وبعظمتك») is the reader's slip, not the recogniser's: the reader is held there until
+        // they read it again, whatever they read after it. (Apple splits a word at times:
+        // «وبر جبرتك».) Only following along («تجاوز الكلمات غير المسموعة») goes on.
+        if !quran && !autoSkip, words[pos].state == .bad, let b = badAt, b < list.count {
+            // (What it heard when the word went red: Apple revises it after, «وبجيب» to «وبيتك».)
+            var h = heardAtErr[pos] ?? AR.norm(list[b])
+            if h.count <= 3, b + 1 < list.count, !same(AR.norm(list[b + 1]), pos + 1) { h += AR.norm(list[b + 1]) }
+            // (A word just ahead heard there: Apple lost the words before it, the reader didn't.)
+            let ahead = ((pos + 1)..<min(words.count, pos + 4)).contains { same(h, $0) || startsWord(h, $0) }
+            // Plainly another word of the du'a, more than the word written: the reader's. (Apple's
+            // slips are words of its own: «أبنائك» for «فناء».)
+            let own = Self.overlap(h, words[pos].n)
+            let other = (max(0, pos - 80)..<min(words.count, pos + 80))
+                .filter { !words[$0].opt && words[$0].n != words[pos].n }
+                .map { Self.overlap(h, words[$0].n) }.max() ?? 0
+            if h.count >= 4 && !ahead && other >= 0.75 && other > own + 0.15 { return false }
+        }
         // One word misheard in its place ("ومن" for "وابن") and the next two heard right
         // ("سيد الوصي…"): move on now. The reader sees the red word and may stop, so waiting
         // for more words would leave both waiting. In strict recitation only a short word, or
