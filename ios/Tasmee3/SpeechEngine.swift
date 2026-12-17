@@ -22,6 +22,10 @@ final class SpeechEngine: NSObject, ObservableObject {
     var onClose: (() -> Void)?
     var onDeviceOnly = false
     var localeID = "ar-SA"
+    /// Apple's recogniser hears the words; off when another (Tilawa) takes the audio from `onAudio`.
+    var recognize = true
+    /// Called as the microphone is asked for: set `recognize` here.
+    var beforeStart: (() -> Void)?
 
     private var recognizer: SFSpeechRecognizer?
     private let engine = AVAudioEngine()
@@ -46,8 +50,20 @@ final class SpeechEngine: NSObject, ObservableObject {
 
     func start() {
         guard !listening, !starting else { return }
+        beforeStart?()
         starting = true
         let asked = generation
+        if !recognize {
+            AVAudioSession.sharedInstance().requestRecordPermission { granted in
+                DispatchQueue.main.async { [weak self] in
+                    guard let self = self, !self.listening, asked == self.generation else { return }
+                    self.starting = false
+                    guard granted else { self.status = "لم يُسمح بالميكروفون. فعّله من الإعدادات."; return }
+                    self.open()
+                }
+            }
+            return
+        }
         authorize { [weak self] ok in
             // Stopped (screen closed, next question) before the permission answer came.
             guard let self = self, !self.listening, asked == self.generation else { return }
@@ -92,7 +108,7 @@ final class SpeechEngine: NSObject, ObservableObject {
             self.listening = true
             LogFile.write("تشغيل الميكروفون" + (self.onDeviceOnly ? " (على الجهاز فقط)" : ""))
             self.status = "اقرأ الآن…"
-            self.beginTask()
+            if self.recognize { self.beginTask() } else { self.onTaskStart?() }
             Tone.ready()
         } catch {
             self.status = "تعذّر تشغيل الميكروفون: \(error.localizedDescription)"
@@ -109,7 +125,8 @@ final class SpeechEngine: NSObject, ObservableObject {
 
     #if DEBUG
     private func play(_ path: String) throws {
-        let f = try AVAudioFile(forReading: URL(fileURLWithPath: path))
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let f = try AVAudioFile(forReading: path.hasPrefix("/") ? URL(fileURLWithPath: path) : docs.appendingPathComponent(path))
         onOpen?(f.processingFormat)
         failStreak = 0
         listening = true
@@ -151,7 +168,7 @@ final class SpeechEngine: NSObject, ObservableObject {
     }
 
     private func beginTask() {
-        guard listening, let rec = recognizer else { return }
+        guard listening, recognize, let rec = recognizer else { return }
         generation += 1
         let gen = generation
 

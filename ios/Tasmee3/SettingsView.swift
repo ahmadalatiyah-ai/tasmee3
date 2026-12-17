@@ -43,6 +43,8 @@ struct SettingsView: View {
     @AppStorage(Pref.openShown) private var openShown = "auto"
     @AppStorage(Pref.textFont) private var textFont = "amiri"
     @AppStorage(Look.key) private var look = Look.auto.rawValue
+    @AppStorage("tilawaQuran") private var tilawaQuran = true
+    @ObservedObject private var ear = TilawaEar.shared
     @AppStorage(Tone.key) private var tone = true
     @AppStorage(Tone.errorKey) private var errorTone = false
     @AppStorage(Voice.key) private var keepVoice = true
@@ -217,6 +219,8 @@ struct SettingsView: View {
 
                     section("متقدم") {
                         VStack(spacing: 0) {
+                            toggle("محرك «تلاوة» للقرآن الكريم", tilawaNote, $tilawaQuran)
+                            divider
                             toggle("تزويد آبل بالنص المتوقع", "يساعد في التعرّف على الكلمات النادرة", $useHints)
                             divider
                             toggle("المعالجة على الجهاز فقط", "من دون إنترنت، ودقتها أقل غالباً", $onDevice)
@@ -302,6 +306,17 @@ struct SettingsView: View {
                 .background(RoundedRectangle(cornerRadius: 11).fill(on ? Theme.ink : Color.clear))
         }
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    /// Tilawa (tilawa.dev), credited as its licence asks.
+    private var tilawaNote: String {
+        let base = "يتعرّف على تلاوتك على الجهاز بدقة أعلى بكثير من آبل، ومن دون إنترنت. للقرآن فقط. من مشروع Tilawa ‏(tilawa.dev)"
+        switch ear.state {
+        case .loading(let f): return base + "\nيُنزَّل الآن (\(arNum(Int(f * 100)))٪)…"
+        case .failed: return base + "\nتعذّر تنزيله، وسيُعاد المحاولة عند التسميع القادم"
+        case .ready: return base
+        case .none: return base + "\nيُنزَّل مرة واحدة (نحو ٣٣ ميغابايت) عند أول تسميع للقرآن"
+        }
     }
 
     private func toggle(_ t: String, _ sub: String?, _ v: Binding<Bool>) -> some View {

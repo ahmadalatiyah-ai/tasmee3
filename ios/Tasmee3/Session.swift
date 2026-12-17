@@ -113,6 +113,9 @@ final class Session: ObservableObject {
     var autoSkip = false
     /// Never move past a word that wasn't heard right or revealed (only optional [ ] text).
     var strict = false
+    /// The heard words come from a recogniser that doesn't mishear (Tilawa, for the Qur'an):
+    /// a word not heard was not read, so none is passed over as a recogniser's slip.
+    var exactInput = false
     /// Title of the loaded text, so progress is only ever saved under the text it belongs to.
     private(set) var title = ""
     var consumed = 0
@@ -455,7 +458,8 @@ final class Session: ObservableObject {
     /// Find it again from the last two matched words. If the word at `pos` was marked wrong
     /// from a shifted index, and the shift put the right word back in view, take the mark off.
     private func reanchor(_ list: [String]) {
-        guard pos >= 2, pos < words.count,
+        // Tilawa's words are never revised: nothing to re-anchor.
+        guard !exactInput, pos >= 2, pos < words.count,
               words[pos - 1].state == .shown, words[pos - 2].state == .shown else { return }
         let bad = words[pos].state == .bad
         let base = bad ? (badAt ?? consumed) : consumed
@@ -878,7 +882,7 @@ final class Session: ObservableObject {
                 }
             }
 
-            if !same(heard, pos) && resyncPastMissedWord(list, k, final: final) {
+            if !exactInput, !same(heard, pos) && resyncPastMissedWord(list, k, final: final) {
                 rp = nil; badAt = nil
                 consumed = k + 1; k += 1
                 skipTrailingOptional(); checkFinish()
@@ -887,7 +891,7 @@ final class Session: ObservableObject {
             }
 
             // recogniser missed one word but heard the next two correctly
-            if !same(heard, pos) && pos + 2 < words.count {
+            if !exactInput, !same(heard, pos) && pos + 2 < words.count {
                 let h1 = k + 1 < list.count ? AR.norm(list[k + 1]) : ""
                 let h2 = k + 2 < list.count ? AR.norm(list[k + 2]) : ""
                 var rs = 0

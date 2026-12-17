@@ -3,12 +3,19 @@ options:
   bundleIdPrefix: com.ahmad
   deploymentTarget:
     iOS: "16.0"
+packages:
+  Tilawa:
+    url: https://github.com/yazinsai/tilawa
+    from: 2.3.0
 targets:
   Tasmee3:
     type: application
     platform: iOS
     sources:
       - path: Tasmee3
+    dependencies:
+      - package: Tilawa
+        product: Tilawa
     info:
       path: Info.plist
       properties:

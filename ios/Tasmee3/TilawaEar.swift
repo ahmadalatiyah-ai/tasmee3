@@ -1,0 +1,181 @@
+import Foundation
+import AVFoundation
+import Tilawa
+
+/// Recognition of the Qur'an with Tilawa (tilawa.dev: code MIT, model CC BY 4.0, credited in
+/// the settings), on the device, in place of Apple's recogniser, which gets a third of the
+/// Qur'an's words wrong. The model (about 25 MB, with the Qur'an's text about 33 MB) is
+/// downloaded once, the first time a surah is read, and kept; after that no internet is needed.
+/// Nothing is sent to Tilawa (its usage counts are turned off).
+@MainActor
+final class TilawaEar: ObservableObject {
+    static let shared = TilawaEar()
+
+    enum State: Equatable { case none, loading(Double), ready, failed(String) }
+    @Published private(set) var state: State = .none
+
+    /// Read in the settings: Tilawa for the Qur'an (on by default).
+    nonisolated static var enabled: Bool { UserDefaults.standard.object(forKey: "tilawaQuran") as? Bool ?? true }
+
+    private var tilawa: Tilawa?
+    private var session: TilawaSession?
+    private var feed: TilawaFeed?
+    private var events: Task<Void, Never>?
+    private var timer: Timer?
+    private var surah = 0
+    private var loggedLine = -1
+    private weak var reading: Session?
+    private var item: TextItem?
+    private var onWords: (([String], Bool) -> Void)?
+    private var onTaskStart: (() -> Void)?
+    /// The session audio goes to, read from the microphone's thread.
+    private nonisolated(unsafe) var sink: TilawaSession?
+    private let lock = NSLock()
+
+    var ready: Bool { state == .ready }
+
+    /// Loads the model (downloading it the first time), in the background.
+    func prepare() {
+        guard tilawa == nil, !isLoading else { return }
+        state = .loading(0)
+        LogFile.write("تلاوة: تحميل المحرك")
+        var options = TilawaOptions(tier: .lite, telemetry: false) { p in
+            Task { @MainActor in TilawaEar.shared.progress(p.fraction) }
+        }
+        options.cacheDirectory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("tilawa")
+        Task {
+            do {
+                let t = try await Tilawa.create(options)
+                self.tilawa = t
+                self.state = .ready
+                LogFile.write("تلاوة: جاهز (\(t.model.id))")
+            } catch {
+                self.state = .failed(error.localizedDescription)
+                LogFile.write("تلاوة: تعذّر التحميل: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    private var isLoading: Bool { if case .loading = state { return true } else { return false } }
+    private func progress(_ f: Double) { if isLoading { state = .loading(f) } }
+
+    /// For each line of a Qur'an text: its surah and ayah (0 for a basmala).
+    static func refs(_ item: TextItem) -> [(surah: Int, ayah: Int)]? {
+        guard let marks = item.marks else { return nil }
+        let surahs = Catalog.quran().filter { $0.part == nil }
+        if item.part == nil {
+            guard let n = surahs.firstIndex(where: { $0.title == item.title }) else { return nil }
+            return marks.map { (n + 1, $0) }
+        }
+        var n = 0
+        var out: [(Int, Int)] = []
+        for (i, m) in marks.enumerated() {
+            if let h = item.heads?[i], !h.isEmpty, let k = surahs.firstIndex(where: { $0.title == h }) { n = k + 1 }
+            out.append((n, m))
+        }
+        return n == 0 ? nil : out
+    }
+
+    /// Starts following the reader of `item` from where `reading` is.
+    func start(_ reading: Session, _ item: TextItem, onWords: @escaping ([String], Bool) -> Void, onTaskStart: @escaping () -> Void) {
+        self.reading = reading; self.item = item
+        self.onWords = onWords; self.onTaskStart = onTaskStart
+        reading.exactInput = true
+        begin()
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { _ in
+            Task { @MainActor in TilawaEar.shared.tick() }
+        }
+    }
+
+    private func begin() {
+        guard let t = tilawa, let reading, let item, let refs = Self.refs(item), !reading.words.isEmpty else { return }
+        let at = min(reading.pos, reading.words.count - 1)
+        let line = reading.words[at].seg
+        guard line < refs.count else { return }
+        let s = refs[line].surah
+        let ayahs = refs.filter { $0.surah == s && $0.ayah > 0 }.map(\.ayah)
+        guard let last = ayahs.max(), let first = ayahs.min() else { return }
+        let from = max(first, refs[line].ayah)
+        surah = s
+        let f = TilawaFeed(words: reading.words, refs: refs, from: at)
+        f.onWords = { [weak self] w, fin in self?.onWords?(w, fin) }
+        f.onTaskStart = { [weak self] in self?.onTaskStart?() }
+        feed = f
+        onTaskStart?()
+        LogFile.write("تلاوة: بدء سورة \(s) من الآية \(from) إلى \(last)")
+        Task {
+            do {
+                let ts = try await t.startMemorization(Passage(surah: s, fromAyah: from, toAyah: last))
+                guard self.feed === f else { ts.dispose(); return }
+                self.session = ts
+                self.setSink(ts)
+                self.events = Task { [weak self] in
+                    do {
+                        for try await e in ts.events { self?.handle(e, f) }
+                    } catch {
+                        LogFile.write("تلاوة: انقطع: \(error.localizedDescription)")
+                    }
+                }
+            } catch {
+                LogFile.write("تلاوة: تعذّر البدء: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    private func handle(_ e: TilawaEvent, _ f: TilawaFeed) {
+        guard f === feed else { return }
+        let before = f.log.count
+        switch e {
+        case .position(let p):
+            if let w = p.observed.first?.word {
+                f.position(.init(surah: w.surah, ayah: w.ayah, word: w.word), locked: p.state == .locked, timeMs: p.timeMs)
+            }
+        case .checker(let c):
+            f.checker(id: c.id, .init(surah: c.location.surah, ayah: c.location.ayah, word: c.location.word),
+                      state: c.state.rawValue, kind: c.errorClass.rawValue)
+        default: break
+        }
+        for line in f.log.dropFirst(before) { LogFile.write("تلاوة: \(line)") }
+        if let r = reading, r.pos < r.words.count, r.words[r.pos].seg != loggedLine {
+            loggedLine = r.words[r.pos].seg
+            LogFile.write("تلاوة: الموضع \(r.pos)، السطر \(loggedLine)، أخطاء \(r.errs)")
+        }
+        nextSurah()
+    }
+
+    /// In a juz': the reader reached the next surah, which Tilawa follows in a session of its own.
+    private func nextSurah() {
+        guard let reading, let item, let refs = Self.refs(item), reading.pos < reading.words.count else { return }
+        let seg = reading.words[reading.pos].seg
+        guard seg < refs.count, refs[seg].surah != surah, refs[seg].surah != 0 else { return }
+        end()
+        begin()
+    }
+
+    private func tick() { feed?.tick() }
+
+    private func setSink(_ s: TilawaSession?) { lock.lock(); sink = s; lock.unlock() }
+
+    /// From the microphone's thread.
+    nonisolated func push(_ buffer: AVAudioPCMBuffer) {
+        lock.lock(); let s = sink; lock.unlock()
+        s?.pushAudio(buffer)
+    }
+
+    private func end() {
+        setSink(nil)
+        feed?.finish()
+        feed = nil
+        events?.cancel(); events = nil
+        if let s = session { session = nil; Task { _ = try? await s.end(); s.dispose() } }
+    }
+
+    func stop() {
+        timer?.invalidate(); timer = nil
+        end()
+        reading?.exactInput = false
+        reading = nil; item = nil
+    }
+}
