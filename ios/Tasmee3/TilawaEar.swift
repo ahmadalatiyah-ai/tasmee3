@@ -129,6 +129,7 @@ final class TilawaEar: ObservableObject {
         let f = TilawaFeed(words: reading.words, refs: refs, from: at)
         f.onWords = { [weak self] w, fin in self?.onWords?(w, fin) }
         f.onTaskStart = { [weak self] in self?.onTaskStart?() }
+        f.expected = { [weak reading] in reading?.pos ?? -1 }
         feed = f
         onTaskStart?()
         LogFile.write(s > 114 ? "تلاوة: بدء «\(item.title)» من السطر \(from) إلى \(last)" : "تلاوة: بدء سورة \(s) من الآية \(from) إلى \(last)")
@@ -156,8 +157,10 @@ final class TilawaEar: ObservableObject {
         let before = f.log.count
         switch e {
         case .position(let p):
-            if let w = p.observed.first?.word {
-                f.position(.init(surah: w.surah, ayah: w.ayah, word: w.word), locked: p.state == .locked, timeMs: p.timeMs)
+            if let o = p.observed.first {
+                let w = o.word, s = o.span.start
+                f.position(.init(surah: w.surah, ayah: w.ayah, word: w.word), start: .init(surah: s.surah, ayah: s.ayah, word: s.word),
+                           locked: p.state == .locked, timeMs: p.timeMs)
             }
         case .checker(let c):
             f.checker(id: c.id, .init(surah: c.location.surah, ayah: c.location.ayah, word: c.location.word),
@@ -181,7 +184,12 @@ final class TilawaEar: ObservableObject {
         begin()
     }
 
-    private func tick() { feed?.tick() }
+    private func tick() {
+        guard let f = feed else { return }
+        let before = f.log.count
+        f.tick()
+        for line in f.log.dropFirst(before) { LogFile.write("تلاوة: \(line)") }
+    }
 
     private func setSink(_ s: TilawaSession?) { lock.lock(); sink = s; lock.unlock() }
 
