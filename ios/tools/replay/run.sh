@@ -32,5 +32,7 @@ while (( $# )); do
   esac
 done
 : > $build/stdout.txt
-open -W --stdout $build/stdout.txt --stderr $build/stderr.txt $app --args $args
+envs=()
+[[ -n $TASMEE3_PARTIALS ]] && envs=(--env TASMEE3_PARTIALS=${TASMEE3_PARTIALS:A})
+open -W $envs --stdout $build/stdout.txt --stderr $build/stderr.txt $app --args $args
 cat $build/stdout.txt

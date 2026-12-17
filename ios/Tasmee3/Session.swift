@@ -480,7 +480,11 @@ final class Session: ObservableObject {
         if base <= list.count && sim(AR.norm(list[base - 1]), words[pos - 1].n) { return }
         for d in [-1, 1, -2, 2, -3, 3, -4, -5, -6, -7, -8] where fits(base + d) {
             if bad {
-                guard d < 0 else { return }
+                // Only when the shift brings the right word itself into view: a shift alone took
+                // the red mark off, and the next heard word put it back, over and over (the word
+                // blinked red and the reader thought the app had gone back).
+                let j = base + d
+                guard d < 0, j < list.count, sim(AR.norm(list[j]), words[pos].n) else { return }
                 words[pos].state = .hidden
                 errs = errsBeforeBad; errAt.remove(errPos)
                 badAt = nil; rp = nil
