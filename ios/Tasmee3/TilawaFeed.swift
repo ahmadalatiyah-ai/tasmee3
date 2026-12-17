@@ -35,6 +35,9 @@ final class TilawaFeed {
     /// Tilawa's doubts about words, by its id for each (one id may change its kind).
     private struct Doubt { var at: Int, state: String, kind: String, since: Date }
     private var doubts: [String: Doubt] = [:]
+    /// Doubts about a reading the reader has since gone back over: the word is heard again
+    /// (Tilawa gives a new id if it is wrong again).
+    private var spent: Set<String> = []
 
     /// The reader went on past words Tilawa didn't follow them through: `prev` is the word they
     /// were on (not yet taken), `from...to` the words gone past. Taken as read unless Tilawa
@@ -43,7 +46,7 @@ final class TilawaFeed {
     private var gap: Gap?
     private var queue: [Int] = []
 
-    static let wrong = "ززززز"
+    static let wrong = Session.unheard
     static let taskLength = 30
     /// A word the reader stayed on this long (audio ms) before going back was read.
     static let dwell = 350.0
@@ -115,6 +118,14 @@ final class TilawaFeed {
                 // back in at the second word of the ayah or later («ما ودعك» heard from «ودعك»),
                 // so the words before it in that ayah are taken as read too, unless doubted.
                 if !curSaid, timeMs - curAt >= Self.dwell { say(c) }
+                // Doubts about the words read again are for the earlier reading of them: back
+                // before the word, or back to it after staying past it a while (not Tilawa
+                // wavering between two words).
+                let deliberate = timeMs - curAt >= 1000
+                for (id, d) in doubts where d.at > i || (d.at == i && c > i && deliberate) {
+                    doubts[id] = nil; spent.insert(id)
+                    note("قراءة جديدة لـ \(refOf[d.at].ayah):\(refOf[d.at].word)")
+                }
                 let r0 = refOf[i]
                 // (A back-gap still waiting was Tilawa's passing guess: this one replaces it.)
                 if gap?.back == true { queue.removeAll { $0 >= i }; gap = nil }
@@ -131,7 +142,7 @@ final class TilawaFeed {
     /// state: suspected, confirmed, resolved, uncertain.
     func checker(id: String, _ r: Ref, state: String, kind: String, now: Date = Date()) {
         defer { settle(now) }
-        guard let i = at(r) else { return }
+        guard let i = at(r), !spent.contains(id) else { return }
         let old = doubts[id]
         doubts[id] = Doubt(at: i, state: state, kind: kind, since: old?.since ?? now)
         if old?.state != state || old?.kind != kind { note("شك عند \(r.ayah):\(r.word): \(kind) \(state)") }
