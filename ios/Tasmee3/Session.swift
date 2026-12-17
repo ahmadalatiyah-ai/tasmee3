@@ -394,6 +394,16 @@ final class Session: ObservableObject {
         checkFinish()
     }
 
+    /// Takes back the words from `p` on, passed a moment ago: something was said before word
+    /// `p` that isn't in the text (Tilawa tells it only once the reader is past it). The next
+    /// word heard wrong then stops the reader at `p`.
+    func back(to p: Int) {
+        guard p >= 0, p < pos, pos - p <= 12, words[p..<pos].allSatisfy({ ($0.state == .shown || $0.state == .skipped) && !$0.prior }) else { return }
+        for q in p..<pos { words[q].state = .hidden }
+        pos = p; rp = nil
+        logEvent("رجوع إلى «\(words[p].txt)» (\(p)): قيلت قبلها كلمة ليست في النص")
+    }
+
     /// Words read so far that need another look: wrong, unheard or revealed (by `id`).
     var weakIDs: [Int] {
         words.prefix(pos).filter { !$0.opt && (errAt.contains($0.id) || $0.state == .missed || $0.revealed) }.map(\.id)

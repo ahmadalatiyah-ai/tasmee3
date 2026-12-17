@@ -18,6 +18,8 @@ final class TilawaFeed {
     /// in its place. The same words come again and again («التي», «كل شيء»), and `Session`,
     /// which knows words and not places, took «التي» of one line for «التي» of the next.
     var expected: (() -> Int)?
+    /// Takes `Session` back to word `p` (`Session.back(to:)`).
+    var onBack: ((Int) -> Void)?
     /// For each word of `Session`'s text, the group it is in (optional text: the next group).
     private var groupAt: [Int] = []
     var onTaskStart: (() -> Void)?
@@ -62,7 +64,7 @@ final class TilawaFeed {
     /// wrong only if confirmed; what comes after waits with it. In the Qur'an a doubt is enough.
     private let holdDoubts: Bool
     private var hold: (i: Int, since: Date)?
-    static let holdWait = 4.0
+    static let holdWait = 3.0   // Tilawa confirms a real slip within ~2.8 s (du'a recordings)
     /// Words Tilawa matched the reader's voice to in its latest reading (its span: from where
     /// it follows the reader to where they are), whatever word it reported.
     private var aligned: Set<Int> = []
@@ -125,18 +127,6 @@ final class TilawaFeed {
         cur = (start ?? 0) - 1; curSaid = true
     }
 
-    /// After a stop at word `at`, the line Tilawa follows the reader from again: there, as the
-    /// reader goes back a little to read again; the line before when the word is among the first
-    /// of its line. Followed from the start of the text, Tilawa took the reader going back for
-    /// like words further back («السلام عليك يا» comes again and again in زيارة عاشوراء) and lost
-    /// them there.
-    static func lineToRestart(_ words: [Word], at: Int) -> Int {
-        guard at < words.count else { return 0 }
-        let seg = words[at].seg
-        let k = words[..<at].filter { $0.seg == seg && !$0.opt }.count
-        return k < 3 && seg > 0 ? seg - 1 : seg
-    }
-
     /// The surah the reader is in (to start Tilawa again on the next one, in a juz').
     var surah: Int? { cur.flatMap { $0 >= 0 && $0 < refOf.count ? refOf[$0].surah : nil } }
 
@@ -177,6 +167,10 @@ final class TilawaFeed {
                     // the words gone past: it passed through it on the way to like words further on.)
                     if holdDoubts, !curSaid, c >= 0, timeMs - curAt < Self.brief {
                         gap = Gap(prev: nil, from: c, to: i - 1, since: now); aligned.remove(c)
+                    } else if holdDoubts {
+                        // (The word it stayed on was read: shown now, not after the jump is judged.)
+                        if !curSaid, c >= 0 { say(c) }
+                        gap = Gap(prev: nil, from: c + 1, to: i - 1, since: now)
                     } else {
                         gap = Gap(prev: curSaid || c < 0 ? nil : c, from: c + 1, to: i - 1, since: now)
                     }
@@ -237,6 +231,14 @@ final class TilawaFeed {
         let old = doubts[id]
         doubts[id] = Doubt(at: i, state: state, kind: kind, since: old?.since ?? now)
         if old?.state != state || old?.kind != kind { note("شك عند \(r.ayah):\(r.word): \(kind) \(state)") }
+        // A word said before word i that isn't in the du'a («اللهم» before «يا أبا عبد الله»):
+        // Tilawa is sure of it only after the reader went on. Back to the word, and stop there.
+        if holdDoubts, kind == "added_word", state == "confirmed", old?.state != "confirmed",
+           let e = expected?(), e > 0, e <= groupAt.count, let w = groupAt.firstIndex(of: i), w < e, e - w <= 12 {
+            note("كلمة زائدة قبل \(groups[i].joined(separator: " "))")
+            onBack?(w)
+            push([Self.wrong])
+        }
     }
 
     /// Called every fraction of a second: the word the reader stopped on, before a pause.
@@ -340,18 +342,25 @@ final class TilawaFeed {
     }
 
     private var holdStart = false
+    /// (A word said before the word, «اللهم» before «يا أبا عبد الله», is a doubt about it too.)
     private func doubted(_ i: Int) -> Bool {
-        doubts.values.contains { $0.at == i && $0.state == "suspected" && ($0.kind == "wrong_word" || $0.kind == "omitted_word") }
+        doubts.values.contains { $0.at == i && $0.state == "suspected" && ($0.kind == "wrong_word" || $0.kind == "omitted_word" || $0.kind == "added_word") }
     }
     private func confirmed(_ i: Int) -> Bool {
-        doubts.values.contains { $0.at == i && $0.state == "confirmed" && ($0.kind == "wrong_word" || $0.kind == "omitted_word") }
+        doubts.values.contains { $0.at == i && $0.state == "confirmed" && ($0.kind == "wrong_word" || $0.kind == "omitted_word" || $0.kind == "added_word") }
     }
+    /// A word added before word `i` that Tilawa still holds to after a while (it drops the ones
+    /// it raised by mistake within a moment): read wrong, though it never confirms it.
+    private func addedStill(_ i: Int, _ now: Date) -> Bool {
+        doubts.values.contains { $0.at == i && $0.state == "suspected" && $0.kind == "added_word" && now.timeIntervalSince($0.since) >= Self.addedWait }
+    }
+    static let addedWait = 1.5
 
     /// The held word, once its doubt is settled or has waited long enough; then what waited.
     private func release(_ now: Date, force: Bool = false) {
         guard var h = hold else { return }
         if holdStart { h.since = now; hold = h; holdStart = false }
-        let bad = confirmed(h.i)
+        let bad = confirmed(h.i) || ((force || now.timeIntervalSince(min(doubts.values.filter { $0.at == h.i }.map(\.since).min() ?? h.since, h.since)) >= Self.holdWait) && addedStill(h.i, now))
         // (Waited from when Tilawa raised the doubt: words doubted one after another don't wait in turn.)
         let raised = doubts.values.filter { $0.at == h.i }.map(\.since).min() ?? h.since
         guard force || bad || !doubted(h.i) || now.timeIntervalSince(min(raised, h.since)) >= Self.holdWait else { return }
