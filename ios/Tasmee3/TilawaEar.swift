@@ -16,6 +16,14 @@ final class TilawaEar: ObservableObject {
 
     /// Read in the settings: Tilawa for the Qur'an (on by default).
     nonisolated static var enabled: Bool { UserDefaults.standard.object(forKey: "tilawaQuran") as? Bool ?? true }
+    /// Read in the settings: Tilawa for du'a and ziyarat too (on trial, off by default).
+    nonisolated static var duaEnabled: Bool { UserDefaults.standard.bool(forKey: "tilawaDua") }
+
+    /// The text besides the Qur'an that Tilawa was given with it (TilawaText), if any: one at a
+    /// time, since many ziyarat share their phrases and Tilawa loses its place among them.
+    private var dua: TextItem?
+    /// What Tilawa is wanted for, while it loads: to load again if that changed meanwhile.
+    private var wanted: TextItem?
 
     private var tilawa: Tilawa?
     private var session: TilawaSession?
@@ -34,22 +42,33 @@ final class TilawaEar: ObservableObject {
 
     var ready: Bool { state == .ready }
 
-    /// Loads the model (downloading it the first time), in the background.
-    func prepare() {
-        guard tilawa == nil, !isLoading else { return }
+    /// Loads the model (downloading it the first time), in the background: with `item`'s text
+    /// when it is a du'a or ziyara Tilawa is to hear; loaded again for another one.
+    func prepare(_ item: TextItem? = nil) {
+        let want = item.flatMap { $0.marks == nil && Self.duaEnabled ? $0 : nil }
+        wanted = want
+        if let t = tilawa {
+            guard let want, want.title != dua?.title || want.lines != dua?.lines, session == nil else { return }
+            tilawa = nil; dua = nil; state = .none
+            Task { await t.dispose() }
+        }
+        guard !isLoading else { return }
         state = .loading(0)
-        LogFile.write("تلاوة: تحميل المحرك")
+        LogFile.write("تلاوة: تحميل المحرك" + (want.map { " مع «\($0.title)»" } ?? ""))
         var options = TilawaOptions(tier: .lite, telemetry: false) { p in
             Task { @MainActor in TilawaEar.shared.progress(p.fraction) }
         }
         options.cacheDirectory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("tilawa")
+        if let want { options.extraAyahs = TilawaText.ayahs([want]) }
         Task {
             do {
                 let t = try await Tilawa.create(options)
+                self.dua = want
                 self.tilawa = t
                 self.state = .ready
                 LogFile.write("تلاوة: جاهز (\(t.model.id))")
+                if let w = self.wanted, w.title != want?.title { self.prepare(w) }
             } catch {
                 self.state = .failed(error.localizedDescription)
                 LogFile.write("تلاوة: تعذّر التحميل: \(error.localizedDescription)")
@@ -60,8 +79,16 @@ final class TilawaEar: ObservableObject {
     private var isLoading: Bool { if case .loading = state { return true } else { return false } }
     private func progress(_ f: Double) { if isLoading { state = .loading(f) } }
 
+    /// For each line of a text Tilawa follows: its surah and ayah (0 for a basmala).
+    func refs(_ item: TextItem) -> [(surah: Int, ayah: Int)]? {
+        if item.marks == nil, let d = dua, d.title == item.title, d.lines == item.lines {
+            return d.lines.indices.map { (TilawaText.firstSurah, $0 + 1) }
+        }
+        return Self.quranRefs(item)
+    }
+
     /// For each line of a Qur'an text: its surah and ayah (0 for a basmala).
-    static func refs(_ item: TextItem) -> [(surah: Int, ayah: Int)]? {
+    static func quranRefs(_ item: TextItem) -> [(surah: Int, ayah: Int)]? {
         guard let marks = item.marks else { return nil }
         let surahs = Catalog.quran().filter { $0.part == nil }
         if item.part == nil {
@@ -90,7 +117,7 @@ final class TilawaEar: ObservableObject {
     }
 
     private func begin() {
-        guard let t = tilawa, let reading, let item, let refs = Self.refs(item), !reading.words.isEmpty else { return }
+        guard let t = tilawa, let reading, let item, let refs = refs(item), !reading.words.isEmpty else { return }
         let at = min(reading.pos, reading.words.count - 1)
         let line = reading.words[at].seg
         guard line < refs.count else { return }
@@ -104,7 +131,7 @@ final class TilawaEar: ObservableObject {
         f.onTaskStart = { [weak self] in self?.onTaskStart?() }
         feed = f
         onTaskStart?()
-        LogFile.write("تلاوة: بدء سورة \(s) من الآية \(from) إلى \(last)")
+        LogFile.write(s > 114 ? "تلاوة: بدء «\(item.title)» من السطر \(from) إلى \(last)" : "تلاوة: بدء سورة \(s) من الآية \(from) إلى \(last)")
         Task {
             do {
                 let ts = try await t.startMemorization(Passage(surah: s, fromAyah: from, toAyah: last))
@@ -147,7 +174,7 @@ final class TilawaEar: ObservableObject {
 
     /// In a juz': the reader reached the next surah, which Tilawa follows in a session of its own.
     private func nextSurah() {
-        guard let reading, let item, let refs = Self.refs(item), reading.pos < reading.words.count else { return }
+        guard let reading, let item, let refs = refs(item), reading.pos < reading.words.count else { return }
         let seg = reading.words[reading.pos].seg
         guard seg < refs.count, refs[seg].surah != surah, refs[seg].surah != 0 else { return }
         end()

@@ -5,8 +5,7 @@ options:
     iOS: "16.0"
 packages:
   Tilawa:
-    url: https://github.com/yazinsai/tilawa
-    from: 2.3.0
+    path: Vendor/Tilawa
 targets:
   Tasmee3:
     type: application
