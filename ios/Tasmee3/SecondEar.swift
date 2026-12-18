@@ -109,9 +109,16 @@ final class SecondEar {
                   ops[(k - before)..<k].allSatisfy({ $0.kind == 0 }), ops[(e + 1)...(e + after)].allSatisfy({ $0.kind == 0 }) else { continue }
             let w = text[ti[0]], x = hj.map { heard[$0] }.joined()
             // (Cut off: the start of the word, some of its letters in order, or «ال» and a letter.)
-            guard w.count >= 3, x.count >= 3, !w.hasPrefix(x), !core(w).hasPrefix(core(x)),
-                  !within(x, w), !(x.hasPrefix("ال") && x.count <= 3) else { continue }
-            let a = sound(core(w)), b = sound(core(x))
+            // (Or the word read on into the next: «وإذِ استسقى» heard as «وإذا».)
+            guard w.count >= 3, x.count >= 3, !w.hasPrefix(x), !core(w).hasPrefix(core(x)), !x.hasPrefix(w),
+                  !within(x, w), !(x.hasPrefix("ال") && x.count <= 3),
+                  !(x.count < w.count && w.hasPrefix(x.dropLast())) else { continue }
+            // (As near as the two get, with or without what may be joined to their starts: the
+            // «ال» of «أليما» isn't the article, and Apple wrote it «الأليمة».)
+            let forms = { (v: String) in Set([v, core(v)]).map { ending(sound($0)) } }
+            let (a, b) = forms(w).flatMap { p in forms(x).map { (p, $0) } }.min {
+                AR.lev($0.0, $0.1) * max($1.0.count, $1.1.count) < AR.lev($1.0, $1.1) * max($0.0.count, $0.1.count)
+            }!
             if hj.count == 1 {
                 guard AR.lev(a, b) * 2 >= max(a.count, b.count) + 1 else { continue }
             } else {
@@ -123,6 +130,9 @@ final class SecondEar {
         }
         return out
     }
+
+    /// A word's last «ه» or «ا» alike (a tanwin read as «ـة»).
+    static func ending(_ w: String) -> String { w.hasSuffix("ه") ? String(w.dropLast()) + "ا" : w }
 
     /// The letters of `x` are in `w`, in order.
     static func within(_ x: String, _ w: String) -> Bool {

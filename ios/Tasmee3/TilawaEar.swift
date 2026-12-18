@@ -40,7 +40,10 @@ final class TilawaEar: ObservableObject {
     private var lastState = ""
     private var wentBack = false
     private var loggedPos = -1
-    static let lostAfter = 8.0, lostMoves = 5, lostTries = 2
+    // (Off, `lostTries` 0: on the phone it fired just as the reader went back to say the word
+    // they were stopped at, and a word said alone to a session just started is never found:
+    // "as if the microphone were off". The feed's own rules now take the word read again.)
+    static let lostAfter = 8.0, lostMoves = 5, lostTries = 0
     private weak var reading: Session?
     private var item: TextItem?
     private var onWords: (([String], Bool) -> Void)?

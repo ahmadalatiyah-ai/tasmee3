@@ -65,6 +65,8 @@ struct CursorFrameKey: PreferenceKey {
 /// Plain holder so frame updates while scrolling don't re-render the whole text.
 final class ScrollTracker {
     var cursorFrame: CGRect?
+    /// The cursor the screen last followed.
+    var followed = 0
     var viewportHeight: CGFloat = 0
 }
 

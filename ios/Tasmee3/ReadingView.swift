@@ -436,9 +436,13 @@ struct ReadingView: View {
                 // comfortable reading zone, so the text stays still while reading a page.
                 DispatchQueue.main.async { followCursor(c, proxy: proxy) }
             }
+            // (Lines joined or apart: the screen stays where the cursor is.)
+            .onChange(of: joined) { _ in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { jump(to: session.cursor, proxy: proxy) }
+            }
             .onAppear {
-                let c = onScreen(session.cursor)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { proxy.scrollTo(c, anchor: UnitPoint(x: 0.5, y: 0.3)) }
+                tracker.followed = session.cursor
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { jump(to: session.cursor, proxy: proxy) }
             }
         }
     }
@@ -566,7 +570,23 @@ struct ReadingView: View {
             }
     }
 
+    /// Takes the screen to word `c` wherever it is. The text is laid out a part at a time, and a
+    /// word far away has no view yet to scroll to: first to the part that holds it, then to it.
+    private func jump(to c: Int, proxy: ScrollViewProxy) {
+        let w = onScreen(c)
+        let part = joined && hadith == nil
+            ? paragraphs.first { $0.1.contains { $0.contains(w) } }?.0
+            : segments.first { $0.1.contains(w) }?.0
+        if let part { proxy.scrollTo(part, anchor: .top) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { proxy.scrollTo(w, anchor: UnitPoint(x: 0.5, y: 0.25)) }
+    }
+
     private func followCursor(_ c: Int, proxy: ScrollViewProxy) {
+        // (The cursor went far: the recital started over, or the reader began at an ayah
+        // further on. The frame kept for it is the one it had where it was.)
+        let far = abs(c - tracker.followed) > 12
+        tracker.followed = c
+        if far { jump(to: c, proxy: proxy); return }
         let h = tracker.viewportHeight
         guard h > 0 else { return }
         if let f = tracker.cursorFrame, f.minY >= 0, f.maxY <= h * 0.8 { return }

@@ -284,6 +284,10 @@ final class TilawaFeed {
                 let r0 = refOf[i]
                 let first = index[Ref(surah: r0.surah, ayah: r0.ayah, word: 1)] ?? i
                 var from = min(s0 ?? sp ?? i, max(first, i - Self.gapFill))
+                // (Stopped at this word and saying it alone: nothing before it was read again, and
+                // it is taken once they stay on it, without waiting for a word after it, which at
+                // the end of an ayah may not come.)
+                if red == i, rs == i { from = i }
                 let deliberate = timeMs - curAt >= 1000
                 // The Qur'an, stopped at a word: back to it or before it is reading it again, and
                 // Tilawa's doubts from there on are for the earlier reading (it never takes back
