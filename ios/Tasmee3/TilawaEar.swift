@@ -224,7 +224,7 @@ final class TilawaEar: ObservableObject {
                 lastWord = w
                 if f.atOrPast(.init(surah: w.surah, ayah: w.ayah, word: w.word)) { waitMoves += 1 }
             }
-            if let o = p.state == .locked ? p.observed.first : p.observed.first(where: { $0.word.surah == 1 && $0.word.ayah == 1 }) {
+            if let o = p.state == .locked ? p.observed.first : (p.observed.first(where: { $0.word.surah == 1 && $0.word.ayah == 1 }) ?? p.observed.first(where: { $0.word.surah > 114 })) {
                 let w = o.word, s = o.span.start
                 f.position(.init(surah: w.surah, ayah: w.ayah, word: w.word), start: .init(surah: s.surah, ayah: s.ayah, word: s.word),
                            locked: p.state == .locked, timeMs: p.timeMs)

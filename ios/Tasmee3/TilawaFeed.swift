@@ -193,22 +193,24 @@ final class TilawaFeed {
     func position(_ r: Ref, start: Ref? = nil, locked: Bool, timeMs: Double, now: Date = Date()) {
         clock = now
         defer { settle(now) }
-        guard locked else { basmalaHint(r); return }
+        guard locked else { basmalaHint(r); startHint(r, timeMs); return }
         guard let i = at(r) else { return }
         let s0 = holdDoubts ? start.flatMap(at).map { min($0, i) } : nil
         // (The Qur'an: where the run Tilawa matched the voice to began.)
         let sp = holdDoubts ? nil : start.flatMap(at).map { min($0, i) }
         // The reader says the word they were stopped at again, without having left it: Tilawa
         // begins a new run at it. Heard again once they go on, or stay.
-        defer { if sp != nil { run = sp } }
-        if !holdDoubts, i == cur, i == red, curSaid, let sp, sp == i, redSpan != i {
+        // (`rs`: where the run began, in the Qur'an or a du'a.)
+        let rs = sp ?? s0
+        defer { if rs != nil { run = rs } }
+        if i == cur, i == red, curSaid, let rs, rs == i, redSpan != i {
             redSpan = i
             reread(from: i)
             curSaid = false; curAt = timeMs; curSince = now
         }
         if let c = cur, i < c { aligned = aligned.filter { $0 < (s0 ?? i) } }
         if let s = s0 { for k in s...i { aligned.insert(k) } } else { aligned.insert(i) }
-        if !holdDoubts { beginAnywhere(i, sp, timeMs) }
+        beginAnywhere(i, sp ?? s0, timeMs)
         let before = span
         span = (s0 ?? i)...i
         let alt = Set((before.map { Array($0) } ?? []).map { Self.key(groups[$0]) })
@@ -227,7 +229,7 @@ final class TilawaFeed {
         if let c = cur {
             if i == c + 1 {
                 // (Stopped at the word and went on: read again only if Tilawa's run takes it in.)
-                if curSaid, c == red, let sp, sp <= c, sp != redSpan { reread(from: c); curSaid = false }
+                if curSaid, c == red, let rs, rs <= c, rs != redSpan { reread(from: c); curSaid = false }
                 if !curSaid { say(c) }
             } else if i > c + 1 {
                 // Gone on past words: settled once Tilawa has had time to doubt them.
@@ -287,8 +289,8 @@ final class TilawaFeed {
                 // Tilawa's doubts from there on are for the earlier reading (it never takes back
                 // one it was sure of). Back in just after it: the word itself wasn't heard, so it
                 // stays, the first time (said wrong again, Tilawa matches nothing to it).
-                let again = !holdDoubts && red != nil && from <= red!
-                if let x = red, !holdDoubts, from <= x, x < i, (sp ?? i) > x {
+                let again = red != nil && from <= red!
+                if let x = red, from <= x, x < i, (rs ?? i) > x {
                     redTries += 1
                     if redTries < 2 { from = x + 1 }
                 }
@@ -316,7 +318,7 @@ final class TilawaFeed {
         cur = i; curAt = timeMs; curSaid = false; curSince = now; fresh = false
     }
 
-    /// The Qur'an, nothing read yet: the reader begins at any ayah, and Tilawa finds them there.
+    /// Nothing read yet: the reader begins at any ayah (or line of a du'a), and Tilawa finds them there.
     /// `Session` is taken to the start of that ayah (to where Tilawa's run began, if that is
     /// well into the ayah); the words before stay hidden and aren't counted. Not when they may
     /// have read from the top while Tilawa was finding them, and never once a word was read:
@@ -342,6 +344,17 @@ final class TilawaFeed {
             note("قراءة جديدة لـ \(refOf[d.at].ayah):\(refOf[d.at].word)")
         }
         if let x = addedStop, x >= i { addedStop = nil }
+    }
+
+    /// A du'a, at its start: Tilawa isn't sure yet where the reader is (the opening words,
+    /// «بسم الله الرحمن الرحيم», are in many texts), but one of the places it weighs is the
+    /// next words here. Taken as read, so the first words show as they are said and not seven
+    /// seconds later.
+    private func startHint(_ r: Ref, _ timeMs: Double) {
+        guard holdDoubts, fresh, !stopped, let c = cur, let i = at(r), i > c, i - c <= 3 else { return }
+        note("البداية: \(r.ayah):\(r.word)")
+        for k in (c + 1)...i { say(k) }
+        cur = i; curSaid = true; curAt = timeMs
     }
 
     /// The basmala, heard word by word before the surah's first ayah (not once that is reached).
@@ -405,7 +418,8 @@ final class TilawaFeed {
         // only two to four seconds later, when the reader is words past it. Back to the word,
         // and stop there until it is read again. (It is rarely sure of one read right: twice
         // in 53 whole recitations.)
-        if !holdDoubts, kind == "wrong_word" && (state == "confirmed" || state == "uncertain") || kind == "omitted_word" && state == "confirmed", old?.state != state,
+        // (A du'a: only what it is sure of; it doubts words read right there more often.)
+        if kind == "wrong_word" && (state == "confirmed" || !holdDoubts && state == "uncertain") || kind == "omitted_word" && state == "confirmed", old?.state != state,
            stopBack(i, "خطأ مؤكد بعد المضي") {
             doubts[id] = nil; spent.insert(id)
         }
@@ -453,6 +467,8 @@ final class TilawaFeed {
         release(now)
         // The Qur'an: Tilawa doubts a word a moment after the reader went on from it (and is sure
         // two or three seconds later). Back to it now, while they are a word or two past.
+        // (Not in a du'a: it doubts words read right there too often, a word "left out" above
+        // all; there only what it is sure of takes the reader back, seconds later.)
         if !holdDoubts, let d = doubts.values.filter({
             $0.state == "suspected" && ($0.kind == "wrong_word" || $0.kind == "omitted_word")
                 && now.timeIntervalSince($0.since) >= Self.lateWait && passed[$0.at] != nil
@@ -588,13 +604,11 @@ final class TilawaFeed {
             if i > at { push([Self.wrong]) }
         } else if isWrong {
             note("سُمعت خطأً: \(groups[i].joined(separator: " "))")
-            if !holdDoubts { red = i; redSpan = run; redTries = 0 }
+            red = i; redSpan = run; redTries = 0
             push([Self.wrong])
         } else {
-            if !holdDoubts {
-                if let e = expected?(), e < groupAt.count, groupAt[e] == i { passed[i] = clock }
-                if red == i { red = nil }
-            }
+            if !holdDoubts, let e = expected?(), e < groupAt.count, groupAt[e] == i { passed[i] = clock }
+            if red == i { red = nil }
             push(groups[i])
         }
     }
