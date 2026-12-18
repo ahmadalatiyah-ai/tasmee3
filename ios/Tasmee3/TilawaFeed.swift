@@ -266,6 +266,19 @@ final class TilawaFeed {
             addedStop = i
             push([Self.wrong])
         }
+        // The Qur'an: Tilawa is sure that a word was said wrong («يشاء» for «يريد») or left out
+        // only two to four seconds later, when the reader is words past it. Back to the word,
+        // and stop there until it is read again. (It is rarely sure of one read right: twice
+        // in 53 whole recitations.)
+        if !holdDoubts, kind == "wrong_word" || kind == "omitted_word", state == "confirmed", old?.state != "confirmed",
+           let e = expected?(), e > 0, e <= groupAt.count, let w = groupAt.firstIndex(of: i), w < e, e - w <= 12 {
+            onBack?(w)
+            guard expected?() == w else { return }
+            note("خطأ مؤكد بعد المضي: \(groups[i].joined(separator: " "))")
+            doubts[id] = nil; spent.insert(id)
+            addedStop = i
+            push([Self.wrong])
+        }
     }
 
     /// A word said after word `c` that isn't in the text: the words up to `c` were read, then
