@@ -244,7 +244,10 @@ final class Session: ObservableObject {
     }
 
     func resetProgress() {
-        for i in words.indices { words[i].state = .hidden; words[i].revealed = false; words[i].prior = false }
+        // (On a copy, set once: each change to the published list copies it, seconds for al-Baqara.)
+        var w = words
+        for i in w.indices { w[i].state = .hidden; w[i].revealed = false; w[i].prior = false }
+        words = w
         errAt.removeAll(); errPos = -1; heardAtErr.removeAll()
         pos = 0; errs = 0; rp = nil; consumed = 0; finished = false; badAt = nil; recentAt = -1
         fresh = 0; freshPos = 0
@@ -423,7 +426,9 @@ final class Session: ObservableObject {
     /// Picks up a saved reading: the words before `p` are shown as read.
     func restore(_ p: Int) {
         guard p > 0, p <= words.count else { return }
-        for q in 0..<p { words[q].state = words[q].opt ? .skipped : .shown; words[q].prior = true }
+        var w = words
+        for q in 0..<p { w[q].state = w[q].opt ? .skipped : .shown; w[q].prior = true }
+        words = w
         pos = p
         message = "أكمل من حيث توقّفت"
         checkFinish()

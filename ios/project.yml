@@ -12,6 +12,11 @@ targets:
     platform: iOS
     sources:
       - path: Tasmee3
+      # Tilawa's model and Qur'an reference (tilawa.dev, CC BY 4.0), in the app so that nothing is
+      # downloaded: a folder, as Tilawa looks for the files under these names.
+      - path: TilawaModel
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: Tilawa
         product: Tilawa

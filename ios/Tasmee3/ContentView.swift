@@ -572,6 +572,14 @@ struct ContentView: View {
             if quran || dua { ear.prepare(current) }
             speech.recognize = !((quran || dua) && ear.ready && current.flatMap(ear.refs) != nil)
         }
+        // Tilawa still loading (the first time it is downloaded, about 33 MB): listening starts
+        // once it is ready, not on Apple's recogniser meanwhile, which then gave way to it unseen.
+        speech.waitingFor = {
+            let quran = heard.session === main && main.quran && TilawaEar.enabled && current.flatMap(TilawaEar.quranRefs) != nil
+            let dua = heard.session === main && !main.quran && TilawaEar.duaEnabled && current != nil
+            guard quran || dua, case .loading(let f) = TilawaEar.shared.state else { return nil }
+            return f > 0.01 && f < 0.99 ? "يُنزَّل محرّك التلاوة… \(arNum(Int(f * 100)))٪" : "يُجهَّز محرّك التلاوة…"
+        }
         speech.onWords = { words, final in
             let session = heard.session
             session.heardNow = words.suffix(8).joined(separator: " ")
@@ -666,8 +674,9 @@ struct ContentView: View {
             session.load(t)
             session.restore(Progress.done(t.title) ? 0 : Progress.pos(t.title))
         }
-        // Tilawa is loaded with a du'a's text as it opens, to be ready when the reader starts.
+        // Tilawa is loaded as a text opens (a du'a's text with it), to be ready when the reader starts.
         if TilawaEar.duaEnabled && t.marks == nil { TilawaEar.shared.prepare(t) }
+        else if TilawaEar.enabled && TilawaEar.quranRefs(t) != nil { TilawaEar.shared.prepare() }
         withAnimation(.easeInOut(duration: 0.25)) { reading = true }
     }
 
