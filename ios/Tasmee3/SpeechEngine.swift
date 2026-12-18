@@ -24,6 +24,11 @@ final class SpeechEngine: NSObject, ObservableObject {
     var localeID = "ar-SA"
     /// Apple's recogniser hears the words; off when another (Tilawa) takes the audio from `onAudio`.
     var recognize = true
+    /// While another takes the audio, Apple's recogniser hears it too, as a second opinion
+    /// (`SecondEar`): its words go to `onSecond`, never to `onWords`. Set in `beforeStart`.
+    var wantSecond = false
+    var onSecond: (([String], Bool) -> Void)?
+    var onSecondTask: (() -> Void)?
     /// Called as the microphone is asked for: set `recognize` here.
     var beforeStart: (() -> Void)?
     /// What listening waits for before it starts (Tilawa loading), as the words to show
@@ -106,6 +111,12 @@ final class SpeechEngine: NSObject, ObservableObject {
             try session.setActive(true, options: .notifyOthersOnDeactivation)
             let input = self.engine.inputNode
             let format = input.outputFormat(forBus: 0)
+            // (The second opinion: only if the reader has already allowed it, and it is there.)
+            if !recognize {
+                recognizer = wantSecond && SFSpeechRecognizer.authorizationStatus() == .authorized
+                    ? SFSpeechRecognizer(locale: Locale(identifier: localeID)) : nil
+                if recognizer?.isAvailable != true { recognizer = nil }
+            }
             #if DEBUG
             // `-micFile reading.wav`: reads from a file instead of the microphone, for testing.
             if let path = UserDefaults.standard.string(forKey: "micFile") { try play(path); return }
@@ -122,7 +133,8 @@ final class SpeechEngine: NSObject, ObservableObject {
             self.listening = true
             LogFile.write("تشغيل الميكروفون" + (self.onDeviceOnly ? " (على الجهاز فقط)" : ""))
             self.status = "اقرأ الآن…"
-            if self.recognize { self.beginTask() } else { self.onTaskStart?() }
+            if !self.recognize { self.onTaskStart?() }
+            self.beginTask()
             Tone.ready()
         } catch {
             self.status = "تعذّر تشغيل الميكروفون: \(error.localizedDescription)"
@@ -182,11 +194,11 @@ final class SpeechEngine: NSObject, ObservableObject {
     }
 
     private func beginTask() {
-        guard listening, recognize, let rec = recognizer else { return }
+        guard listening, recognize || wantSecond, let rec = recognizer else { return }
         generation += 1
         let gen = generation
 
-        onTaskStart?()
+        if recognize { onTaskStart?() } else { onSecondTask?() }
         let req = SFSpeechAudioBufferRecognitionRequest()
         req.shouldReportPartialResults = true
         req.taskHint = .dictation
@@ -205,7 +217,7 @@ final class SpeechEngine: NSObject, ObservableObject {
                 if let result = result {
                     let words = result.bestTranscription.segments.map { $0.substring }
                     if !words.isEmpty { self.failStreak = 0 }
-                    self.onWords?(words, result.isFinal)
+                    if self.recognize { self.onWords?(words, result.isFinal) } else { self.onSecond?(words, result.isFinal) }
                     if result.isFinal { finished = true }
                 }
                 if let error = error {
@@ -218,6 +230,8 @@ final class SpeechEngine: NSObject, ObservableObject {
                     if result == nil {
                         self.failStreak += 1
                         if self.failStreak >= 3 {
+                            // (The second opinion goes quiet; the reading goes on.)
+                            if !self.recognize { self.wantSecond = false; return }
                             self.stop()
                             self.status = "التعرف على الكلام لا يعمل على هذا الجهاز الآن."
                             return

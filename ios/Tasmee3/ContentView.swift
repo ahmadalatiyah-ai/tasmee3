@@ -571,6 +571,7 @@ struct ContentView: View {
             let dua = heard.session === main && !main.quran && TilawaEar.duaEnabled && current != nil
             if quran || dua { ear.prepare(current) }
             speech.recognize = !((quran || dua) && ear.ready && current.flatMap(ear.refs) != nil)
+            speech.wantSecond = quran && !speech.recognize && SecondEar.enabled
         }
         // Tilawa still loading (the first time it is downloaded, about 33 MB): listening starts
         // once it is ready, not on Apple's recogniser meanwhile, which then gave way to it unseen.
@@ -590,6 +591,8 @@ struct ContentView: View {
                 heard.taskStarted()
             }
         }
+        speech.onSecond = { words, final in TilawaEar.shared.second(words, final) }
+        speech.onSecondTask = { TilawaEar.shared.secondTask() }
         speech.hints = { hintStrings(heard.session) }
         applySettings()
         #if DEBUG

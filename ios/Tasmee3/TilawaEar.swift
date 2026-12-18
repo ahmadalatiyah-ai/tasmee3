@@ -120,6 +120,17 @@ final class TilawaEar: ObservableObject {
         self.reading = reading; self.item = item
         self.onWords = onWords; self.onTaskStart = onTaskStart
         reading.exactInput = true
+        secondEar = nil
+        if item.marks != nil, SecondEar.enabled {
+            let e = SecondEar(words: reading.words)
+            e.pos = { [weak reading] in reading?.pos ?? 0 }
+            e.onWrong = { [weak self] i, x in
+                guard let self, let f = self.feed, f.wrong(word: i) else { return false }
+                LogFile.write("رأي ثانٍ: «\(reading.words[i].txt)» سُمعت «\(x)»")
+                return true
+            }
+            secondEar = e
+        }
         lock.lock(); recent = []; recentFrames = 0; lock.unlock()
         begin()
         timer?.invalidate()
@@ -129,6 +140,16 @@ final class TilawaEar: ObservableObject {
     }
 
     /// `again`: started afresh at the word the reader is stopped at.
+    /// Apple's recogniser, hearing the Qur'an as a second opinion (see `SecondEar`).
+    private var secondEar: SecondEar?
+    func second(_ words: [String], _ final: Bool) {
+        #if DEBUG
+        LogFile.write("آبل\(final ? " (نهائي)" : ""): \(words.suffix(7).joined(separator: " "))")
+        #endif
+        secondEar?.heard(words, final: final)
+    }
+    func secondTask() { secondEar?.taskStarted() }
+
     /// `heard`: what the microphone heard so far is given to Tilawa again (the reader began at
     /// an ayah further on: Tilawa checks their words only in a passage that starts there).
     private func begin(again: Bool = false, heard: Bool = false) {
@@ -288,6 +309,6 @@ final class TilawaEar: ObservableObject {
         timer?.invalidate(); timer = nil
         end()
         reading?.exactInput = false
-        reading = nil; item = nil
+        reading = nil; item = nil; secondEar = nil
     }
 }

@@ -45,6 +45,7 @@ struct SettingsView: View {
     @AppStorage(Look.key) private var look = Look.auto.rawValue
     @AppStorage("tilawaQuran") private var tilawaQuran = true
     @AppStorage("tilawaDua") private var tilawaDua = true
+    @AppStorage("secondEar") private var secondEar = true
     @AppStorage("testRecording") private var testRecording = false
     @ObservedObject private var ear = TilawaEar.shared
     @AppStorage(Tone.key) private var tone = true
@@ -222,6 +223,8 @@ struct SettingsView: View {
                     section("متقدم") {
                         VStack(spacing: 0) {
                             toggle("محرك «تلاوة» للقرآن الكريم", tilawaNote, $tilawaQuran)
+                            divider
+                            toggle("رأي ثانٍ في القرآن الكريم", "يستمع محرك آبل مع «تلاوة»، فإن سمع كلمةً غير كلمة النص أعادك إليها. يحتاج إلى الإنترنت", $secondEar)
                             divider
                             toggle("«تلاوة» للأدعية والزيارات (تجريبي)", "يستمع إلى الأدعية والزيارات بالمحرك نفسه بدل آبل. ما زال قيد التجربة", $tilawaDua)
                             divider
