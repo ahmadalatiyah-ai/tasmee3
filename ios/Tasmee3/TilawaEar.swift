@@ -120,6 +120,7 @@ final class TilawaEar: ObservableObject {
         self.reading = reading; self.item = item
         self.onWords = onWords; self.onTaskStart = onTaskStart
         reading.exactInput = true
+        lock.lock(); recent = []; recentFrames = 0; lock.unlock()
         begin()
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { _ in
@@ -128,7 +129,9 @@ final class TilawaEar: ObservableObject {
     }
 
     /// `again`: started afresh at the word the reader is stopped at.
-    private func begin(again: Bool = false) {
+    /// `heard`: what the microphone heard so far is given to Tilawa again (the reader began at
+    /// an ayah further on: Tilawa checks their words only in a passage that starts there).
+    private func begin(again: Bool = false, heard: Bool = false) {
         guard let t = tilawa, let reading, let item, let refs = refs(item), !reading.words.isEmpty else { return }
         let at = min(reading.pos, reading.words.count - 1)
         let line = reading.words[at].seg
@@ -145,6 +148,16 @@ final class TilawaEar: ObservableObject {
         f.onTaskStart = { [weak self] in self?.onTaskStart?() }
         f.expected = { [weak reading] in reading?.pos ?? -1 }
         f.onBack = { [weak reading] p in reading?.back(to: p) }
+        f.onBegin = { [weak self, weak reading] p in
+            guard let reading, let self else { return }
+            reading.begin(at: p)
+            guard reading.pos == p else { return }
+            Task { @MainActor in
+                guard self.feed === f else { return }
+                self.end(flush: false)
+                self.begin(heard: true)
+            }
+        }
         feed = f
         onTaskStart?()
         LogFile.write(s > 114 ? "تلاوة: بدء «\(item.title)» من السطر \(from) إلى \(last)" : "تلاوة: بدء سورة \(s) من الآية \(from) إلى \(last)")
@@ -156,7 +169,10 @@ final class TilawaEar: ObservableObject {
                                                        policy: s > 114 ? nil : SessionPolicy(confirm: .nextWord))
                 guard self.feed === f else { ts.dispose(); return }
                 self.session = ts
-                self.setSink(ts)
+                self.lock.lock()
+                if heard { for b in self.recent { ts.pushAudio(b) } }
+                self.sink = ts
+                self.lock.unlock()
                 self.events = Task { [weak self] in
                     do {
                         for try await e in ts.events { self?.handle(e, f) }
@@ -233,12 +249,31 @@ final class TilawaEar: ObservableObject {
         }
     }
 
+    /// The last seconds the microphone heard (guarded by `lock`).
+    nonisolated(unsafe) private var recent: [AVAudioPCMBuffer] = []
+    nonisolated(unsafe) private var recentFrames = 0.0
+    static let keep = 15.0
     private func setSink(_ s: TilawaSession?) { lock.lock(); sink = s; lock.unlock() }
 
     /// From the microphone's thread.
     nonisolated func push(_ buffer: AVAudioPCMBuffer) {
-        lock.lock(); let s = sink; lock.unlock()
+        // (Kept for a while: see `begin(heard:)`. The tap's buffer is the engine's to use again.)
+        let copy = AVAudioPCMBuffer(pcmFormat: buffer.format, frameCapacity: buffer.frameLength)
+        if let copy {
+            copy.frameLength = buffer.frameLength
+            let n = Int(buffer.frameLength) * Int(buffer.format.streamDescription.pointee.mBytesPerFrame)
+            for (a, b) in zip(UnsafeMutableAudioBufferListPointer(copy.mutableAudioBufferList), UnsafeMutableAudioBufferListPointer(buffer.mutableAudioBufferList)) {
+                if let d = a.mData, let s = b.mData { memcpy(d, s, min(n, Int(b.mDataByteSize))) }
+            }
+        }
+        lock.lock()
+        if let copy {
+            recent.append(copy); recentFrames += Double(copy.frameLength) / copy.format.sampleRate
+            while recentFrames > Self.keep, let f = recent.first { recentFrames -= Double(f.frameLength) / f.format.sampleRate; recent.removeFirst() }
+        }
+        let s = sink
         s?.pushAudio(buffer)
+        lock.unlock()
     }
 
     private func end(flush: Bool = true) {

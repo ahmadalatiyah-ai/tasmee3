@@ -20,6 +20,8 @@ final class TilawaFeed {
     var expected: (() -> Int)?
     /// Takes `Session` back to word `p` (`Session.back(to:)`).
     var onBack: ((Int) -> Void)?
+    /// The reader began at this word, not at the top of the text (see `beginAnywhere`).
+    var onBegin: ((Int) -> Void)?
     /// For each word of `Session`'s text, the group it is in (optional text: the next group).
     private var groupAt: [Int] = []
     var onTaskStart: (() -> Void)?
@@ -96,6 +98,8 @@ final class TilawaFeed {
     /// Nothing was heard yet in this run (Tilawa takes a while to find the reader).
     private var fresh = true
     private let stopped: Bool
+    /// The reader starts at the top of the text, with nothing read of it yet.
+    private let top: Bool
     /// A doubt that lasts this long (s) about a word just passed is taken: Tilawa raises it a
     /// moment after the reader goes on, and drops the ones raised by mistake at once.
     static let lateWait = 0.4
@@ -123,6 +127,7 @@ final class TilawaFeed {
     init(words: [Word], refs: [(surah: Int, ayah: Int)], from: Int = 0, stopped: Bool = false) {
         holdDoubts = refs.contains { $0.surah > 114 }
         self.stopped = stopped
+        top = from == 0 && !stopped
         var lineGroups: [Int: [[String]]] = [:]
         var groupOfWord: [Int: (seg: Int, k: Int)] = [:]
         var wordsOfGroup: [Int: [Int: [Int]]] = [:]
@@ -203,6 +208,7 @@ final class TilawaFeed {
         }
         if let c = cur, i < c { aligned = aligned.filter { $0 < (s0 ?? i) } }
         if let s = s0 { for k in s...i { aligned.insert(k) } } else { aligned.insert(i) }
+        if !holdDoubts { beginAnywhere(i, sp, timeMs) }
         let before = span
         span = (s0 ?? i)...i
         let alt = Set((before.map { Array($0) } ?? []).map { Self.key(groups[$0]) })
@@ -308,6 +314,24 @@ final class TilawaFeed {
             }
         }
         cur = i; curAt = timeMs; curSaid = false; curSince = now; fresh = false
+    }
+
+    /// The Qur'an, nothing read yet: the reader begins at any ayah, and Tilawa finds them there.
+    /// `Session` is taken to the start of that ayah (to where Tilawa's run began, if that is
+    /// well into the ayah); the words before stay hidden and aren't counted. Not when they may
+    /// have read from the top while Tilawa was finding them, and never once a word was read:
+    /// going on past words then is leaving them out.
+    private func beginAnywhere(_ i: Int, _ sp: Int?, _ timeMs: Double) {
+        guard top, fresh, cur == -1, expected?() == basmalaSaid else { return }
+        let s = sp ?? i
+        let first = index[Ref(surah: refOf[s].surah, ayah: refOf[s].ayah, word: 1)] ?? s
+        let to = s - first <= Self.gapFill ? first : s
+        guard to > Int(timeMs / 1000 * Self.startPace) + Self.gapFill, let w = groupAt.firstIndex(of: to) else { return }
+        onBegin?(w)
+        guard expected?() == w else { return }
+        note("بدء القراءة من \(refOf[to].ayah):\(refOf[to].word)")
+        cur = to - 1; curSaid = true
+        onTaskStart?()
     }
 
     /// The reader reads again from word `i`, having been stopped at a word from there on:

@@ -29,6 +29,7 @@ for f in try! FileManager.default.contentsOfDirectory(atPath: dir.path).filter({
     feed.onTaskStart = { s.taskStarted() }
     feed.expected = { s.pos }
     feed.onBack = { s.back(to: $0) }
+    feed.onBegin = { s.begin(at: $0) }
     let events = try! JSONSerialization.jsonObject(with: Data(contentsOf: dir.appendingPathComponent(f))) as! [[String: Any]]
     let t0 = Date(timeIntervalSince1970: 0)
     var firstErrAt: Int?
