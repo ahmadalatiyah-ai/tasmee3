@@ -38,6 +38,7 @@ final class TilawaEar: ObservableObject {
     private var waitPos = -1, waitSince = Date(), waitMoves = 0, waitTries = 0
     private var lastWord: WordRef?
     private var lastState = ""
+    private var wentBack = false
     private var loggedPos = -1
     static let lostAfter = 8.0, lostMoves = 5, lostTries = 2
     private weak var reading: Session?
@@ -164,7 +165,7 @@ final class TilawaEar: ObservableObject {
         surah = s
         let f = TilawaFeed(words: reading.words, refs: refs, from: at, stopped: again || reading.words[at].state == .bad)
         if !again { waitTries = 0 }
-        waitPos = reading.pos; waitSince = Date(); waitMoves = 0; lastWord = nil
+        waitPos = reading.pos; waitSince = Date(); waitMoves = 0; lastWord = nil; wentBack = again
         f.onWords = { [weak self] w, fin in self?.onWords?(w, fin) }
         f.onTaskStart = { [weak self] in self?.onTaskStart?() }
         f.expected = { [weak reading] in reading?.pos ?? -1 }
@@ -221,8 +222,11 @@ final class TilawaEar: ObservableObject {
             #endif
             // (Not yet sure where the reader is: only the basmala, which it hears as al-Fatiha's.)
             if p.state == .locked, let w = p.observed.first?.word, w != lastWord {
+                if let l = lastWord, l.surah == w.surah, (w.ayah, w.word) < (l.ayah, l.word) { wentBack = true }
                 lastWord = w
-                if f.atOrPast(.init(surah: w.surah, ayah: w.ayah, word: w.word)) { waitMoves += 1 }
+                // (Counted once the reader has gone back, to any word, since the place stopped
+                // moving: reading on past a stop they haven't noticed yet isn't being stuck.)
+                if f.atOrPast(.init(surah: w.surah, ayah: w.ayah, word: w.word)) { if wentBack { waitMoves += 1 } } else { wentBack = true }
             }
             if let o = p.state == .locked ? p.observed.first : (p.observed.first(where: { $0.word.surah == 1 && $0.word.ayah == 1 }) ?? p.observed.first(where: { $0.word.surah > 114 })) {
                 let w = o.word, s = o.span.start
@@ -261,7 +265,7 @@ final class TilawaEar: ObservableObject {
         for line in f.log.dropFirst(before) { LogFile.write("تلاوة: \(line)") }
         guard let r = reading, session != nil else { return }
         if r.pos != waitPos {
-            waitPos = r.pos; waitSince = Date(); waitMoves = 0; waitTries = 0
+            waitPos = r.pos; waitSince = Date(); waitMoves = 0; waitTries = 0; wentBack = false
         } else if f.begun, Date().timeIntervalSince(waitSince) >= Self.lostAfter, waitMoves >= Self.lostMoves, waitTries < Self.lostTries, r.pos < r.words.count {
             waitTries += 1
             LogFile.write("تلاوة: القارئ يقرأ والموضع \(r.pos) لا يتحرك: بدء جديد منه")
