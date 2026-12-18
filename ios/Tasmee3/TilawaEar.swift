@@ -38,6 +38,7 @@ final class TilawaEar: ObservableObject {
     private var waitPos = -1, waitSince = Date(), waitMoves = 0, waitTries = 0
     private var lastWord: WordRef?
     private var lastState = ""
+    private var wentBack = false
     private var loggedPos = -1
     static let lostAfter = 8.0, lostMoves = 5, lostTries = 2
     private weak var reading: Session?
@@ -120,6 +121,18 @@ final class TilawaEar: ObservableObject {
         self.reading = reading; self.item = item
         self.onWords = onWords; self.onTaskStart = onTaskStart
         reading.exactInput = true
+        secondEar = nil
+        if item.marks != nil, SecondEar.enabled {
+            let e = SecondEar(words: reading.words)
+            e.pos = { [weak reading] in reading?.pos ?? 0 }
+            e.onWrong = { [weak self] i, x in
+                guard let self, let f = self.feed, f.wrong(word: i) else { return false }
+                LogFile.write("رأي ثانٍ: «\(reading.words[i].txt)» سُمعت «\(x)»")
+                return true
+            }
+            secondEar = e
+        }
+        lock.lock(); recent = []; recentFrames = 0; lock.unlock()
         begin()
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { _ in
@@ -128,7 +141,19 @@ final class TilawaEar: ObservableObject {
     }
 
     /// `again`: started afresh at the word the reader is stopped at.
-    private func begin(again: Bool = false) {
+    /// Apple's recogniser, hearing the Qur'an as a second opinion (see `SecondEar`).
+    private var secondEar: SecondEar?
+    func second(_ words: [String], _ final: Bool) {
+        #if DEBUG
+        LogFile.write("آبل\(final ? " (نهائي)" : ""): \(words.suffix(7).joined(separator: " "))")
+        #endif
+        secondEar?.heard(words, final: final)
+    }
+    func secondTask() { secondEar?.taskStarted() }
+
+    /// `heard`: what the microphone heard so far is given to Tilawa again (the reader began at
+    /// an ayah further on: Tilawa checks their words only in a passage that starts there).
+    private func begin(again: Bool = false, heard: Bool = false) {
         guard let t = tilawa, let reading, let item, let refs = refs(item), !reading.words.isEmpty else { return }
         let at = min(reading.pos, reading.words.count - 1)
         let line = reading.words[at].seg
@@ -140,11 +165,21 @@ final class TilawaEar: ObservableObject {
         surah = s
         let f = TilawaFeed(words: reading.words, refs: refs, from: at, stopped: again || reading.words[at].state == .bad)
         if !again { waitTries = 0 }
-        waitPos = reading.pos; waitSince = Date(); waitMoves = 0; lastWord = nil
+        waitPos = reading.pos; waitSince = Date(); waitMoves = 0; lastWord = nil; wentBack = again
         f.onWords = { [weak self] w, fin in self?.onWords?(w, fin) }
         f.onTaskStart = { [weak self] in self?.onTaskStart?() }
         f.expected = { [weak reading] in reading?.pos ?? -1 }
         f.onBack = { [weak reading] p in reading?.back(to: p) }
+        f.onBegin = { [weak self, weak reading] p in
+            guard let reading, let self else { return }
+            reading.begin(at: p)
+            guard reading.pos == p else { return }
+            Task { @MainActor in
+                guard self.feed === f else { return }
+                self.end(flush: false)
+                self.begin(heard: true)
+            }
+        }
         feed = f
         onTaskStart?()
         LogFile.write(s > 114 ? "تلاوة: بدء «\(item.title)» من السطر \(from) إلى \(last)" : "تلاوة: بدء سورة \(s) من الآية \(from) إلى \(last)")
@@ -156,7 +191,10 @@ final class TilawaEar: ObservableObject {
                                                        policy: s > 114 ? nil : SessionPolicy(confirm: .nextWord))
                 guard self.feed === f else { ts.dispose(); return }
                 self.session = ts
-                self.setSink(ts)
+                self.lock.lock()
+                if heard { for b in self.recent { ts.pushAudio(b) } }
+                self.sink = ts
+                self.lock.unlock()
                 self.events = Task { [weak self] in
                     do {
                         for try await e in ts.events { self?.handle(e, f) }
@@ -184,10 +222,13 @@ final class TilawaEar: ObservableObject {
             #endif
             // (Not yet sure where the reader is: only the basmala, which it hears as al-Fatiha's.)
             if p.state == .locked, let w = p.observed.first?.word, w != lastWord {
+                if let l = lastWord, l.surah == w.surah, (w.ayah, w.word) < (l.ayah, l.word) { wentBack = true }
                 lastWord = w
-                if f.atOrPast(.init(surah: w.surah, ayah: w.ayah, word: w.word)) { waitMoves += 1 }
+                // (Counted once the reader has gone back, to any word, since the place stopped
+                // moving: reading on past a stop they haven't noticed yet isn't being stuck.)
+                if f.atOrPast(.init(surah: w.surah, ayah: w.ayah, word: w.word)) { if wentBack { waitMoves += 1 } } else { wentBack = true }
             }
-            if let o = p.state == .locked ? p.observed.first : p.observed.first(where: { $0.word.surah == 1 && $0.word.ayah == 1 }) {
+            if let o = p.state == .locked ? p.observed.first : (p.observed.first(where: { $0.word.surah == 1 && $0.word.ayah == 1 }) ?? p.observed.first(where: { $0.word.surah > 114 })) {
                 let w = o.word, s = o.span.start
                 f.position(.init(surah: w.surah, ayah: w.ayah, word: w.word), start: .init(surah: s.surah, ayah: s.ayah, word: s.word),
                            locked: p.state == .locked, timeMs: p.timeMs)
@@ -224,7 +265,7 @@ final class TilawaEar: ObservableObject {
         for line in f.log.dropFirst(before) { LogFile.write("تلاوة: \(line)") }
         guard let r = reading, session != nil else { return }
         if r.pos != waitPos {
-            waitPos = r.pos; waitSince = Date(); waitMoves = 0; waitTries = 0
+            waitPos = r.pos; waitSince = Date(); waitMoves = 0; waitTries = 0; wentBack = false
         } else if f.begun, Date().timeIntervalSince(waitSince) >= Self.lostAfter, waitMoves >= Self.lostMoves, waitTries < Self.lostTries, r.pos < r.words.count {
             waitTries += 1
             LogFile.write("تلاوة: القارئ يقرأ والموضع \(r.pos) لا يتحرك: بدء جديد منه")
@@ -233,12 +274,31 @@ final class TilawaEar: ObservableObject {
         }
     }
 
+    /// The last seconds the microphone heard (guarded by `lock`).
+    nonisolated(unsafe) private var recent: [AVAudioPCMBuffer] = []
+    nonisolated(unsafe) private var recentFrames = 0.0
+    static let keep = 15.0
     private func setSink(_ s: TilawaSession?) { lock.lock(); sink = s; lock.unlock() }
 
     /// From the microphone's thread.
     nonisolated func push(_ buffer: AVAudioPCMBuffer) {
-        lock.lock(); let s = sink; lock.unlock()
+        // (Kept for a while: see `begin(heard:)`. The tap's buffer is the engine's to use again.)
+        let copy = AVAudioPCMBuffer(pcmFormat: buffer.format, frameCapacity: buffer.frameLength)
+        if let copy {
+            copy.frameLength = buffer.frameLength
+            let n = Int(buffer.frameLength) * Int(buffer.format.streamDescription.pointee.mBytesPerFrame)
+            for (a, b) in zip(UnsafeMutableAudioBufferListPointer(copy.mutableAudioBufferList), UnsafeMutableAudioBufferListPointer(buffer.mutableAudioBufferList)) {
+                if let d = a.mData, let s = b.mData { memcpy(d, s, min(n, Int(b.mDataByteSize))) }
+            }
+        }
+        lock.lock()
+        if let copy {
+            recent.append(copy); recentFrames += Double(copy.frameLength) / copy.format.sampleRate
+            while recentFrames > Self.keep, let f = recent.first { recentFrames -= Double(f.frameLength) / f.format.sampleRate; recent.removeFirst() }
+        }
+        let s = sink
         s?.pushAudio(buffer)
+        lock.unlock()
     }
 
     private func end(flush: Bool = true) {
@@ -253,6 +313,6 @@ final class TilawaEar: ObservableObject {
         timer?.invalidate(); timer = nil
         end()
         reading?.exactInput = false
-        reading = nil; item = nil
+        reading = nil; item = nil; secondEar = nil
     }
 }

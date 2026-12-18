@@ -434,6 +434,16 @@ final class Session: ObservableObject {
         checkFinish()
     }
 
+    /// The reader began at word `p`, not at the top (a long surah, read from any ayah), with
+    /// nothing read yet: the words before it stay hidden and aren't counted.
+    func begin(at p: Int) {
+        guard p > pos, p < words.count, errs == 0, rp == nil,
+              words[..<p].allSatisfy({ $0.state == .hidden || $0.state == .shown && !$0.revealed }) else { return }
+        pos = p; freshPos = p; fresh = 0; consumed = 0
+        message = "بدأتَ من هنا"
+        logEvent("بدء القراءة من «\(words[p].txt)» (\(p))")
+    }
+
     /// Takes back the words from `p` on, passed a moment ago: something was said before word
     /// `p` that isn't in the text (Tilawa tells it only once the reader is past it). The next
     /// word heard wrong then stops the reader at `p`.
