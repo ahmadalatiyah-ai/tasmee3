@@ -142,7 +142,7 @@ final class Session: ObservableObject {
     func taskStarted() {
         lastList = []
         consumed = 0
-        badAt = nil
+        badAt = nil; recentAt = -1
         fresh = 0; freshPos = pos
     }
 
@@ -516,8 +516,8 @@ final class Session: ObservableObject {
         guard same(c1, pos + 1), same(c2, pos + 2) || (lastCut && startsWord(c2, pos + 2)) else { return false }
         guard strict || !autoSkip else { return true }
         // (In a du'a a word of the du'a itself is the reader's: «وبجبروتك» for «وبقوتك».)
-        if !quran && !strict && isOtherWord(h) { return false }
-        return misheard(h, pos, sound: !quran && !strict) && (!quran || c1 == words[pos + 1].n || c2 == words[pos + 2].n)
+        if !quran && !strict { return !plainlyOther(h) }
+        return misheard(h, pos) && (!quran || c1 == words[pos + 1].n || c2 == words[pos + 2].n)
     }
 
     /// The first heard word not yet matched to the text. The ones before it were read before
@@ -550,6 +550,13 @@ final class Session: ObservableObject {
         return hit * 10 >= min(h.count, e.count) * 6
     }
 
+    /// What was heard at the red word is the reader's own other word, not the recogniser's slip:
+    /// a long word of the du'a itself, or one of it (or like one near by) that isn't like the
+    /// word at `pos`.
+    private func plainlyOther(_ h: String) -> Bool {
+        isOtherWord(h) && dropWaw(h).count >= 5 || !misheard(h, pos, sound: true) && (isOtherWord(h) || likeOtherWord(h))
+    }
+
     /// `h` is, letter for letter, another word of the text near `pos` (a leading «و» aside).
     private func isOtherWord(_ h: String) -> Bool {
         let bare = dropWaw(h), mine = dropWaw(words[pos].n)
@@ -557,11 +564,21 @@ final class Session: ObservableObject {
         return (max(0, pos - 80)..<min(words.count, pos + 80)).contains { !words[$0].opt && dropWaw(words[$0].n) == bare }
     }
 
+    /// `h` sounds like a word of the text near `pos` («وبجيب» heard for «وبجبروتك» said in place
+    /// of «وبعظمتك»). Not the next two: heard like one of them, the recogniser lost a word.
+    private func likeOtherWord(_ h: String) -> Bool {
+        guard dropWaw(h).count >= 4 else { return false }
+        return (max(0, pos - 12)..<min(words.count, pos + 13)).contains {
+            $0 != pos && $0 != pos + 1 && $0 != pos + 2 && !words[$0].opt && dropWaw(words[$0].n).count >= 4
+                && dropWaw(words[$0].n).prefix(2) == dropWaw(h).prefix(2) && misheard(h, $0, sound: true)
+        }
+    }
+
     static let soundOf: [Character: Character] = ["ث": "ف", "ذ": "ز", "ظ": "ز", "ض": "ز", "ص": "س", "ط": "ت", "ء": "ا"]
 
     /// `a` then `b` are two words in a row of the text after the red word at `pos`.
     private func readsAhead(_ a: String, _ b: String) -> Bool {
-        guard !a.isEmpty, !b.isEmpty, max(a.count, b.count) >= 3 else { return false }
+        guard !a.isEmpty, !b.isEmpty, max(a.count, b.count) >= 3, pos + 1 < words.count - 1 else { return false }
         for t in (pos + 1)..<min(words.count - 1, pos + 41) where same(a, t) && same(b, t + 1) { return true }
         return false
     }
@@ -632,13 +649,18 @@ final class Session: ObservableObject {
         // left out as read.
         if exactInput && !quran && !autoSkip { return false }
         // A du'a with «تجاوز الكلمات غير المسموعة» off: a red word was heard as another word.
-        // It passes only as the recogniser's slip for it (heard like it, then the two words after
-        // it), or when what was heard there is one of the next two words (the recogniser lost one
-        // or two; «تجاوز» off lets that many go). Else
-        // the reader is held at it until they read it again, as in strict recitation.
-        // (Not if a word heard there was taken for one read before: «وبقوتك» said for «وبجبروتك».)
-        let holdRed = !quran && !autoSkip && words[pos].state == .bad
-            && !(!(recentAt == pos && (badAt ?? -9) - recentK == 1) && heardAtErr[pos].map { h in ((pos + 1)..<min(words.count, pos + 3)).contains { same(h, $0) } } == true)
+        // When what was heard there is plainly the reader's other word (a word of the du'a itself,
+        // or one like a word near by: see plainlyOther), the reader is held at it until they read it
+        // again, as in strict recitation. A word heard like it («ربي» for «رب», «سن» for «ألسن») is
+        // the recogniser's, and so is one of the next two words (it lost one or two). A word heard
+        // there and taken, letter for letter, for one read before is the reader's: «وبقوتك» said for
+        // «وبجبروتك». A word that is in neither the du'a nor like it («رأسك» for «وجهك») can't be told
+        // from the recogniser's slip («وأبي» heard for «وبجبروتك» read right) and passes as before.
+        let reRead = recentAt == pos && (badAt ?? -9) - recentK == 1
+        let holdRed = !quran && !autoSkip && words[pos].state == .bad && (heardAtErr[pos].map { h in
+            reRead || (!((pos + 1)..<min(words.count, pos + 3)).contains { same(h, $0) }
+                && plainlyOther(h))
+        } ?? true)
         // One word misheard in its place ("ومن" for "وابن") and the next two heard right
         // ("سيد الوصي…"): move on now. The reader sees the red word and may stop, so waiting
         // for more words would leave both waiting. In strict recitation only a short word, or
@@ -1001,7 +1023,7 @@ final class Session: ObservableObject {
                 break
             } else if let r = recent(heard) {
                 rp = r
-                if heard.count >= 4 && !sim(heard, words[pos].n) { recentAt = pos; recentK = k }
+                if heard.count >= 4 && !sim(heard, words[pos].n), dropWaw(heard) == dropWaw(words[r].n) { recentAt = pos; recentK = k }
                 consumed = k + 1; k += 1
                 message = "أنتظر الكلمة المطلوبة…"
             } else {
