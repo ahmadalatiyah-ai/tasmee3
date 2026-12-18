@@ -25,6 +25,8 @@ for f in try! FileManager.default.contentsOfDirectory(atPath: dir.path).filter({
     let feed = TilawaFeed(words: s.words, refs: item.marks!.map { (n, $0) })
     feed.onWords = { w, fin in s.feed(w, final: fin) }
     feed.onTaskStart = { s.taskStarted() }
+    feed.expected = { s.pos }
+    feed.onBack = { s.back(to: $0) }
     let events = try! JSONSerialization.jsonObject(with: Data(contentsOf: dir.appendingPathComponent(f))) as! [[String: Any]]
     let t0 = Date(timeIntervalSince1970: 0)
     var firstErrAt: Int?
