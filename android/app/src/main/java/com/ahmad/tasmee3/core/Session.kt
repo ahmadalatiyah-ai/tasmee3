@@ -251,6 +251,38 @@ class Session {
      *  («تلاها» is not «إذا تلاها»). */
     private fun glued(h: String, e: String): Boolean = h.length >= e.length - 1 && sim(h, e)
 
+    /**
+     * The word at [i] heard with its harakat written out as letters, which the recogniser does
+     * with short words: «صَلِّ» as «صلي», «كُنِ» as «كوني», «أُمَّ» as «أمه», «رَبِّ» as «ربي». Each added
+     * letter must be the long vowel of the haraka on the letter before it (or «ه» after the last).
+     */
+    private fun vowelWritten(heard: String, i: Int): Boolean {
+        val e = words[i].n; val h = heard
+        if (h.length <= e.length || h.length - e.length > 2 || e.isEmpty()) return false
+        val vowel = ArrayList<Char?>()
+        for (u in words[i].txt) {
+            when (u.code) {
+                0x064E, 0x064B -> if (vowel.isNotEmpty()) vowel[vowel.size - 1] = 'ا'
+                0x064F, 0x064C -> if (vowel.isNotEmpty()) vowel[vowel.size - 1] = 'و'
+                0x0650, 0x064D -> if (vowel.isNotEmpty()) vowel[vowel.size - 1] = 'ي'
+                else -> if (AR.norm(u.toString()).isNotEmpty()) vowel.add(null)
+            }
+        }
+        if (vowel.size != e.length) return false
+        fun match(hi: Int, ei: Int): Boolean {
+            if (ei == e.length) return hi == h.length
+            if (hi >= h.length || h[hi] != e[ei]) return false
+            if (match(hi + 1, ei + 1)) return true
+            val v = vowel[ei] ?: return false
+            if (hi + 1 >= h.length) return false
+            val x = h[hi + 1]; val last = hi + 1 == h.length - 1
+            // (`norm` writes a last «ي» as «ا».)
+            if (!(x == v || (last && v == 'ي' && x == 'ا') || (last && ei == e.length - 1 && x == 'ه'))) return false
+            return match(hi + 2, ei + 1)
+        }
+        return match(0, 0)
+    }
+
     private fun same(heard: String, i: Int): Boolean {
         if (i >= words.size) return false
         val e = words[i].n
@@ -263,6 +295,7 @@ class Session {
             return heard == e || AR.sameLetter(heard, e) || joined
         }
         if (sim(heard, e)) return true
+        if (!quran && vowelWritten(heard, i)) return true
         if (HeardMemory.knows(e, heard)) return true
         // «ابن» is often heard as «أبناء» ("يا أبناء أمير", "وأبناء آكلة").
         if (dropWaw(e) in ibn && dropWaw(heard) in ibnHeard) return true
@@ -472,10 +505,16 @@ class Session {
     /** `h` sounds like a word of the text near `pos` («وبجيب» heard for «وبجبروتك» said in place
      *  of «وبعظمتك»). Not the next two: heard like one of them, the recogniser lost a word. */
     private fun likeOtherWord(h: String): Boolean {
-        if (dropWaw(h).length < 4) return false
+        // («و» and «ال» aside: every «ال…» word begins like every other.)
+        fun bare(w: String): String {
+            val x = dropWaw(w)
+            return if (x.startsWith("ال") && x.length > 3) x.drop(2) else x
+        }
+        val hb = bare(h)
+        if (hb.length < 4) return false
         return (maxOf(0, pos - 12) until minOf(words.size, pos + 13)).any {
-            it != pos && it != pos + 1 && it != pos + 2 && !words[it].opt && dropWaw(words[it].n).length >= 4 &&
-                dropWaw(words[it].n).take(2) == dropWaw(h).take(2) && misheard(h, it, true)
+            it != pos && it != pos + 1 && it != pos + 2 && !words[it].opt && bare(words[it].n).length >= 4 &&
+                bare(words[it].n).take(2) == hb.take(2) && misheard(h, it, true)
         }
     }
 

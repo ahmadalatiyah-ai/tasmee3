@@ -315,6 +315,35 @@ final class Session: ObservableObject {
     /// («تلاها» is not «إذا تلاها»).
     private func glued(_ h: String, _ e: String) -> Bool { h.count >= e.count - 1 && sim(h, e) }
 
+    /// The word at `i` heard with its harakat written out as letters, which Apple does with short
+    /// words: «صَلِّ» as «صلي», «كُنِ» as «كوني», «أُمَّ» as «أمه», «رَبِّ» as «ربي». Each added letter
+    /// must be the long vowel of the haraka on the letter before it (or «ه» after the last).
+    private func vowelWritten(_ heard: String, _ i: Int) -> Bool {
+        let e = Array(words[i].n), h = Array(heard)
+        guard h.count > e.count, h.count - e.count <= 2, !e.isEmpty else { return false }
+        var vowel: [Character?] = []
+        for u in words[i].txt.unicodeScalars {
+            switch u.value {
+            case 0x064E, 0x064B: if !vowel.isEmpty { vowel[vowel.count - 1] = "ا" }
+            case 0x064F, 0x064C: if !vowel.isEmpty { vowel[vowel.count - 1] = "و" }
+            case 0x0650, 0x064D: if !vowel.isEmpty { vowel[vowel.count - 1] = "ي" }
+            default: if !AR.norm(String(u)).isEmpty { vowel.append(nil) }
+            }
+        }
+        guard vowel.count == e.count else { return false }
+        func match(_ hi: Int, _ ei: Int) -> Bool {
+            if ei == e.count { return hi == h.count }
+            guard hi < h.count, h[hi] == e[ei] else { return false }
+            if match(hi + 1, ei + 1) { return true }
+            guard let v = vowel[ei], hi + 1 < h.count else { return false }
+            let x = h[hi + 1], last = hi + 1 == h.count - 1
+            // (`norm` writes a last «ي» as «ا».)
+            guard x == v || (last && v == "ي" && x == "ا") || (last && ei == e.count - 1 && x == "ه") else { return false }
+            return match(hi + 2, ei + 1)
+        }
+        return match(0, 0)
+    }
+
     private func same(_ heard: String, _ i: Int) -> Bool {
         guard i < words.count else { return false }
         let e = words[i].n
@@ -330,6 +359,7 @@ final class Session: ObservableObject {
             return heard == e || AR.sameLetter(heard, e) || joined
         }
         if sim(heard, e) { return true }
+        if !quran && vowelWritten(heard, i) { return true }
         if Session.HeardMemory.knows(e, heard) { return true }
         // Apple often hears «ابن» as «أبناء» ("يا أبناء أمير", "وأبناء آكلة").
         if Session.ibn.contains(dropWaw(e)) && Session.ibnHeard.contains(dropWaw(heard)) { return true }
@@ -570,10 +600,16 @@ final class Session: ObservableObject {
     /// `h` sounds like a word of the text near `pos` («وبجيب» heard for «وبجبروتك» said in place
     /// of «وبعظمتك»). Not the next two: heard like one of them, the recogniser lost a word.
     private func likeOtherWord(_ h: String) -> Bool {
-        guard dropWaw(h).count >= 4 else { return false }
+        // («و» and «ال» aside: every «ال…» word begins like every other.)
+        func bare(_ w: String) -> Substring {
+            let x = Substring(dropWaw(w))
+            return x.hasPrefix("ال") && x.count > 3 ? x.dropFirst(2) : x
+        }
+        let hb = bare(h)
+        guard hb.count >= 4 else { return false }
         return (max(0, pos - 12)..<min(words.count, pos + 13)).contains {
-            $0 != pos && $0 != pos + 1 && $0 != pos + 2 && !words[$0].opt && dropWaw(words[$0].n).count >= 4
-                && dropWaw(words[$0].n).prefix(2) == dropWaw(h).prefix(2) && misheard(h, $0, sound: true)
+            $0 != pos && $0 != pos + 1 && $0 != pos + 2 && !words[$0].opt && bare(words[$0].n).count >= 4
+                && bare(words[$0].n).prefix(2) == hb.prefix(2) && misheard(h, $0, sound: true)
         }
     }
 
