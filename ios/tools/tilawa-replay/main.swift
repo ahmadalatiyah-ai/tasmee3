@@ -4,6 +4,7 @@
 import Foundation
 
 LogFile.enabled = false
+TilawaFeed.debug = ProcessInfo.processInfo.environment["V3"] != nil
 let args = CommandLine.arguments
 struct File: Decodable { let items: [TextItem] }
 var surahs = try! JSONDecoder().decode(File.self, from: Data(contentsOf: URL(fileURLWithPath: args[1]))).items
@@ -33,6 +34,7 @@ for f in try! FileManager.default.contentsOfDirectory(atPath: dir.path).filter({
     let events = try! JSONSerialization.jsonObject(with: Data(contentsOf: dir.appendingPathComponent(f))) as! [[String: Any]]
     let t0 = Date(timeIntervalSince1970: 0)
     var firstErrAt: Int?
+    var seenF = 0, lastP = -1
     for e in events {
         let ms = e["timeMs"] as! Double
         let now = t0.addingTimeInterval(ms / 1000)
@@ -46,6 +48,11 @@ for f in try! FileManager.default.contentsOfDirectory(atPath: dir.path).filter({
             feed.checker(id: e["id"] as! String, .init(surah: l["surah"]!, ayah: l["ayah"]!, word: l["word"]!), state: e["state"] as! String, kind: e["errorClass"] as! String, expected: e["expected"] as? String, observed: e["observed"] as? String, now: now)
         }
         if firstErrAt == nil, s.errs > 0 { firstErrAt = s.pos }
+        if ProcessInfo.processInfo.environment["V2"] != nil {
+            for l in feed.log.dropFirst(seenF) { print(String(format: "%6.1f ", ms / 1000) + l) }
+            if s.pos != lastP { print(String(format: "%6.1f ", ms / 1000) + "← \(s.pos)"); lastP = s.pos }
+            seenF = feed.log.count
+        }
     }
     feed.tick(now: t0.addingTimeInterval(10_000))
     feed.finish()
