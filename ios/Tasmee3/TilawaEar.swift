@@ -32,6 +32,14 @@ final class TilawaEar: ObservableObject {
     private var timer: Timer?
     private var surah = 0
     private var loggedLine = -1
+    /// Where `Session` has been waiting, since when, and how many words Tilawa has put the
+    /// reader on meanwhile: reading on and on at a word that doesn't move is Tilawa having lost
+    /// the reader's place, and it finds it again when started afresh there.
+    private var waitPos = -1, waitSince = Date(), waitMoves = 0, waitTries = 0
+    private var lastWord: WordRef?
+    private var lastState = ""
+    private var loggedPos = -1
+    static let lostAfter = 8.0, lostMoves = 5, lostTries = 2
     private weak var reading: Session?
     private var item: TextItem?
     private var onWords: (([String], Bool) -> Void)?
@@ -58,8 +66,11 @@ final class TilawaEar: ObservableObject {
         var options = TilawaOptions(tier: .lite, telemetry: false) { p in
             Task { @MainActor in TilawaEar.shared.progress(p.fraction) }
         }
-        options.cacheDirectory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("tilawa")
+        // The model comes inside the app (the TilawaModel folder); downloaded only if it isn't there.
+        let shipped = Bundle.main.bundleURL.appendingPathComponent("TilawaModel")
+        options.cacheDirectory = FileManager.default.fileExists(atPath: shipped.appendingPathComponent("reference/ref-v3.json").path)
+            ? shipped
+            : FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("tilawa")
         if let want { options.extraAyahs = TilawaText.ayahs([want]) }
         Task {
             do {
@@ -116,7 +127,8 @@ final class TilawaEar: ObservableObject {
         }
     }
 
-    private func begin() {
+    /// `again`: started afresh at the word the reader is stopped at.
+    private func begin(again: Bool = false) {
         guard let t = tilawa, let reading, let item, let refs = refs(item), !reading.words.isEmpty else { return }
         let at = min(reading.pos, reading.words.count - 1)
         let line = reading.words[at].seg
@@ -126,7 +138,9 @@ final class TilawaEar: ObservableObject {
         guard let last = ayahs.max(), let first = ayahs.min() else { return }
         let from = max(first, refs[line].ayah)
         surah = s
-        let f = TilawaFeed(words: reading.words, refs: refs, from: at)
+        let f = TilawaFeed(words: reading.words, refs: refs, from: at, stopped: again || reading.words[at].state == .bad)
+        if !again { waitTries = 0 }
+        waitPos = reading.pos; waitSince = Date(); waitMoves = 0; lastWord = nil
         f.onWords = { [weak self] w, fin in self?.onWords?(w, fin) }
         f.onTaskStart = { [weak self] in self?.onTaskStart?() }
         f.expected = { [weak reading] in reading?.pos ?? -1 }
@@ -136,7 +150,10 @@ final class TilawaEar: ObservableObject {
         LogFile.write(s > 114 ? "تلاوة: بدء «\(item.title)» من السطر \(from) إلى \(last)" : "تلاوة: بدء سورة \(s) من الآية \(from) إلى \(last)")
         Task {
             do {
-                let ts = try await t.startMemorization(Passage(surah: s, fromAyah: from, toAyah: last))
+                // (The Qur'an: a slip is decided as the next word begins, not 2.5 s later, when the
+                // reader is five words on.)
+                let ts = try await t.startMemorization(Passage(surah: s, fromAyah: from, toAyah: last),
+                                                       policy: s > 114 ? nil : SessionPolicy(confirm: .nextWord))
                 guard self.feed === f else { ts.dispose(); return }
                 self.session = ts
                 self.setSink(ts)
@@ -158,17 +175,32 @@ final class TilawaEar: ObservableObject {
         let before = f.log.count
         switch e {
         case .position(let p):
-            if let o = p.observed.first {
+            #if DEBUG
+            // (Each place Tilawa puts the reader, for reading the log of a recital that went wrong.)
+            if let o = p.observed.first, o.word != lastWord || p.state.rawValue != lastState {
+                LogFile.write("تلاوة: \(p.state.rawValue) \(o.word.ayah):\(o.word.word) من \(o.span.start.ayah):\(o.span.start.word)")
+            }
+            lastState = p.state.rawValue
+            #endif
+            // (Not yet sure where the reader is: only the basmala, which it hears as al-Fatiha's.)
+            if p.state == .locked, let w = p.observed.first?.word, w != lastWord {
+                lastWord = w
+                if f.atOrPast(.init(surah: w.surah, ayah: w.ayah, word: w.word)) { waitMoves += 1 }
+            }
+            if let o = p.state == .locked ? p.observed.first : p.observed.first(where: { $0.word.surah == 1 && $0.word.ayah == 1 }) {
                 let w = o.word, s = o.span.start
                 f.position(.init(surah: w.surah, ayah: w.ayah, word: w.word), start: .init(surah: s.surah, ayah: s.ayah, word: s.word),
                            locked: p.state == .locked, timeMs: p.timeMs)
             }
         case .checker(let c):
             f.checker(id: c.id, .init(surah: c.location.surah, ayah: c.location.ayah, word: c.location.word),
-                      state: c.state.rawValue, kind: c.errorClass.rawValue)
+                      state: c.state.rawValue, kind: c.errorClass.rawValue, expected: c.expected, observed: c.observed)
         default: break
         }
         for line in f.log.dropFirst(before) { LogFile.write("تلاوة: \(line)") }
+        #if DEBUG
+        if let r = reading, r.pos != loggedPos { loggedPos = r.pos; LogFile.write("تلاوة: ← \(r.pos)") }
+        #endif
         if let r = reading, r.pos < r.words.count, r.words[r.pos].seg != loggedLine {
             loggedLine = r.words[r.pos].seg
             LogFile.write("تلاوة: الموضع \(r.pos)، السطر \(loggedLine)، أخطاء \(r.errs)")
@@ -190,6 +222,15 @@ final class TilawaEar: ObservableObject {
         let before = f.log.count
         f.tick()
         for line in f.log.dropFirst(before) { LogFile.write("تلاوة: \(line)") }
+        guard let r = reading, session != nil else { return }
+        if r.pos != waitPos {
+            waitPos = r.pos; waitSince = Date(); waitMoves = 0; waitTries = 0
+        } else if f.begun, Date().timeIntervalSince(waitSince) >= Self.lostAfter, waitMoves >= Self.lostMoves, waitTries < Self.lostTries, r.pos < r.words.count {
+            waitTries += 1
+            LogFile.write("تلاوة: القارئ يقرأ والموضع \(r.pos) لا يتحرك: بدء جديد منه")
+            end(flush: false)
+            begin(again: true)
+        }
     }
 
     private func setSink(_ s: TilawaSession?) { lock.lock(); sink = s; lock.unlock() }
@@ -200,9 +241,9 @@ final class TilawaEar: ObservableObject {
         s?.pushAudio(buffer)
     }
 
-    private func end() {
+    private func end(flush: Bool = true) {
         setSink(nil)
-        feed?.finish()
+        if flush { feed?.finish() }
         feed = nil
         events?.cancel(); events = nil
         if let s = session { session = nil; Task { _ = try? await s.end(); s.dispose() } }

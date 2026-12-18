@@ -21,8 +21,10 @@ for f in try! FileManager.default.contentsOfDirectory(atPath: dir.path).filter({
     let s = Session()
     s.strict = strict; s.exactInput = true
     s.load(item)
+    let start = t["start"] as? Int ?? 0
+    if start > 0 { s.restore(start) }
     s.taskStarted()
-    let feed = TilawaFeed(words: s.words, refs: item.marks!.map { (n, $0) })
+    let feed = TilawaFeed(words: s.words, refs: item.marks!.map { (n, $0) }, from: start)
     feed.onWords = { w, fin in s.feed(w, final: fin) }
     feed.onTaskStart = { s.taskStarted() }
     feed.expected = { s.pos }
@@ -34,10 +36,13 @@ for f in try! FileManager.default.contentsOfDirectory(atPath: dir.path).filter({
         let ms = e["timeMs"] as! Double
         let now = t0.addingTimeInterval(ms / 1000)
         feed.tick(now: now)
-        if e["type"] as? String == "position", let obs = e["observed"] as? [[String: Any]], let w = obs.first?["word"] as? [String: Int] {
-            feed.position(.init(surah: w["surah"]!, ayah: w["ayah"]!, word: w["word"]!), locked: e["state"] as? String == "locked", timeMs: ms, now: now)
+        if e["type"] as? String == "position", let all = e["observed"] as? [[String: Any]],
+           let o = (e["state"] as? String == "locked" ? all.first : all.first { ($0["word"] as? [String: Int]).map { $0["surah"] == 1 && $0["ayah"] == 1 } ?? false }),
+           let w = o["word"] as? [String: Int] {
+            let st = (o["span"] as? [String: Any])?["start"] as? [String: Int]
+            feed.position(.init(surah: w["surah"]!, ayah: w["ayah"]!, word: w["word"]!), start: st.map { .init(surah: $0["surah"]!, ayah: $0["ayah"]!, word: $0["word"]!) }, locked: e["state"] as? String == "locked", timeMs: ms, now: now)
         } else if e["type"] as? String == "checker", let l = e["location"] as? [String: Int] {
-            feed.checker(id: e["id"] as! String, .init(surah: l["surah"]!, ayah: l["ayah"]!, word: l["word"]!), state: e["state"] as! String, kind: e["errorClass"] as! String, now: now)
+            feed.checker(id: e["id"] as! String, .init(surah: l["surah"]!, ayah: l["ayah"]!, word: l["word"]!), state: e["state"] as! String, kind: e["errorClass"] as! String, expected: e["expected"] as? String, observed: e["observed"] as? String, now: now)
         }
         if firstErrAt == nil, s.errs > 0 { firstErrAt = s.pos }
     }
@@ -45,6 +50,6 @@ for f in try! FileManager.default.contentsOfDirectory(atPath: dir.path).filter({
     feed.finish()
     if firstErrAt == nil, s.errs > 0 { firstErrAt = s.pos }
     let at = firstErrAt.map { "أول خطأ عند \($0) «\(s.words[$0].txt)» سطر \(s.words[$0].seg)" } ?? ""
-    print("\(id)\t\(s.pos)/\(s.words.count)\terrs \(s.errs)\tmissed \(s.missedCount)\t\(at)\tline \(t["line"] ?? "-")")
     if verbose { print(s.log.joined(separator: "\n")); print(feed.log.joined(separator: "\n")) }
+    print("\(id)\t\(s.pos)/\(s.words.count)\terrs \(s.errs)\tmissed \(s.missedCount)\t\(at)\tline \(t["line"] ?? "-")")
 }

@@ -7,7 +7,7 @@ final class SpeechEngine: NSObject, ObservableObject {
     @Published var listening = false
     @Published var status = ""
     /// Between the tap and the microphone opening, while the start note plays.
-    private var starting = false
+    @Published private(set) var starting = false
 
     /// Called on the main thread: words heard so far in the current task, and whether the task is final.
     var onWords: (([String], Bool) -> Void)?
@@ -26,6 +26,9 @@ final class SpeechEngine: NSObject, ObservableObject {
     var recognize = true
     /// Called as the microphone is asked for: set `recognize` here.
     var beforeStart: (() -> Void)?
+    /// What listening waits for before it starts (Tilawa loading), as the words to show
+    /// meanwhile; nil once there is nothing to wait for.
+    var waitingFor: (() -> String?)?
 
     private var recognizer: SFSpeechRecognizer?
     private let engine = AVAudioEngine()
@@ -53,6 +56,17 @@ final class SpeechEngine: NSObject, ObservableObject {
         beforeStart?()
         starting = true
         let asked = generation
+        // Asked again in a moment, until what it waits for is ready (or the reader stops it).
+        if let wait = waitingFor?() {
+            status = wait
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                guard let self = self, self.starting, !self.listening, asked == self.generation else { return }
+                self.starting = false
+                self.start()
+            }
+            return
+        }
+        if status.hasPrefix("يُ") { status = "" }
         if !recognize {
             AVAudioSession.sharedInstance().requestRecordPermission { granted in
                 DispatchQueue.main.async { [weak self] in

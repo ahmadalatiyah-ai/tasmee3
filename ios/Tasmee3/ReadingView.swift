@@ -128,6 +128,7 @@ struct WordView: View, Equatable {
 struct ReadingView: View {
     @ObservedObject var session: Session
     @ObservedObject var speech: SpeechEngine
+    @ObservedObject private var ear = TilawaEar.shared
     let voice: Voice
     let item: TextItem
     /// Set when a narration is recited rather than one of the texts.
@@ -591,6 +592,14 @@ struct ReadingView: View {
     private var bottom: some View {
         VStack(spacing: 12) {
             VStack(spacing: 3) {
+                // Listening waits for Tilawa: how far its download is, or that it is being set up.
+                if speech.starting, case .loading(let f) = ear.state {
+                    Group {
+                        if f > 0.01 && f < 0.99 { ProgressView(value: f) } else { ProgressView() }
+                    }
+                    .tint(Theme.teal)
+                    .frame(maxWidth: 220)
+                }
                 Text(statusLine)
                     .font(.system(size: 13))
                     .foregroundColor(Theme.sub)
