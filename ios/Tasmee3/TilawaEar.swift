@@ -173,6 +173,11 @@ final class TilawaEar: ObservableObject {
         f.onTaskStart = { [weak self] in self?.onTaskStart?() }
         f.expected = { [weak reading] in reading?.pos ?? -1 }
         f.onBack = { [weak reading] p in reading?.back(to: p) }
+        // (A du'a, not in strict recitation: a word said wrong is marked, and the reader goes on.)
+        f.lenient = s > 114 && !reading.strict
+        f.onGoOn = { [weak reading] p, read in reading?.goOn(to: p, read: read) }
+        f.onMark = { [weak reading] w in reading?.markWrong(w) }
+        f.held = { [weak reading] in reading.map { $0.pos < $0.words.count && $0.words[$0.pos].state == .bad } ?? false }
         f.onBegin = { [weak self, weak reading] p in
             guard let reading, let self else { return }
             reading.begin(at: p)

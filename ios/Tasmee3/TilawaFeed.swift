@@ -22,6 +22,17 @@ final class TilawaFeed {
     var onBack: ((Int) -> Void)?
     /// The reader began at this word, not at the top of the text (see `beginAnywhere`).
     var onBegin: ((Int) -> Void)?
+    /// A du'a, not in strict recitation: a word said wrong is marked and the reader goes on (the
+    /// user, 19 Dec 2026). `Session` is told to go on past its red word once the reader has read
+    /// on right (`onGoOn`: the word they are at, and the words gone past that were read), and of
+    /// a word found wrong only after it was passed (`onMark`), instead of being taken back to it.
+    var lenient = false
+    var onGoOn: ((Int, Set<Int>) -> Void)?
+    var onMark: ((Int) -> Void)?
+    /// `Session` is held at a red word.
+    var held: (() -> Bool)?
+    /// Words read right further on while `Session` was held at its word.
+    private var ahead: Set<Int> = []
     /// For each word of `Session`'s text, the group it is in (optional text: the next group).
     private var groupAt: [Int] = []
     var onTaskStart: (() -> Void)?
@@ -82,6 +93,8 @@ final class TilawaFeed {
     static let excWait = 2500.0
     /// The word an added word was said before: the reader stops there until reading it again.
     private var addedStop: Int?
+    /// Not in strict recitation: the word an added word was said before, heard as read wrong.
+    private var addedRed: Int?
     /// The Qur'an: the word the reader was stopped at as read wrong, until it is read again; where
     /// Tilawa's span began then; and how often they came back in just after it since.
     private var red: Int?
@@ -374,6 +387,11 @@ final class TilawaFeed {
     /// The Qur'an: takes `Session` back to word `i`, passed a moment ago, and stops it there.
     private func stopBack(_ i: Int, _ why: String) -> Bool {
         guard let e = expected?(), e > 0, e <= groupAt.count, let w = groupAt.firstIndex(of: i), w < e, e - w <= 12 else { return false }
+        if lenient {
+            note("\(why) (يبقى أحمر): \(groups[i].joined(separator: " "))")
+            for k in groupAt.indices where groupAt[k] == i && k < e { onMark?(k) }
+            return true
+        }
         onBack?(w)
         guard expected?() == w else { return false }
         note("\(why): \(groups[i].joined(separator: " "))")
@@ -414,9 +432,13 @@ final class TilawaFeed {
         if holdDoubts, kind == "added_word", state == "confirmed", old?.state != "confirmed",
            let e = expected?(), e > 0, e <= groupAt.count, let w = groupAt.firstIndex(of: i), w < e, e - w <= 12 {
             note("كلمة زائدة قبل \(groups[i].joined(separator: " "))")
-            onBack?(w)
-            addedStop = i
-            push([Self.wrong])
+            if lenient {
+                onMark?(w)
+            } else {
+                onBack?(w)
+                addedStop = i
+                push([Self.wrong])
+            }
         }
         // The Qur'an: Tilawa is sure that a word was said wrong («يشاء» for «يريد») or left out
         // only two to four seconds later, when the reader is words past it. Back to the word,
@@ -437,7 +459,8 @@ final class TilawaFeed {
         let wait = queue.filter { $0 <= c }.sorted(); queue = []
         if (lastSaid ?? -1) < c && hold?.i != c && !wait.contains(c) { say(c) }
         for k in wait { say(k) }
-        addedStop = c + 1
+        // (Not in strict recitation: the word after the added one is red, and the reader goes on.)
+        if lenient { addedRed = c + 1 } else { addedStop = c + 1 }
         say(c + 1)
         cur = i; curAt = timeMs; curSaid = i == c + 1; curSince = now
         aligned.insert(i)
@@ -601,11 +624,33 @@ final class TilawaFeed {
         if r.ayah == 1, r.word == 1, lastSaid != i, let b = basmala[r.surah] { push(Array(b.dropFirst(basmalaSaid))); basmalaSaid = 0 }
         lastSaid = i; fresh = false
         if let x = addedStop, i >= x { push([Self.wrong]); return }
+        var isWrong = isWrong
+        if addedRed == i { addedRed = nil; isWrong = true }
         if holdDoubts, let e = expected?(), e >= 0, e < groupAt.count, groupAt[e] != i {
             let at = groupAt[e]
             // Not the word `Session` waits for: before it, words read again (nothing for
             // `Session`); after it, the reader is somewhere else (it stops at its word).
-            if i > at { push([Self.wrong]) }
+            guard i > at else { return }
+            // Not in strict recitation: held at a red word, the reader has read on right. Once two
+            // words are read after it, with at most `duaFill` gone past unread (the red one
+            // among them), `Session` goes on to where they are; more is a passage left out.
+            if lenient {
+                ahead = ahead.filter { $0 > at }
+                if !isWrong { ahead.insert(i) }
+                let unread = (at..<i).filter { !ahead.contains($0) }.count
+                if !isWrong, held?() == true, unread <= Self.duaFill, ahead.count >= 2,
+                   let w = groupAt.firstIndex(of: i) {
+                    let read = Set(groupAt.indices.filter { groupAt[$0] > at && groupAt[$0] < i && ahead.contains(groupAt[$0]) })
+                    onGoOn?(w, read)
+                    if expected?() == w {
+                        note("مضى القارئ بعد الأحمر إلى \(r.ayah):\(r.word)")
+                        ahead = []; red = nil
+                        push(groups[i])
+                        return
+                    }
+                }
+            }
+            push([Self.wrong])
         } else if isWrong {
             note("سُمعت خطأً: \(groups[i].joined(separator: " "))")
             red = i; redSpan = run; redTries = 0
@@ -613,6 +658,11 @@ final class TilawaFeed {
         } else {
             if !holdDoubts, let e = expected?(), e < groupAt.count, groupAt[e] == i { passed[i] = clock }
             if red == i { red = nil }
+            // The Qur'an: a word before the one `Session` waits for, read again, and written the
+            // same as it («على الله» said again while held at «وكان الله»): `Session` goes by the
+            // letters and would take it for its word. It is not that word: nothing for `Session`.
+            if !holdDoubts, let e = expected?(), e >= 0, e < groupAt.count, i < groupAt[e], groupAt[e] < groups.count,
+               groups[i].map({ AR.norm($0) }) == groups[groupAt[e]].map({ AR.norm($0) }) { return }
             push(groups[i])
         }
     }

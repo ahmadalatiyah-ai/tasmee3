@@ -53,6 +53,8 @@ struct WordView: View, Equatable {
     }
 
     private var textColor: Color {
+        // Passed in red: said as another word and never read right (a du'a, not in strict recitation).
+        if word.wrong, word.state == .shown { return Theme.red }
         if let tint, word.state == .shown || word.state == .skipped { return tint }
         // Reading from the open text: every word in full colour, read or not.
         if peek { return word.state == .bad ? Theme.red : word.state == .missed ? Theme.orange : Theme.ink }
@@ -552,6 +554,7 @@ struct ReadingView: View {
         while j < session.words.count, session.words[j].glue {
             let g = session.words[j]
             cursor = cursor || j == session.cursor
+            if g.wrong { w.wrong = true }
             if g.state == .bad || w.state == .bad { w.state = .bad }
             else if g.state == .hidden { w.state = .hidden }
             else if g.state == .missed { w.state = .missed }

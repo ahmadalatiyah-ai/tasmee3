@@ -28,6 +28,9 @@ data class Word(
     val shown: String = "",
     /** Written together with the word before it on screen (Uthmani «يَـٰٓأَيُّهَا» for «يَا أَيُّهَا»). */
     val glue: Boolean = false,
+    /** Passed in red: heard as another word and never read right, the reader having read on (a
+     *  du'a, not in strict recitation). Shown, in red; the error it is stays counted. */
+    val wrong: Boolean = false,
     /** The same in Tanzil's Uthmani text, for Amiri Quran, which doesn't draw every mark of
      *  the Complex's text. */
     val shownAlt: String = "",
@@ -148,7 +151,7 @@ class Session {
     }
 
     fun resetProgress() {
-        for (i in words.indices) words[i] = words[i].copy(state = WState.HIDDEN, revealed = false, prior = false)
+        for (i in words.indices) words[i] = words[i].copy(state = WState.HIDDEN, revealed = false, prior = false, wrong = false)
         errAt.clear(); errPos = -1; heardAtErr.clear(); recentAt = -1
         pos = 0; errs = 0; rp = null; consumed = 0; finished = false; badAt = null
         fresh = 0; freshPos = 0
@@ -205,6 +208,7 @@ class Session {
     /** Where the reader was when a word heard was taken for one read just before (read again). */
     private var recentAt = -1
     private var recentK = -1
+    private var recentR = -1
 
     /** A copy of where the recital got to, to be reviewed after the session goes on to something else. */
     fun snapshot(): Session = Session().also { c ->
@@ -219,7 +223,7 @@ class Session {
                 errs = maxOf(0, errs - 1)
                 errsBeforeBad = maxOf(0, errsBeforeBad - 1)
             }
-            words[i] = words[i].copy(state = WState.SHOWN, revealed = false)
+            words[i] = words[i].copy(state = WState.SHOWN, revealed = false, wrong = false)
             if (i == pos) {   // the word the reading is held up at: go on after it
                 pos += 1
                 badAt = null; rp = null
@@ -339,6 +343,65 @@ class Session {
         return out
     }
 
+    /** The word at `pos` is passed over, the reader having read on right. A du'a, not in strict
+     *  recitation: a word is red or orange, never both, and counted once (the user, 19 Dec 2026).
+     *  Heard as another word, it is the reader's slip: it stays red (shown, `wrong`), one error,
+     *  and the reader goes on. Not heard at all (`lost`: what was heard there is the text further
+     *  on), or heard nearly as written (the recogniser's way with it), it is orange and no error.
+     *  `heard`: what stands in its place now, when that is known. */
+    private fun pass(q: Int, heard: String? = null, lost: Boolean) {
+        if (quran || words[q].opt || q != pos || words[q].state != WState.BAD) { markMissed(q); return }
+        // (Strict recitation passes a red word only as the recogniser's way with a tiny one: `tiny`.)
+        if (strict) {
+            if (errAt.remove(q)) errs = maxOf(0, errs - 1)
+            markMissed(q)
+            return
+        }
+        // A word of the text just before, said in its place («وبقوتك» for «وبجبروتك»): taken as
+        // read again when heard, and the word after it found this one missing.
+        val earlier = recentAt == q && (badAt ?: -9) - recentK == 1 && recentR != q - 1
+        // (What was first heard there was the next word of the text: this one was lost.)
+        val next = q + 1 < words.size && heardAtErr[q] == words[q + 1].n
+        val h = heard ?: heardAtErr[q]
+        if (earlier || (!lost && !next && !(h == null || nearlySame(h, q)))) {
+            words[q] = words[q].copy(state = WState.SHOWN, wrong = true)
+            return
+        }
+        if (errAt.remove(q)) errs = maxOf(0, errs - 1)
+        markMissed(q)
+    }
+
+    /** `h` may be the recogniser's way with the word at `q`: a short word («في», «من»: it mixes
+     *  them all the time), its start («الرز» for «الرزية»), or most of its letters («ترجمت» for
+     *  «وألجمت»), letters it takes for one another counting as one. */
+    private fun nearlySame(h0: String, q: Int): Boolean {
+        if (words[q].n.length <= 2) return true
+        val h = core(h0, true); val e = core(words[q].n, true)
+        val sh = if (h.length <= e.length) h else e
+        val lg = if (h.length <= e.length) e else h
+        if (sh.isEmpty() || (sh.length >= 2 && lg.startsWith(sh))) return true
+        if (sh.length * 2 < lg.length) return false
+        val pool = lg.toMutableList()
+        var hit = 0
+        for (c in sh) { val x = pool.indexOf(c); if (x >= 0) { pool.removeAt(x); hit++ } }
+        return hit * 10 >= sh.length * 6
+    }
+
+    /** Strict recitation of a du'a: `h` heard for the word at `pos`, a word of one or two letters
+     *  («بِهِ» heard "أبي", «لا» heard "لو"), is the recogniser's way with it, when the two words
+     *  after it are heard right: Apple writes these words as it likes, and held the reader at
+     *  «بي» for half a minute (19 Dec 2026). A word that shares no letter with it («من» for «في») isn't. */
+    private fun tiny(h: String): Boolean =
+        strict && !quran && !words[pos].opt && words[pos].n.length <= 2 && h.length <= 4 && h.any { it in words[pos].n }
+
+    /** A word without «و» and «ال» before it; `sound`: letters Apple takes for one another as one. */
+    private fun core(w0: String, sound: Boolean): String {
+        var w = if (sound) w0.map { soundOf[it] ?: it }.joinToString("") else w0
+        if (w.startsWith("و") && w.length > 3) w = w.drop(1)
+        if (w.startsWith("ال") && w.length > 3) w = w.drop(2)
+        return w
+    }
+
     private fun markMissed(q: Int) {
         if (words[q].opt) { set(q, WState.SKIPPED); return }
         val n = words[q].n
@@ -431,6 +494,9 @@ class Session {
         val base = if (bad) (badAt ?: consumed) else consumed
         if (base <= 0) return
         fun fits(j: Int): Boolean {
+            // (The first word of the task, alone: a piece heard after it and taken as its tail was
+            // then written as the next word, "فشرطوا ت" → "فشرطوا ذلك".)
+            if (j == 1 && list.isNotEmpty()) return sim(AR.norm(list[0]), words[pos - 1].n)
             if (j < 2 || j > list.size) return false
             return sim(AR.norm(list[j - 1]), words[pos - 1].n) && sim(AR.norm(list[j - 2]), words[pos - 2].n)
         }
@@ -463,9 +529,8 @@ class Session {
      *  and in the Qur'an one of the two after it be the very word. */
     private fun confirmsSlip(h: String, c1: String, c2: String, lastCut: Boolean): Boolean {
         if (!same(c1, pos + 1) || !(same(c2, pos + 2) || (lastCut && startsWord(c2, pos + 2)))) return false
-        if (!(strict || !autoSkip)) return true
-        // (In a du'a a word of the du'a itself is the reader's: «وبجبروتك» for «وبقوتك».)
-        if (!quran && !strict) return !plainlyOther(h)
+        // (A du'a, not strict: the reader went on, whatever was heard there; see `pass`.)
+        if (!strict && (autoSkip || !quran)) return true
         return misheard(h, pos) && (!quran || c1 == words[pos + 1].n || c2 == words[pos + 2].n)
     }
 
@@ -482,47 +547,12 @@ class Session {
      *  most letters of the shorter are in the longer, «و» and «ال» set aside («والنهار» isn't
      *  «والقمر»; «لا» may be «إذا»). */
     private fun misheard(h0: String, i: Int, sound: Boolean = false): Boolean {
-        fun core(w0: String): String {
-            var w = if (sound) w0.map { soundOf[it] ?: it }.joinToString("") else w0
-            if (w.startsWith("و") && w.length > 3) w = w.drop(1)
-            if (w.startsWith("ال") && w.length > 3) w = w.drop(2)
-            return w
-        }
-        val h = core(h0); val e = core(words[i].n)
+        val h = core(h0, sound); val e = core(words[i].n, sound)
         if (h.length <= 2 || e.length <= 2) return true
         val pool = (if (h.length >= e.length) h else e).toMutableList()
         var hit = 0
         for (c in if (h.length >= e.length) e else h) { val x = pool.indexOf(c); if (x >= 0) { pool.removeAt(x); hit++ } }
         return hit * 10 >= minOf(h.length, e.length) * 6
-    }
-
-    /** What was heard at the red word is the reader's own other word, not the recogniser's slip:
-     *  a long word of the du'a itself, or one of it (or like one near by) that isn't like the
-     *  word at `pos`. */
-    private fun plainlyOther(h: String): Boolean =
-        isOtherWord(h) && dropWaw(h).length >= 5 || !misheard(h, pos, true) && (isOtherWord(h) || likeOtherWord(h))
-
-    /** `h` sounds like a word of the text near `pos` («وبجيب» heard for «وبجبروتك» said in place
-     *  of «وبعظمتك»). Not the next two: heard like one of them, the recogniser lost a word. */
-    private fun likeOtherWord(h: String): Boolean {
-        // («و» and «ال» aside: every «ال…» word begins like every other.)
-        fun bare(w: String): String {
-            val x = dropWaw(w)
-            return if (x.startsWith("ال") && x.length > 3) x.drop(2) else x
-        }
-        val hb = bare(h)
-        if (hb.length < 4) return false
-        return (maxOf(0, pos - 12) until minOf(words.size, pos + 13)).any {
-            it != pos && it != pos + 1 && it != pos + 2 && !words[it].opt && bare(words[it].n).length >= 4 &&
-                bare(words[it].n).take(2) == hb.take(2) && misheard(h, it, true)
-        }
-    }
-
-    /** `h` is, letter for letter, another word of the text near `pos` (a leading «و» aside). */
-    private fun isOtherWord(h: String): Boolean {
-        val bare = dropWaw(h); val mine = dropWaw(words[pos].n)
-        if (bare.length < 3 || bare == mine) return false
-        return (maxOf(0, pos - 80) until minOf(words.size, pos + 80)).any { !words[it].opt && dropWaw(words[it].n) == bare }
     }
 
     private val soundOf = mapOf('ث' to 'ف', 'ذ' to 'ز', 'ظ' to 'ز', 'ض' to 'ز', 'ص' to 'س', 'ط' to 'ت', 'ء' to 'ا')
@@ -538,6 +568,21 @@ class Session {
     private fun startsWord(h: String, i: Int): Boolean {
         if (i >= words.size || h.length < 3) return false
         return words[i].n.startsWith(h.dropLast(1))
+    }
+
+    /** A word ending in tanwin fath written by Apple as its start and «أن» ("رد أن" for «رِدْءاً»,
+     *  whose hamza it doesn't write at all). */
+    private fun tanweenSplit(h: String, nx: String): Boolean {
+        if (quran || nx != "ان" || h.length < 2 || pos + 1 >= words.size || words[pos + 1].n == "ان" ||
+            !words[pos].txt.contains('\u064B')) return false
+        val e = words[pos].n.filter { it != 'ء' }
+        return e.startsWith(h) && e.length - h.length <= 2
+    }
+
+    /** A short word read on into a word with «ال», whose «ال» isn't said: "بيسو" for «بيَ السوء». */
+    private fun gluedOverArticle(h: String): Boolean {
+        if (quran || pos + 1 >= words.size || words[pos].n.length > 3 || !words[pos + 1].n.startsWith("ال") || words[pos + 1].n.length <= 3) return false
+        return glued(h, words[pos].n + words[pos + 1].n.drop(2))
     }
 
     private fun isSplitTail(list: List<String>, k: Int): Boolean {
@@ -612,35 +657,30 @@ class Session {
      */
     private fun resyncPastMissedWord(list: List<String>, k: Int, final: Boolean): Boolean {
         if (k >= list.size) return false
-        // A du'a with «تجاوز الكلمات غير المسموعة» off: a red word was heard as another word.
-        // When what was heard there is plainly the reader's other word (a word of the du'a itself,
-        // or one like a word near by: see plainlyOther), the reader is held at it until they read it
-        // again, as in strict recitation. A word heard like it («ربي» for «رب», «سن» for «ألسن») is
-        // the recogniser's, and so is one of the next two words (it lost one or two). A word heard
-        // there and taken, letter for letter, for one read before is the reader's: «وبقوتك» said for
-        // «وبجبروتك». A word that is in neither the du'a nor like it («رأسك» for «وجهك») can't be told
-        // from the recogniser's slip («وأبي» heard for «وبجبروتك» read right) and passes as before.
-        val hErr = heardAtErr[pos]
-        val reRead = recentAt == pos && (badAt ?: -9) - recentK == 1
-        val holdRed = !quran && !autoSkip && words[pos].state == WState.BAD && (hErr == null || reRead ||
-            (!((pos + 1) until minOf(words.size, pos + 3)).any { same(hErr, it) } && plainlyOther(hErr)))
         // One word misheard in its place ("ومن" for "وابن") and the next two heard right
         // ("سيد الوصي…"): move on now. The reader sees the red word and may stop, so waiting
         // for more words would leave both waiting. In strict recitation only a short word, or
         // one heard nearly as written: Apple hears «إذا» as «لا», a reader's other word is wrong.
         // Strict recitation of a du'a passes no red word at all: the reader says it again.
         val b = badAt
-        if (!(strict && !quran) && words[pos].state == WState.BAD && b != null && b + 2 == k && pos + 2 < words.size &&
+        if (words[pos].state == WState.BAD && b != null && b + 2 == k && pos + 2 < words.size &&
+            (!(strict && !quran) || tiny(AR.norm(list[b]))) &&
             confirmsSlip(AR.norm(list[b]), AR.norm(list[b + 1]), AR.norm(list[b + 2]), k == list.size - 1 && !final)) {
             logEvent("لم يُلتقط: ${words[pos].txt} — سُمع مكانها: ${list[b]} ثم ${list[b + 1]} ${list[b + 2]}")
-            markMissed(pos)
+            pass(pos, AR.norm(list[b]), false)
             set(pos + 1, WState.SHOWN)
             set(pos + 2, WState.SHOWN)
             pos += 3
             return true
         }
         // Strict recitation passes over nothing more: the reader is held at the word.
-        if (strict || holdRed) return false
+        if (strict) return false
+        // A du'a whose lines begin alike («اللهم اغفر لي الذنوب التي…», five times in Kumayl): the
+        // reader went back and is reading on from there, word after word. That is not yet the
+        // next line: wait for the word that tells them apart (taken as the next line, a line said
+        // twice left the words after it marked as not heard).
+        val r0 = rp
+        if (!quran && k > 0 && r0 != null && r0 + 1 < pos && same(AR.norm(list[k]), r0 + 1) && same(AR.norm(list[k - 1]), r0)) return false
         // Three new heard words that are, word for word, the text one to three words ahead
         // ("قد في الحمل وقد خاب من" for «قد أفلح من زكاها وقد خاب من»): the recogniser lost a
         // word or two and the reader went on. Waiting for five made the reader stop at the red
@@ -655,7 +695,8 @@ class Session {
                     if (skipsWholeVerse((pos until pos + skip).toList())) continue
                     val missed = (pos until pos + skip).joinToString(" ") { words[it].txt }
                     logEvent("لم يُلتقط: $missed — سُمع بعده: ${heard(list, k - 2, k)}")
-                    for (q in pos until pos + skip) markMissed(q)
+                    for (q in pos + 1 until pos + skip) markMissed(q)
+                    pass(pos, lost = (badAt ?: -1) >= k - 2)
                     for (q in pos + skip until pos + skip + 3) set(q, WState.SHOWN)
                     pos += skip + 3
                     return true
@@ -678,7 +719,8 @@ class Session {
                 if (skipsWholeVerse((pos until pos + skip).toList() + a.passed.filter { it < a.next })) continue
                 val missed = (pos until pos + skip).joinToString(" ") { words[it].txt }
                 logEvent("لم يُلتقط: $missed — سُمع بعده: ${heard(list, st, k)}")
-                for (q in pos until pos + skip) markMissed(q)
+                for (q in pos + 1 until pos + skip) markMissed(q)
+                pass(pos, lost = (badAt ?: -1) >= st)
                 for (q in pos + skip until a.next) if (q in a.passed) markMissed(q) else set(q, WState.SHOWN)
                 pos = a.next
                 return true
@@ -749,7 +791,8 @@ class Session {
         }
         val missed = (pos..end).filter { it !in shown }.joinToString(" ") { words[it].txt }
         logEvent("لم يُلتقط: $missed — سُمع متفرقًا: ${heard(list, st, k)}")
-        for (q in pos..end) if (q in shown) set(q, WState.SHOWN) else markMissed(q)
+        for (q in pos..end) if (q in shown) set(q, WState.SHOWN) else if (q != pos) markMissed(q)
+        if (pos !in shown) pass(pos, lost = pairs.any { st + it.first == (badAt ?: -1) })
         pos = end + 1
         return true
     }
@@ -811,12 +854,17 @@ class Session {
         } else if (b <= list.size) {
             val stop = if (final) list.size else list.size - 1
             var i = b
+            var wentOn = false
             while (i < stop) {
                 // Two heard words in a row that are the text further on: the reader went on
                 // past the red word («ورأيت الناس يدخلون في دين الله» after «نصر» in al-Nasr).
                 // The same word said later in what they read («الله») isn't the red one read.
-                if (i > b && readsAhead(AR.norm(list[i - 1]), AR.norm(list[i]))) break
-                if (same(AR.norm(list[i]), pos)) {
+                // In a du'a the reader held at the word says it again after having read on, and
+                // Apple writes it first in pieces ("ف بشرط" for «فشرطوا»), which were taken as wrong,
+                // then whole: the red word followed by the word after it is the red one, read.
+                if (i > b && readsAhead(AR.norm(list[i - 1]), AR.norm(list[i]))) { if (quran) break; wentOn = true }
+                if (same(AR.norm(list[i]), pos) && (!wentOn || (i + 1 < list.size && pos + 1 < words.size &&
+                        (same(AR.norm(list[i + 1]), pos + 1) || (i + 1 == list.size - 1 && !final && startsWord(AR.norm(list[i + 1]), pos + 1)))))) {
                     set(pos, WState.SHOWN)
                     logEvent("تصحيح: «${words[pos].txt}» سُمعت صحيحة بعد المراجعة")
                     undoError()
@@ -898,7 +946,7 @@ class Session {
             if (!same(heard, pos)) {
                 // two heard words for one expected word, or one heard word glued from two
                 val nx = if (k + 1 < list.size) AR.norm(list[k + 1]) else ""
-                if (nx.isNotEmpty() && glued(heard + nx, words[pos].n)) {
+                if (nx.isNotEmpty() && (glued(heard + nx, words[pos].n) || tanweenSplit(heard, nx))) {
                     badAt = null
                     set(pos, WState.SHOWN)
                     pos += 1
@@ -908,7 +956,7 @@ class Session {
                     continue
                 }
                 var m = -1
-                if (pos + 1 < words.size && glued(heard, words[pos].n + words[pos + 1].n)) {
+                if (pos + 1 < words.size && (glued(heard, words[pos].n + words[pos + 1].n) || gluedOverArticle(heard))) {
                     m = pos + 1
                 } else if (pos + 2 < words.size && words[pos + 1].opt &&
                     glued(heard, words[pos].n + words[pos + 2].n)) {
@@ -943,6 +991,24 @@ class Session {
                 } else if (same(heard, pos + 1) && h1.isNotEmpty() && same(h1, pos + 2)) {
                     rs = 2
                 }
+                // A short word the recogniser may have dropped or written its own way, and the two
+                // words after it not both heard yet: wait for them. Taken up at once, the heard word
+                // was an error at the short word, or a word read before, and the reader was held
+                // («لك» in «فشرطوا لك ذلك», heard "فشرطوا ذلك").
+                // (A red word, in strict recitation: only read again from the word before it, and
+                // dropped again: «فشرطوا ذلك» heard a second time for «فشرطوا لك ذلك».)
+                val red = words[pos].state == WState.BAD
+                val again = strict && !quran && k > 0 && pos > 0 && same(AR.norm(list[k - 1]), pos - 1)
+                val short = !words[pos].opt && (!red || again) && (if (strict) words[pos].n.length <= 3 else autoSkip || words[pos].n.length <= 2)
+                if (rs == 0 && !final && !quran && short && k + 2 >= list.size && (same(heard, pos + 1) || (!red && tiny(heard)))) break
+                // (Strict recitation of a du'a: a tiny word in the recogniser's own way.)
+                if (rs == 1 && tiny(heard) && words[pos].state != WState.BAD) {
+                    logEvent("لم يُلتقط: ${words[pos].txt} — سُمع مكانها: ${list[k]}")
+                    markMissed(pos)
+                    pos += 1
+                    consumed = k + 1; k += 1
+                    continue
+                }
                 // Only the start of the word came through ("يخ" for «يخفى», "صد" for «صدور»), and
                 // the next two are right: it was read.
                 if (rs == 1 && heard.length >= 2 && words[pos].n.length >= 4 &&
@@ -962,10 +1028,10 @@ class Session {
                     else rs == 2 && heard == words[pos + 1].n && h1 == words[pos + 2].n
                 // Strict recitation: only a short word («من», «إذا», «وما»), which Apple drops all the time.
                 // (In a du'a, not when another word was heard in its place, or the word is red: «آخر» for «أول».)
-                if (!(strict && !quran && (rs == 1 || words[pos].state == WState.BAD)) && (if (strict) words[pos].n.length <= 3 else autoSkip || words[pos].n.length <= 2 || (quran && exact)) && rs != 0 && !words[pos].opt) {
+                if (!(strict && !quran && (rs == 1 || (red && !again))) && (if (strict) words[pos].n.length <= 3 else autoSkip || words[pos].n.length <= 2 || (quran && exact)) && rs != 0 && !words[pos].opt) {
                     logEvent("لم يُلتقط: ${words[pos].txt}")
+                    pass(pos, lost = false)
                     badAt = null
-                    markMissed(pos)
                     pos += 1
                     if (rs == 1) { consumed = k + 1; k += 1 }
                     continue
@@ -988,7 +1054,7 @@ class Session {
                 val r = recent(heard)
                 if (r != null) {
                     rp = r
-                    if (heard.length >= 4 && !sim(heard, words[pos].n) && dropWaw(heard) == dropWaw(words[r].n)) { recentAt = pos; recentK = k }
+                    if (heard.length >= 4 && !sim(heard, words[pos].n) && dropWaw(heard) == dropWaw(words[r].n)) { recentAt = pos; recentK = k; recentR = r }
                     consumed = k + 1; k += 1
                     message = "أنتظر الكلمة المطلوبة…"
                 } else {

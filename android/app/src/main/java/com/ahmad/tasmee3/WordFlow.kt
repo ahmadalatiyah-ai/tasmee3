@@ -106,7 +106,8 @@ fun WordView(
         WState.MISSED -> Theme.orange
         else -> Theme.ink
     } else when (word.state) {
-        WState.SHOWN -> tint ?: if (word.revealed) Theme.ink.copy(alpha = 0.55f) else Theme.ink
+        // (Passed in red: said as another word and never read right, in a du'a, not strict.)
+        WState.SHOWN -> if (word.wrong) Theme.red else tint ?: if (word.revealed) Theme.ink.copy(alpha = 0.55f) else Theme.ink
         WState.SKIPPED -> tint ?: Theme.optional
         WState.MISSED -> Theme.orange
         WState.BAD -> Theme.red

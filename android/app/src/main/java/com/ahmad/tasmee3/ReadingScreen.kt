@@ -291,6 +291,7 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, modifier: 
                             g.state == WState.MISSED -> w.copy(state = WState.MISSED)
                             else -> w
                         }
+                        if (g.wrong) w = w.copy(wrong = true)
                         j++
                     }
                     Box(Modifier.pointerInput(i) { detectTapGestures(onLongPress = { held = i }) }) {
