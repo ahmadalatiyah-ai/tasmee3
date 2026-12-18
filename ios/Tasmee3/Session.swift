@@ -147,6 +147,9 @@ final class Session: ObservableObject {
     }
 
     var cursor: Int {
+        // At a red word the mark stays on it: following words read again from before it made
+        // the mark jump back and forth while the reader was held there.
+        if pos < words.count, words[pos].state == .bad { return pos }
         if let r = rp, r + 1 < pos { return r + 1 }
         return pos
     }
@@ -665,7 +668,8 @@ final class Session: ObservableObject {
         // ("سيد الوصي…"): move on now. The reader sees the red word and may stop, so waiting
         // for more words would leave both waiting. In strict recitation only a short word, or
         // one heard nearly as written: Apple hears «إذا» as «لا», a reader's other word is wrong.
-        if words[pos].state == .bad, let b = badAt, b + 2 == k,
+        // Strict recitation of a du'a passes no red word at all: the reader says it again.
+        if !(strict && !quran), words[pos].state == .bad, let b = badAt, b + 2 == k,
            pos + 2 < words.count,
            confirmsSlip(AR.norm(list[b]), AR.norm(list[b + 1]), AR.norm(list[b + 2]), lastCut: k == list.count - 1 && !final) {
             logEvent("لم يُلتقط: \(words[pos].txt) — سُمع مكانها: \(list[b]) ثم \(list[b + 1]) \(list[b + 2])")
@@ -999,7 +1003,8 @@ final class Session: ObservableObject {
                 let exact = rs == 1 ? h1 == words[pos + 1].n && h2 == words[pos + 2].n
                     : rs == 2 && heard == words[pos + 1].n && h1 == words[pos + 2].n
                 // Strict recitation: only a short word («من», «إذا», «وما»), which Apple drops all the time.
-                if (strict ? words[pos].n.count <= 3 : autoSkip || words[pos].n.count <= 2 || (quran && exact)) && rs != 0 && !words[pos].opt {
+                // (In a du'a, not when another word was heard in its place, or the word is red: «آخر» for «أول».)
+                if !(strict && !quran && (rs == 1 || words[pos].state == .bad)), (strict ? words[pos].n.count <= 3 : autoSkip || words[pos].n.count <= 2 || (quran && exact)) && rs != 0 && !words[pos].opt {
                     logEvent("لم يُلتقط: \(words[pos].txt)")
                     badAt = nil
                     markMissed(pos)
