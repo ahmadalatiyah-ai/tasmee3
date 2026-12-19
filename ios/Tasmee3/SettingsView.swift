@@ -86,10 +86,10 @@ struct SettingsView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
-                    section("الحساب") {
+                    if Config.on("accounts") { section("الحساب") {
                         Button { showAccount = true } label: { linkRow(account.email ?? "سجّل الدخول لحفظ تقدّمك على كل أجهزتك", "person.crop.circle") }
                             .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
-                    }
+                    } }
 
                     section("المظهر") {
                         HStack(spacing: 6) {
@@ -225,7 +225,7 @@ struct SettingsView: View {
                         .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
                     }
 
-                    section("تواصل معنا") {
+                    if Config.on("reports") { section("تواصل معنا") {
                         VStack(spacing: 0) {
                             Button { suggesting = true } label: { linkRow("اقتراح أو مشكلة أو شكوى", "bubble.left") }
                             if !outbox.items.isEmpty {
@@ -238,7 +238,7 @@ struct SettingsView: View {
                         .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
                         Text("إذا وجدت مشكلة في كلمة، فاضغط عليها مطوّلاً أثناء القراءة واختر «إبلاغ عن الكلمة».")
                             .font(.system(size: 12.5)).foregroundColor(Theme.sub)
-                    }
+                    } }
 
                     section("مساعدة") {
                         VStack(spacing: 0) {
