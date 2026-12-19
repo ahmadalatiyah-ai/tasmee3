@@ -17,6 +17,11 @@ targets:
       - path: TilawaModel
         type: folder
         buildPhase: resources
+      # On trial: the Arabic phoneme model for du'a (see ArabicModel/README.md). Its model file is
+      # not in the repository; without it the app builds and hears du'a as before.
+      - path: ArabicModel
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: Tilawa
         product: Tilawa
