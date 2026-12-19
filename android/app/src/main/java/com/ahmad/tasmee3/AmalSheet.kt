@@ -152,9 +152,9 @@ private fun AmalRow(it: AmalItem, key: String, model: AppModel, onDismiss: () ->
             if (done) Icon(Icons.Filled.Check, null, tint = Theme.bg, modifier = Modifier.size(18.dp))
         }
         Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
-            Text(it.title, color = if (done) Theme.sub else Theme.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Plain(it.title, color = if (done) Theme.sub else Theme.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             if (body.isNotEmpty()) {
-                Text(body, color = Theme.soft, fontFamily = Theme.amiri, fontSize = 17.sp, lineHeight = 30.sp,
+                Plain(body, color = Theme.soft, fontFamily = Theme.amiri, fontSize = 17.sp, lineHeight = 30.sp,
                     maxLines = if (long && !expanded) 3 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
                 if (long) Text(if (expanded) "أقلّ" else "اقرأ الكل", color = Theme.teal, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.clickable(role = Role.Button) { expanded = !expanded })

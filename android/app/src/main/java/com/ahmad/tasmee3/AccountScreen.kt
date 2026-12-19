@@ -98,7 +98,7 @@ fun AccountScreen(model: AppModel) {
             val signedIn = account.email
             if (signedIn != null) {
                 Column(Modifier.fillMaxWidth().background(Theme.card, RoundedCornerShape(16.dp)).padding(16.dp), Arrangement.spacedBy(4.dp)) {
-                    Text(signedIn, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Plain(signedIn, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     Text(
                         if (account.syncing) "جارٍ الحفظ…" else if (account.syncFailed) "لم يُحفظ آخر ما قرأت. سيُعاد الحفظ عند توفّر الإنترنت." else "تقدّمك محفوظ في حسابك.",
                         color = if (account.syncFailed && !account.syncing) Theme.orange else Theme.sub, fontSize = 13.sp)

@@ -309,7 +309,7 @@ fun Chip(text: String, on: Boolean, horizontal: Int = 15, icon: Painter? = null,
         val color = if (on) Theme.bg else Theme.soft
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
             if (icon != null && !iconAfter) Icon(icon, null, tint = color, modifier = Modifier.size(16.dp))
-            TitleText(text, 13.5f, weight = FontWeight.SemiBold, ui = true, color = color)
+            TitleText(worded(text), 13.5f, weight = FontWeight.SemiBold, ui = true, color = color)
             if (icon != null && iconAfter) Icon(icon, null, tint = color, modifier = Modifier.size(16.dp))
         }
     }
@@ -375,7 +375,7 @@ private fun SubTabs(section: Sections.Section, sub: String?, onPick: (String?) -
 
 @Composable
 private fun Heading(text: String, small: Boolean) {
-    TitleText(text, if (small) 15f else 17f, weight = FontWeight.Bold, ui = true, color = if (small) Theme.sub else Theme.teal,
+    TitleText(worded(text), if (small) 15f else 17f, weight = FontWeight.Bold, ui = true, color = if (small) Theme.sub else Theme.teal,
         modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = if (small) 16.dp else 22.dp, bottom = 4.dp).semantics { heading() })
 }
 
@@ -421,7 +421,7 @@ private fun TodayCard(model: AppModel, kind: String) {
         if (!noAmal && !amal.isEmpty) Row(Modifier.fillMaxWidth().clickable { showAmal = true }.padding(vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(amal.day.text, color = Theme.sub, fontSize = 12.sp)
-                TitleText(if (amal.count > 0) "أعمال اليوم والليلة" else "أعمال ${Amal.months[amal.day.m - 1]}", 19f)
+                TitleText(worded(if (amal.count > 0) "أعمال اليوم والليلة" else "أعمال ${Amal.months[amal.day.m - 1]}"), 19f)
             }
             Text("‹", color = Theme.faint, fontSize = 20.sp)
         }

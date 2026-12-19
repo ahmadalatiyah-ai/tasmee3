@@ -140,9 +140,9 @@ private fun Welcome(model: AppModel, modifier: Modifier, onPlan: () -> Unit) {
     Column(modifier.fillMaxWidth()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp), Arrangement.spacedBy(16.dp)) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Theme.tealCard).ornament().padding(22.dp), Arrangement.spacedBy(10.dp)) {
-                Text(top.by, color = Theme.onTealSoft, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Text(top.text, color = Theme.onTeal, fontFamily = Theme.amiri, fontSize = 29.sp, lineHeight = 54.sp)
-                Text(top.src, color = Theme.onTealSoft, fontSize = 13.sp)
+                Plain(top.by, color = Theme.onTealSoft, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Plain(top.text, color = Theme.onTeal, fontFamily = Theme.amiri, fontSize = 29.sp, lineHeight = 54.sp)
+                Plain(top.src, color = Theme.onTealSoft, fontSize = 13.sp)
             }
             Text("اختر أربعين رواية تحفظها واحدة بعد أخرى. ويذكّرك التطبيق بمراجعة ما حفظته كلما فتحت هذا القسم.",
                 color = Theme.soft, fontSize = 15.sp, lineHeight = 27.sp)
@@ -223,11 +223,11 @@ private fun HadithRow(model: AppModel, h: Hadith) {
         Arrangement.spacedBy(6.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(h.by, Modifier.weight(1f), color = Theme.teal, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Plain(h.by, Modifier.weight(1f), color = Theme.teal, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             if (model.progress.done(h.title)) Text("حفظتها ✓", color = Theme.gold, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
         }
-        Text(h.text, fontFamily = Theme.amiri, fontSize = 22.sp, lineHeight = 40.sp)
-        Text(h.src, color = Theme.sub, fontSize = 12.sp, lineHeight = 18.sp)
+        Plain(h.text, fontFamily = Theme.amiri, fontSize = 22.sp, lineHeight = 40.sp)
+        Plain(h.src, color = Theme.sub, fontSize = 12.sp, lineHeight = 18.sp)
     }
     }
 }
@@ -254,9 +254,9 @@ private fun TopCard(top: Hadith, planned: Boolean, known: Int, total: Int, onPla
         Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Theme.tealCard).ornament().padding(18.dp),
         Arrangement.spacedBy(6.dp),
     ) {
-        Text(top.by, color = Theme.onTealSoft, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        Text(top.text, color = Theme.onTeal, fontFamily = Theme.amiri, fontSize = 21.sp, lineHeight = 38.sp)
-        Text(top.src, color = Theme.onTealSoft, fontSize = 12.sp)
+        Plain(top.by, color = Theme.onTealSoft, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Plain(top.text, color = Theme.onTeal, fontFamily = Theme.amiri, fontSize = 21.sp, lineHeight = 38.sp)
+        Plain(top.src, color = Theme.onTealSoft, fontSize = 12.sp)
         if (planned) Row(Modifier.padding(top = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             Bar(known.toFloat() / maxOf(1, total), Color.White.copy(alpha = 0.12f), Modifier.weight(1f), Color(0xFF5FC2A6))
             Text("حفظت ${arNum(known)} من ${arNum(total)}", color = Theme.onTeal, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -322,8 +322,8 @@ private fun TickRow(on: Boolean, title: String, sub: String, text: Boolean, onCl
     ) {
         Tick(on)
         Column(Modifier.weight(1f)) {
-            if (text) Text(title, fontFamily = Theme.amiri, fontSize = 19.sp, lineHeight = 34.sp) else Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            Text(sub, color = Theme.sub, fontSize = 12.5.sp, lineHeight = 17.sp)
+            if (text) Plain(title, fontFamily = Theme.amiri, fontSize = 19.sp, lineHeight = 34.sp) else Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            if (text) Plain(sub, color = Theme.sub, fontSize = 12.5.sp, lineHeight = 17.sp) else Text(sub, color = Theme.sub, fontSize = 12.5.sp, lineHeight = 17.sp)
         }
     }
 }

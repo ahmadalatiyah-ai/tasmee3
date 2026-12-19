@@ -131,7 +131,7 @@ fun WordView(
                 } else if (!peek && weak && !covered && word.state == WState.SHOWN) Modifier.background(Theme.weakBg.copy(alpha = 0.6f), RoundedCornerShape(6.dp)) else Modifier),
             Alignment.Center,
         ) {
-            Text(word.display(quranFont == "amiri").let { if (tashkeel) it else AR.stripDiacritics(it) }, color = color,
+            Plain(word.display(quranFont == "amiri").let { if (tashkeel) it else AR.stripDiacritics(it) }, color = color,
                 fontFamily = if (word.shown.isEmpty()) Theme.amiri else Theme.quran(quranFont), fontSize = fontSize,
                 maxLines = 1, softWrap = false, modifier = Modifier.wrapContentHeight(unbounded = true).alpha(1f - cover))
             if (cover > 0f) Box(
@@ -142,7 +142,7 @@ fun WordView(
                         .background(coverColor, RoundedCornerShape(if (letter) 7.dp else (size * 0.2f).dp)),
                     Alignment.Center,
                 ) {
-                    if (letter) Text(AR.stripDiacritics(word.txt).take(1), color = Theme.soft, fontFamily = Theme.amiri, fontSize = fontSize * 0.75f,
+                    if (letter) Plain(AR.stripDiacritics(word.txt).take(1), color = Theme.soft, fontFamily = Theme.amiri, fontSize = fontSize * 0.75f,
                         modifier = Modifier.wrapContentHeight(unbounded = true))
                 }
             }
@@ -155,7 +155,7 @@ fun WordView(
 }
 
 @Composable
-private fun Bracket(b: String) = Text(b, color = Theme.optional, fontSize = with(LocalDensity.current) { 24.dp.toSp() }, modifier = Modifier.padding(horizontal = 2.dp))
+private fun Bracket(b: String) = Plain(b, color = Theme.optional, fontSize = with(LocalDensity.current) { 24.dp.toSp() }, modifier = Modifier.padding(horizontal = 2.dp))
 
 /** The ayah's number in a round ornamented sign, in the ink of the text, as in printed mushafs;
  *  drawn as on iOS (AyahRing in ReadingParts.swift). */
@@ -183,7 +183,7 @@ fun AyahMark(n: Int, size: Float) {
                 drawOval(color, Offset(x - l * 0.3f, c.y - l * 0.3f), Size(l * 0.6f, l * 0.6f), style = stroke)
             }
         }, contentAlignment = Alignment.Center) {
-            Text(arNum(n), color = ink, fontFamily = Theme.amiri, fontWeight = FontWeight.Bold, fontSize = digits, softWrap = false,
+            Plain(arNum(n), color = ink, fontFamily = Theme.amiri, fontWeight = FontWeight.Bold, fontSize = digits, softWrap = false,
                 modifier = Modifier.offset(y = (size * 0.03f).dp))
         }
     }
@@ -198,7 +198,7 @@ fun SegMark(n: Int) {
 @Composable
 fun LineNote(text: String) {
     // An instruction or narration above a line (see TextItem.notes): small and grey, never read.
-    Text(text, color = Theme.sub, fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp))
+    Plain(text, color = Theme.sub, fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp))
 }
 
 /** The name of a surah where it begins inside a juz'. */
@@ -206,6 +206,6 @@ fun LineNote(text: String) {
 fun SurahHead(title: String) {
     Box(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 12.dp).border(1.2.dp, Theme.gold.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
         .padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-        Text(title, color = Theme.teal, fontFamily = Theme.amiri, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+        Plain(title, color = Theme.teal, fontFamily = Theme.amiri, fontWeight = FontWeight.Bold, fontSize = 22.sp)
     }
 }

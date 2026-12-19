@@ -19,6 +19,9 @@ object Amal {
     val months = listOf("محرم", "صفر", "ربيع الأول", "ربيع الآخر", "جمادى الأولى", "جمادى الآخرة",
         "رجب", "شعبان", "شهر رمضان", "شوال", "ذو القعدة", "ذو الحجة")
 
+    /** The whole number at [k], null when it is not there. 1.5 or "x" throws, so the item it is in is left out. */
+    fun JSONObject.whole(k: String): Int? = if (isNull(k)) null else (opt(k) as? Number)?.takeIf { it.toDouble() == it.toInt().toDouble() }?.toInt() ?: error(k)
+
     fun parse(json: String): List<AmalItem> = parse(runCatching { JSONObject(json).getJSONArray("items") }.getOrNull())
 
     /** One the panel wrote badly is left out, not the whole list. */
@@ -26,7 +29,7 @@ object Amal {
         runCatching {
             val o = a!!.getJSONObject(i)
             val ls = o.optJSONArray("lines")
-            AmalItem(o.getInt("m"), o.getInt("n"), o.getString("k"), o.getString("title"),
+            AmalItem(o.whole("m")!!, o.whole("n")!!, o.getString("k"), o.getString("title"),
                 if (ls == null) emptyList() else (0 until ls.length()).map { ls.getString(it) },
                 o.optString("open").ifEmpty { null })
         }.getOrNull()

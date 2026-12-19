@@ -25,7 +25,7 @@ var words by mutableStateOf<Map<String, String>>(emptyMap())
 /** [s] as the panel wants it said. Only a whole label is replaced, so a line of a du'a is never touched. */
 fun worded(s: String, map: Map<String, String> = words): String = map[s]?.takeIf { it.isNotBlank() } ?: s
 
-/** In place of material3's Text in every file of the app, so each label passes through [worded]. */
+/** In place of material3's Text in every file of the app, so each label passes through [worded]. What is not a label is drawn with [Plain]. */
 @Composable
 fun Text(
     text: String, modifier: Modifier = Modifier, color: Color = Color.Unspecified, fontSize: TextUnit = TextUnit.Unspecified,
@@ -35,6 +35,18 @@ fun Text(
     maxLines: Int = Int.MAX_VALUE, minLines: Int = 1, onTextLayout: ((TextLayoutResult) -> Unit)? = null,
     style: TextStyle = LocalTextStyle.current,
 ) = androidx.compose.material3.Text(worded(text), modifier, color, fontSize, fontStyle, fontWeight, fontFamily, letterSpacing,
+    textDecoration, textAlign, lineHeight, overflow, softWrap, maxLines, minLines, onTextLayout, style)
+
+/** For what is not a label: a word or line of a text or the Qur'an, a narration, a title, a name. Never reworded. */
+@Composable
+fun Plain(
+    text: String, modifier: Modifier = Modifier, color: Color = Color.Unspecified, fontSize: TextUnit = TextUnit.Unspecified,
+    fontStyle: FontStyle? = null, fontWeight: FontWeight? = null, fontFamily: FontFamily? = null,
+    letterSpacing: TextUnit = TextUnit.Unspecified, textDecoration: TextDecoration? = null, textAlign: TextAlign? = null,
+    lineHeight: TextUnit = TextUnit.Unspecified, overflow: TextOverflow = TextOverflow.Clip, softWrap: Boolean = true,
+    maxLines: Int = Int.MAX_VALUE, minLines: Int = 1, onTextLayout: ((TextLayoutResult) -> Unit)? = null,
+    style: TextStyle = LocalTextStyle.current,
+) = androidx.compose.material3.Text(text, modifier, color, fontSize, fontStyle, fontWeight, fontFamily, letterSpacing,
     textDecoration, textAlign, lineHeight, overflow, softWrap, maxLines, minLines, onTextLayout, style)
 
 @Composable

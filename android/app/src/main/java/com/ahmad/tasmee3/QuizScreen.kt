@@ -265,7 +265,7 @@ private fun Asking(model: AppModel, q: QuizModel) {
             }, CircleShape))
         }
         CardArea(model, q, Modifier.weight(1f).padding(start = 16.dp, end = 16.dp, top = 14.dp))
-        Text(if (s.heardNow.isEmpty() || q.answered) " " else "سُمع: ${s.heardNow}", color = Theme.tealSoft.copy(alpha = 0.8f), fontSize = 12.sp,
+        Plain(if (s.heardNow.isEmpty() || q.answered) " " else "سُمع: ${s.heardNow}", color = Theme.tealSoft.copy(alpha = 0.8f), fontSize = 12.sp,
             maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).height(20.dp))
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 10.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -301,8 +301,8 @@ private fun CardArea(model: AppModel, q: QuizModel, modifier: Modifier) {
         else {
             Text(h.ask.label, color = Theme.sub, fontSize = 12.5.sp)
             if (h.ask != HadithAsk.WHO) {
-                Text(c.item.title, fontFamily = Theme.amiri, fontSize = 23.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
-                Text(h.by, color = Theme.teal, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                Plain(c.item.title, fontFamily = Theme.amiri, fontSize = 23.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
+                Plain(h.by, color = Theme.teal, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
             }
         }
         if (h != null && h.ask == HadithAsk.WHO) Who(model, q, h, Modifier.weight(1f)) else key(c.id, q.results.isEmpty()) {
@@ -330,7 +330,7 @@ private fun CardArea(model: AppModel, q: QuizModel, modifier: Modifier) {
 private fun Who(model: AppModel, q: QuizModel, h: HadithQuestion, modifier: Modifier) {
     Column(modifier.verticalScroll(remember(q.at) { ScrollState(0) }), Arrangement.spacedBy(10.dp)) {
         val size = model.settings.fontSize
-        Text(if (model.settings.tashkeel) h.text else AR.stripDiacritics(h.text), fontFamily = Theme.amiri, fontSize = size.sp, lineHeight = (size * 1.8f).sp)
+        Plain(if (model.settings.tashkeel) h.text else AR.stripDiacritics(h.text), fontFamily = Theme.amiri, fontSize = size.sp, lineHeight = (size * 1.8f).sp)
         Spacer(Modifier.height(4.dp))
         for (n in h.names) {
             val right = q.answered && n == h.by
@@ -343,7 +343,7 @@ private fun Who(model: AppModel, q: QuizModel, h: HadithQuestion, modifier: Modi
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val color = if (right) Theme.teal else if (wrong) Theme.red else Theme.ink
-                Text(n, Modifier.weight(1f), color = color, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
+                Plain(n, Modifier.weight(1f), color = color, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
                 if (right || wrong) Icon(if (right) Icons.Filled.Check else Icons.Filled.Close, null, tint = color, modifier = Modifier.size(18.dp))
             }
         }
@@ -425,7 +425,7 @@ private fun ResultRow(r: QuizResult, review: Boolean = false) {
             Icon(if (r.ok) Icons.Filled.Check else Icons.Filled.Close, null, tint = if (r.ok) Theme.teal else Theme.red, modifier = Modifier.size(16.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(opening(r.card.item.lines[r.card.ayah ?: r.card.segs.first], 5) + " …", fontFamily = Theme.amiri, fontSize = 18.sp, lineHeight = 27.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Plain(opening(r.card.item.lines[r.card.ayah ?: r.card.segs.first], 5) + " …", fontFamily = Theme.amiri, fontSize = 18.sp, lineHeight = 27.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(r.card.hadith?.let { "${r.card.item.title} · ${it.ask.label}" } ?: r.card.label(), color = Theme.sub, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (review) Text("راجع", color = Theme.teal, fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
@@ -453,7 +453,7 @@ private fun QuizReview(model: AppModel, q: QuizModel, i: Int, s: com.ahmad.tasme
             val segs = weak.map { s.words[it].seg }.distinct()
             LazyColumn(Modifier.padding(horizontal = 20.dp).navigationBarsPadding(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
                 item {
-                    Text(q.results[i].card.item.title, fontFamily = Theme.amiri, fontSize = 24.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold)
+                    Plain(q.results[i].card.item.title, fontFamily = Theme.amiri, fontSize = 24.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold)
                     Text(if (v.runs(weak).isEmpty()) "لا تسجيل لهذه الكلمات." else "استمع إلى قراءتك، وإن كانت صحيحة فاضغط «قرأتها صحيحة» ليُحذف الخطأ.",
                         color = Theme.sub, fontSize = 12.5.sp, lineHeight = 18.sp)
                 }

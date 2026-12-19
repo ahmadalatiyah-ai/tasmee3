@@ -166,7 +166,7 @@ fun ReadingScreen(model: AppModel, item: TextItem) {
                 else if (listening && s.message == Session.START) "أستمع إليك…" else s.message
             if (status != Session.START) Text(status, color = Theme.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 16.dp))
-            if (s.heardNow.isNotEmpty()) Text("سُمع: ${s.heardNow}", color = Theme.tealSoft.copy(alpha = 0.8f),
+            if (s.heardNow.isNotEmpty()) Plain("سُمع: ${s.heardNow}", color = Theme.tealSoft.copy(alpha = 0.8f),
                 fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 16.dp))
             // In sight once the mic stops, so it isn't missed in the menu.
             if (!listening && s.pos > 0 && s.words.isNotEmpty()) {
@@ -296,7 +296,7 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, modifier: 
     ) {
         // Above the first segment, inside its row, so that a row's number stays its segment's.
         itemsIndexed(rows, key = { _, g -> g.first().first }) { n, group ->
-            if (n == 0) model.hadith?.let { Text(it.by, color = Theme.teal, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp)) }
+            if (n == 0) model.hadith?.let { Plain(it.by, color = Theme.teal, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp)) }
             val now = model.live.now
             val first = now.words.getOrNull(group.first().first)?.seg ?: -1
             item.heads?.getOrNull(first)?.takeIf { it.isNotEmpty() }?.let { SurahHead(it) }
@@ -355,7 +355,7 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, modifier: 
             }
             }
         }
-        model.hadith?.let { item("src") { Text(it.src, color = Theme.sub, fontSize = 13.sp) } }
+        model.hadith?.let { item("src") { Plain(it.src, color = Theme.sub, fontSize = 13.sp) } }
     }
 }
 

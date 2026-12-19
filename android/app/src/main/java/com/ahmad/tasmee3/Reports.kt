@@ -141,7 +141,7 @@ fun ReportSheet(outbox: Outbox, text: String, word: Word, onDismiss: () -> Unit)
     NoteSheet(outbox, "إبلاغ عن كلمة", reason != null && (reason != reasons.last() || note.isNotBlank()),
         { outbox.addWord(text, word, reason.orEmpty(), note.trim()) }, onDismiss) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(word.txt, fontFamily = Theme.amiri, fontSize = 34.sp, lineHeight = 54.sp)
+            Plain(word.txt, fontFamily = Theme.amiri, fontSize = 34.sp, lineHeight = 54.sp)
             TitleText(text, 13f, ui = true, color = Theme.sub)
         }
         for (r in reasons) {

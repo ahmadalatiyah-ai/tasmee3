@@ -109,4 +109,12 @@ class SwitchesTest {
         org.junit.Assert.assertEquals(listOf("ه"), rows(7, 13, cal = mon))
         org.junit.Assert.assertEquals(listOf("دعاء الليلة"), com.ahmad.tasmee3.core.Today.items("all", texts, sun).map { it.first })
     }
+
+    @org.junit.Test fun aNumberThatIsNotWholeDropsOnlyItsItem() {
+        val c = com.ahmad.tasmee3.core.Config.parse("""{"v":1,
+            "amal":{"set":[{"m":7,"n":1.5,"k":"day","title":"أ"},{"m":7,"n":13,"k":"day","title":"ب"},{"m":"x","n":1,"k":"day","title":"ج"}]},
+            "today":{"extra":[{"label":"ل","title":"أ","weekday":1.5},{"label":"ل","title":"ب","d":"x"},{"label":"ل","title":"ج","weekday":2.0},{"label":"ل","title":"د"}]}}""")!!
+        org.junit.Assert.assertEquals(listOf("ب"), c.amalSet.map { it.title })
+        org.junit.Assert.assertEquals(listOf("ج" to 2, "د" to null), c.todayExtra.map { it.title to it.weekday })
+    }
 }

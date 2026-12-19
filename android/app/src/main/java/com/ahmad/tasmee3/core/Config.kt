@@ -123,7 +123,7 @@ class Config(val v: Int, val notice: Notice?, val sections: List<Sections.Sectio
                 strings(o.optJSONObject("today")?.optJSONArray("hide")),
                 o.optJSONObject("today")?.optJSONArray("extra")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) }
                     .filter { it.optString("label").isNotBlank() && it.optString("title").isNotBlank() }
-                    .map { Today.Extra(it.optString("label"), it.optString("title"), it.opt("weekday") as? Int, it.opt("m") as? Int, it.opt("d") as? Int) } }.orEmpty(),
+                    .mapNotNull { with(Amal) { runCatching { Today.Extra(it.optString("label"), it.optString("title"), it.whole("weekday"), it.whole("m"), it.whole("d")) }.getOrNull() } } }.orEmpty(),
                 o.optJSONObject("colors")?.let { c -> c.keys().asSequence().associateWith { k -> c.optJSONObject(k).let { shade(it?.optString("dark")) to shade(it?.optString("light")) } } }.orEmpty())
         }.getOrNull()
     }

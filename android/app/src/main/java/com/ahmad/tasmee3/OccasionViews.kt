@@ -95,8 +95,8 @@ fun OccasionCard(o: Occasion) {
         if (joy) Icon(Icons.Filled.Star, null, tint = Gold, modifier = Modifier.padding(top = 4.dp).size(20.dp)
             .graphicsLayer { val k = clock?.let { 1f + 0.075f * (1f + sin(it.value * 6.2832f / 2.4f)) } ?: 1f; scaleX = k; scaleY = k })
         Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
-            Text(o.title, color = if (joy) Color(0xFFF4D98B) else Color(0xFFEDE9E0), fontFamily = Theme.amiri, fontSize = 21.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold)
-            if (o.body.isNotEmpty()) Text(o.body, color = if (joy) Theme.onTealSoft else Color(0xFFA9A9A4), fontSize = 14.5.sp, lineHeight = 21.sp)
+            Plain(o.title, color = if (joy) Color(0xFFF4D98B) else Color(0xFFEDE9E0), fontFamily = Theme.amiri, fontSize = 21.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold)
+            if (o.body.isNotEmpty()) Plain(o.body, color = if (joy) Theme.onTealSoft else Color(0xFFA9A9A4), fontSize = 14.5.sp, lineHeight = 21.sp)
         }
     }
 }
@@ -184,10 +184,10 @@ fun OccasionPop(model: AppModel) {
                         drawLine(Color(0xFF8E8E93), Offset(poleX, top - 10.dp.toPx()), Offset(poleX, size.height), 4.dp.toPx(), StrokeCap.Round)
                     }
                 }
-                Text(occ.title, Modifier.padding(horizontal = 20.dp).graphicsLayer { alpha = title.value; translationY = (1 - title.value) * 14.dp.toPx() },
+                Plain(occ.title, Modifier.padding(horizontal = 20.dp).graphicsLayer { alpha = title.value; translationY = (1 - title.value) * 14.dp.toPx() },
                     color = if (joy) Color(0xFFF4D98B) else Color(0xFFEDE9E0), fontFamily = Theme.amiri, fontSize = 25.sp, lineHeight = 38.sp,
                     fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                if (occ.body.isNotEmpty()) Text(occ.body, Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp).graphicsLayer { alpha = body.value; translationY = (1 - body.value) * 14.dp.toPx() },
+                if (occ.body.isNotEmpty()) Plain(occ.body, Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp).graphicsLayer { alpha = body.value; translationY = (1 - body.value) * 14.dp.toPx() },
                     color = if (joy) Theme.onTealSoft else Color(0xFFA9A9A4), fontSize = 16.sp, lineHeight = 24.sp, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(28.dp))
             }
