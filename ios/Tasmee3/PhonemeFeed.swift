@@ -72,8 +72,10 @@ final class PhonemeFeed {
 
     static func sounds(_ txt: String, next: String?) -> [Sound] {
         var letters: [(Character, Bool)] = []      // the letter, and whether a tanwin is on it
+        var vowel: [Int: UInt32] = [:]             // the short vowel on a letter
         for u in txt.unicodeScalars {
             if tanwin.contains(u.value) { if !letters.isEmpty { letters[letters.count - 1].1 = true }; continue }
+            if (0x064E...0x0650).contains(u.value), !letters.isEmpty { vowel[letters.count - 1] = u.value }
             if (0x0621...0x064A).contains(u.value) || u.value == 0x0671 { letters.append((Character(u), false)) }
         }
         // The article before a sun letter: its «ل» is not said.
@@ -81,6 +83,7 @@ final class PhonemeFeed {
         if letters.count > 3, "وفبكل".contains(letters[0].0), letters[1].0 == "ا" || letters[1].0 == "ٱ" { k = 1 }
         if letters.count > k + 2, letters[k].0 == "ا" || letters[k].0 == "ٱ", letters[k + 1].0 == "ل", sun.contains(letters[k + 2].0), letters[k + 2].0 != "ل" {
             letters.remove(at: k + 1)
+            vowel = Dictionary(uniqueKeysWithValues: vowel.compactMap { $0.key == k + 1 ? nil : ($0.key > k + 1 ? $0.key - 1 : $0.key, $0.value) })
         }
         var out: [Sound] = []
         for (i, (c, tan)) in letters.enumerated() {
@@ -88,7 +91,15 @@ final class PhonemeFeed {
                 // «ة»: «ت» read on, «ه» or nothing at a stop.
                 out.append(Sound(c: "ت", alt: tan ? nil : "ه", may: !tan && i == letters.count - 1))
             } else if let f = fold(c) {
-                if let l = out.last, l.c == f, !l.may { continue }
+                // (Twice is one sound, doubled, unless a long vowel is between, «الظُّنُون»: the model
+                // writes that vowel, and not the «ي» of «اللَّيْل».)
+                if let l = out.last, l.c == f, !l.may, i > 0 {
+                    let b = letters[i - 1].0
+                    // (What is between them is written: a long vowel, a hamza, a «و» or «ي» said.)
+                    let said = "اىءأإؤئآ".contains(b) || (b == "و" || b == "ي")
+                        && (vowel[i - 1] != nil || i > 1 && vowel[i - 2] == (b == "و" ? 0x064F : 0x0650))
+                    if !said { continue }
+                }
                 out.append(Sound(c: f))
             }
             if tan { out.append(Sound(c: "ن", may: true)) }
@@ -265,10 +276,10 @@ final class PhonemeFeed {
     private func elsewhere(after p: Int) -> Int? {
         let head = Array(buf.prefix(Self.beginSounds))
         guard head.count >= 10 else { return nil }
-        var best = (cost: 99.0, at: -1), second = 99.0
+        var costs: [(cost: Double, at: Int)] = []
         // (Every word of the text is tried: what was heard may as well be words before the place,
         // read again, and then the reader hasn't begun elsewhere.)
-        for q in words.indices where !words[q].opt && weight(q) >= 2 {
+        for q in words.indices where !words[q].opt && weight(q) >= 1 {
             var ref: [Sound] = []
             var k = q
             while ref.count < head.count + 3, k < words.count { if !words[k].opt { ref += sounds(of: k, after: ref) }; k += 1 }
@@ -278,8 +289,11 @@ final class PhonemeFeed {
             for i in 1...ref.count { d[i] = d[i - 1] + (ref[i - 1].may ? 0 : 1) }
             for h in head { Self.step(&d, ref, h) }
             let c = d[(head.count - 2)...].min() ?? 99
-            if c < best.cost { second = best.cost; best = (c, q) } else if c < second { second = c }
+            costs.append((c, q))
         }
+        guard let best = costs.min(by: { ($0.cost, -$0.at) < ($1.cost, -$1.at) }) else { return nil }
+        // (The words next to the best place begin nearly the same sounds: they are no other place.)
+        let second = costs.filter { abs($0.at - best.at) > 2 }.map(\.cost).min() ?? 99
         return best.at > p && best.cost <= 1.5 && second - best.cost >= 2 ? best.at : nil
     }
 
@@ -329,13 +343,37 @@ final class PhonemeFeed {
                 if !lenient { buf = []; return }
                 continue
             }
-            guard lenient else { if buf.count > 60 { buf.removeFirst(20) }; return }
+            guard lenient else {
+                if saidLater(p, at: at, flush: flush) { continue }
+                if buf.count > 60 { buf.removeFirst(20) }
+                return
+            }
             guard goOn(past: p, got) else { return }
         }
     }
 
     /// Stopped at `p`, the reader reads on: once two words after it are heard right, with few gone
     /// past unread, `Session` goes on to where they are. Whether it did.
+    /// Stopped at a word, the reader read on a little before seeing it, then says the word: it is
+    /// looked for after what was heard since. (Before a quiet, it must be the last thing said;
+    /// otherwise what follows it must be heard right too.)
+    private func saidLater(_ p: Int, at: Int, flush: Bool) -> Bool {
+        let whole = buf
+        for o in 1..<max(1, whole.count) {
+            buf = Array(whole[o...])
+            guard let f = line(from: p, flush: flush).first, f.word == p, f.done, f.right, f.heardStart != nil,
+                  !flush || f.heardEnd >= buf.count - 1 else { continue }
+            note("«\(words[p].txt)» ← \(String(buf[0..<f.heardEnd])) (بعد \(o))")
+            buf.removeFirst(f.heardEnd)
+            given += 1
+            giveUnsounded(at..<p)
+            give(words[p].n)
+            return true
+        }
+        buf = whole
+        return false
+    }
+
     private func goOn(past p: Int, _ got: [Judged]) -> Bool {
         let rest = got.dropFirst().prefix { $0.done }
         guard let lastRight = rest.last(where: { $0.right }) else { return false }

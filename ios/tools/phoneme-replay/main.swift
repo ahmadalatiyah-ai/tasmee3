@@ -17,7 +17,7 @@ for id in truth.keys.sorted() {
         for (i, w) in t.words.enumerated() where !w.opt {
             if skip.count == 3, i >= skip[0] && i < skip[1] || i >= skip[2] { continue }
             let next = i + 1 < t.words.count ? t.words[i + 1].txt : nil
-            rows.append([NSNumber(value: Double(i) * 0.4), String(PhonemeFeed.sounds(w.txt, next: next).filter { !$0.may }.map(\.c))])
+            rows.append([NSNumber(value: Double(i) * 0.4), PhonemeFeed.sounds(w.txt, next: next).filter { !$0.may }.reduce(into: "") { $0 += ($0.last == $1.c ? "ا" : "") + String($1.c) }])
         }
     } else {
         guard let data = try? Data(contentsOf: dir.appendingPathComponent(id + ".json")) else { continue }
