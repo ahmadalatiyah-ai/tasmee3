@@ -183,3 +183,86 @@ struct Celebration: View {
         }
     }
 }
+
+/// Shown once when the app is opened during an occasion: a card in the middle over the dimmed
+/// app, with a motion piece and the words coming in, and ✕ under it. As android OccasionPop.
+// shortcut: the motion is drawn here (a banner, the lights); real artwork per occasion comes later as a file.
+struct OccasionPop: View {
+    let occasion: Occasion
+    let onClose: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var still
+    @State private var step = 0
+    private var joy: Bool { occasion.kind != "sorrow" }
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.6).ignoresSafeArea().onTapGesture(perform: onClose)
+            VStack(spacing: 18) {
+                ZStack {
+                    if joy { Theme.tealCard.overlay(Ornament()); Celebration {} }
+                    else {
+                        LinearGradient(colors: [Color(hex: 0x1C1C1E), .black], startPoint: .top, endPoint: .bottom)
+                        Banner(still: still).padding(.top, 34).padding(.horizontal, 30).frame(maxHeight: .infinity, alignment: .top)
+                    }
+                    VStack(spacing: 12) {
+                        if joy { Image(systemName: "sparkles").font(.system(size: 44)).foregroundColor(Color(hex: 0xE9C46A)).accessibilityHidden(true) }
+                        Text(occasion.title).font(Theme.text(27, bold: true))
+                            .foregroundColor(joy ? Color(hex: 0xF4D98B) : Color(hex: 0xEDE9E0))
+                            .opacity(step > 0 ? 1 : 0).offset(y: step > 0 ? 0 : 14)
+                        if let b = occasion.body, !b.isEmpty {
+                            Text(b).font(.system(size: 16)).foregroundColor(joy ? Theme.onTealSoft : Color(hex: 0xA9A9A4))
+                                .opacity(step > 1 ? 1 : 0).offset(y: step > 1 ? 0 : 10)
+                        }
+                    }
+                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    .padding(24).frame(maxHeight: .infinity, alignment: joy ? .center : .bottom)
+                }
+                .frame(maxWidth: 340).aspectRatio(0.72, contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: 28))
+                .overlay(RoundedRectangle(cornerRadius: 28).stroke(joy ? Color(hex: 0xE9C46A).opacity(0.55) : Color(hex: 0x3A3A3C), lineWidth: 1))
+                .accessibilityElement(children: .combine)
+                Button(action: onClose) {
+                    Image(systemName: "xmark").font(.system(size: 17, weight: .bold)).foregroundColor(.white)
+                        .frame(width: 48, height: 48).background(Circle().fill(Color.white.opacity(0.22)))
+                }
+                .accessibilityLabel("إغلاق")
+            }
+            .padding(.horizontal, 34)
+            .scaleEffect(step >= 0 && appeared ? 1 : 0.9).opacity(appeared ? 1 : 0)
+        }
+        .onAppear {
+            if still { appeared = true; step = 2; return }
+            withAnimation(.easeOut(duration: 0.35)) { appeared = true }
+            withAnimation(.easeOut(duration: 0.6).delay(0.5)) { step = 1 }
+            withAnimation(.easeOut(duration: 0.6).delay(1.0)) { step = 2 }
+        }
+    }
+    @State private var appeared = false
+}
+
+/// A black banner on its pole, waving: the wave runs along the cloth and grows away from the pole.
+private struct Banner: View {
+    let still: Bool
+    var body: some View {
+        TimelineView(.animation(paused: still)) { time in
+            Canvas { g, size in
+                let t = time.date.timeIntervalSinceReferenceDate * 2.4
+                // The app reads right to left: the pole stands on the right and the cloth flies left.
+                let pole = size.width - 6, w = size.width - 20, top = 8.0, h = min(size.height * 0.62, w * 0.62)
+                func y(_ f: Double, _ base: Double) -> Double { base + sin(f * 7 - t) * 9 * f + sin(f * 3 - t * 0.7) * 5 * f }
+                let n = 28
+                var cloth = Path()
+                cloth.move(to: CGPoint(x: pole, y: top))
+                for i in 1...n { let f = Double(i) / Double(n); cloth.addLine(to: CGPoint(x: pole - w * f, y: y(f, top))) }
+                for i in stride(from: n, through: 0, by: -1) { let f = Double(i) / Double(n); cloth.addLine(to: CGPoint(x: pole - w * f, y: y(f, top + h))) }
+                cloth.closeSubpath()
+                g.fill(cloth, with: .linearGradient(Gradient(colors: [Color(hex: 0x050505), Color(hex: 0x2A2A2D), Color(hex: 0x050505), Color(hex: 0x232326)]),
+                                                    startPoint: CGPoint(x: pole - w * (0.5 + 0.5 * sin(t * 0.5)), y: 0), endPoint: CGPoint(x: pole - w, y: 0)))
+                g.stroke(cloth, with: .color(Color(hex: 0x3A3A3C)), lineWidth: 0.8)
+                g.fill(Path(roundedRect: CGRect(x: pole - 2, y: 0, width: 4, height: top + h + 26), cornerRadius: 2), with: .color(Color(hex: 0x8E8E93)))
+            }
+        }
+        .aspectRatio(1.05, contentMode: .fit)
+        .accessibilityHidden(true)
+    }
+}
