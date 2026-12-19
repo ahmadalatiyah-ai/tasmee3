@@ -110,6 +110,8 @@ final class TilawaFeed {
     private var basmalaSaid = 0
     /// Nothing was heard yet in this run (Tilawa takes a while to find the reader).
     private var fresh = true
+    /// Tilawa has been sure once of where the reader is.
+    private var found = false
     private let stopped: Bool
     /// The reader starts at the top of the text, with nothing read of it yet.
     private let top: Bool
@@ -207,6 +209,7 @@ final class TilawaFeed {
         clock = now
         defer { settle(now) }
         guard locked else { basmalaHint(r); startHint(r, timeMs); return }
+        found = true
         guard let i = at(r) else { return }
         let s0 = holdDoubts ? start.flatMap(at).map { min($0, i) } : nil
         // (The Qur'an: where the run Tilawa matched the voice to began.)
@@ -312,8 +315,14 @@ final class TilawaFeed {
                     if redTries < 2 { from = x + 1 }
                 }
                 if again, from <= red! { reread(from: from) }
+                // (A du'a, the reader not stopped at a word: Tilawa goes back for a moment to like
+                // words on a guess («سبحان الله الملك» comes twice in a line) and returns. A doubt it
+                // has just raised about a word said wrong is not for an earlier reading: it stands,
+                // and takes the reader back if Tilawa becomes sure of it.)
+                let free = holdDoubts && red == nil && addedStop == nil && held?() != true
                 for (id, d) in doubts where d.at > i || (d.at == i && c > i && deliberate)
                     || (holdDoubts && d.at >= from && d.at < i && now.timeIntervalSince(d.since) > Self.gapWait) {
+                    if free, d.kind == "wrong_word", d.state == "suspected", now.timeIntervalSince(d.since) < Self.holdWait { continue }
                     doubts[id] = nil; spent.insert(id)
                     note("قراءة جديدة لـ \(refOf[d.at].ayah):\(refOf[d.at].word)")
                 }
@@ -368,7 +377,10 @@ final class TilawaFeed {
     /// next words here. Taken as read, so the first words show as they are said and not seven
     /// seconds later.
     private func startHint(_ r: Ref, _ timeMs: Double) {
-        guard holdDoubts, fresh, !stopped, let c = cur, let i = at(r), i > c, i - c <= 3 else { return }
+        // (Until Tilawa is sure where the reader is: the words it weighs one after another, not the
+        // first alone: «بسم» was taken, then it found the reader at the seventh word, and the five
+        // between were words left out.)
+        guard holdDoubts, !found, !stopped, let c = cur, let i = at(r), i > c, i - c <= 3 else { return }
         note("البداية: \(r.ayah):\(r.word)")
         for k in (c + 1)...i { say(k) }
         cur = i; curSaid = true; curAt = timeMs
