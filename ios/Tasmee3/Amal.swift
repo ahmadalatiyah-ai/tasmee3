@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// One of the a'mal of the Hijri months (amal.json, from Haqibat al-Mu'min, checked against
-/// Mafatih al-Jinan). Most are done, not recited: they get a tick. One whose text is in the app
+/// One of the a'mal of the Hijri months (amal.json). Most are done, not recited: they get a tick. One whose text is in the app
 /// (`open`) opens there to be recited.
 struct AmalItem: Decodable {
     let m: Int          // Hijri month, 1 = Muharram
@@ -58,6 +57,12 @@ enum Amal {
               let x = umq.date(byAdding: .day, value: -offset, to: g) else { return 0 }
         let cal = Calendar.current
         return cal.dateComponents([.day], from: cal.startOfDay(for: now), to: cal.startOfDay(for: x)).day ?? 0
+    }
+
+    /// Which day of the week the day `shift` days from today is: 0 is Sunday.
+    static func weekday(_ shift: Int, now: Date = Date()) -> Int {
+        let cal = Calendar.current
+        return cal.component(.weekday, from: cal.date(byAdding: .day, value: shift, to: now) ?? now) - 1
     }
 
     /// The days of a Hijri month: 29 or 30.
@@ -120,7 +125,7 @@ struct AmalView: View {
                     group("أعمال يوم \(a.day.text)", a.dayItems, date: a.day, kind: "day")
                     group("أعمال السحر في \(Amal.months[a.day.m - 1])", a.sahar, date: a.day, kind: "sahar")
                     group("أعمال \(Amal.months[a.day.m - 1]) العامة", a.monthItems, date: a.day, kind: "month")
-                    Text("من «حقيبة المؤمن»، مقابَلةً بـ«مفاتيح الجنان». التاريخ يتبع رؤية الهلال كما تُضبط في التطبيق، ويمكنك تعديله من الإعدادات.")
+                    Text("التاريخ يتبع رؤية الهلال كما تُضبط في التطبيق، ويمكنك تعديله من الإعدادات.")
                         .font(.system(size: 12)).foregroundColor(Theme.sub).padding(.top, 6)
                 }
                 .padding(20)
@@ -153,7 +158,7 @@ struct AmalView: View {
                 VStack(spacing: 2) {
                     Button { picking = true } label: {
                         HStack(spacing: 5) {
-                            Text(a.day.text + " " + arNum(a.day.y)).font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.ink)
+                            Text(Today.days[Amal.weekday(shift)] + " " + a.day.text + " " + arNum(a.day.y)).font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.ink)
                             Image(systemName: "calendar").font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.teal)
                         }
                     }
@@ -167,8 +172,32 @@ struct AmalView: View {
                 .frame(maxWidth: .infinity)
                 stepButton("chevron.left", "اليوم التالي") { shift += 1 }
             }
+            progress(a)
         }
         .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 10)
+    }
+
+    /// How much of what this day shows is ticked.
+    @ViewBuilder private func progress(_ a: Amal.Day) -> some View {
+        let keys = [(a.nightItems, a.night, "night"), (a.dayItems, a.day, "day"), (a.sahar, a.day, "sahar"), (a.monthItems, a.day, "month")]
+            .flatMap { items, d, k in items.indices.map { "\(d.key)|\(k)|\($0)" } }
+        if !keys.isEmpty {
+            let n = keys.filter(done.contains).count
+            HStack(spacing: 10) {
+                GeometryReader { g in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Theme.raised)
+                        Capsule().fill(Theme.teal).frame(width: g.size.width * Double(n) / Double(keys.count))
+                    }
+                }
+                .frame(height: 6)
+                Text("\(arNum(n * 100 / keys.count))٪").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.teal)
+                    .frame(minWidth: 40, alignment: .trailing)
+            }
+            .animation(.easeInOut(duration: 0.25), value: n)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("أُنجز \(arNum(n)) من \(arNum(keys.count))")
+        }
     }
 
     private func stepButton(_ icon: String, _ label: String, _ act: @escaping () -> Void) -> some View {
@@ -282,7 +311,14 @@ struct AmalCalendar: View {
                         .accessibilityAddTraits(m == k ? .isSelected : [])
                     }
                 }
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 6), spacing: 6) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 7), spacing: 6) {
+                    ForEach(Today.days, id: \.self) { n in
+                        Text(n).font(.system(size: 11.5, weight: .semibold)).foregroundColor(Theme.sub)
+                            .lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity)
+                    }
+                    // The first of the month under its day of the week.
+                    // (Their ids are below zero, apart from the days'.)
+                    ForEach((0..<Amal.weekday(Amal.shift(to: Amal.HDate(y: y, m: m, d: 1)))).map { -1 - $0 }, id: \.self) { _ in Color.clear.accessibilityHidden(true) }
                     ForEach(1...Amal.length(y: y, m: m), id: \.self) { d in
                         let isToday = today == Amal.HDate(y: y, m: m, d: d)
                         Button { onPick(Amal.HDate(y: y, m: m, d: d)) } label: {

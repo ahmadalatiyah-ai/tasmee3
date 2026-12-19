@@ -51,6 +51,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.ui.semantics.stateDescription
 import com.ahmad.tasmee3.core.AR
 import com.ahmad.tasmee3.core.Sections
 import com.ahmad.tasmee3.core.Today
@@ -69,8 +73,10 @@ fun HomeScreen(model: AppModel) {
     val sub = model.sub
     val sections = remember(texts) { model.sections }
     val cats = remember(sections) {
-        listOf(ALL, FAVS) + (if (model.userTexts.isEmpty()) emptyList() else listOf(MINE)) + sections.map { it.name }
+        listOf(ALL, FAVS) + (if (model.userTexts.isEmpty()) emptyList() else listOf(MINE)) + sections.map { it.name }.filter { it != QURAN }
     }
+    // The Qur'an has its own place in the bottom bar, not among the sections above the list.
+    val inQuran = cat == QURAN
     val section = sections.firstOrNull { it.name == cat }
     val favs = model.progress.favs
     val byJuz = model.quranByJuz
@@ -78,7 +84,7 @@ fun HomeScreen(model: AppModel) {
     // What the list shows: a search looks through everything, whatever section is chosen.
     val shown: List<Sections.Row> = remember(texts, query, cat, sub, favs, byJuz) {
         val q = AR.stripDiacritics(query).trim()
-        if (q.isNotEmpty()) return@remember texts.filter { q in AR.stripDiacritics(it.title) }.map { Sections.Row.Text(it) }
+        if (q.isNotEmpty()) return@remember texts.filter { (cat != QURAN || it.cat == QURAN) && q in AR.stripDiacritics(it.title) }.map { Sections.Row.Text(it) }
         // A juz' repeats surahs, so the ajza' have their own list under the Qur'an.
         val quran = cat == QURAN
         val list = texts.filter { if (it.part == 0) !(quran && byJuz) else quran && byJuz }
@@ -86,11 +92,31 @@ fun HomeScreen(model: AppModel) {
         when (cat) {
             FAVS -> favs.mapNotNull { f -> list.firstOrNull { it.title == f } }.map { Sections.Row.Text(it) }
             MINE -> list.filter { model.isMine(it) }.map { Sections.Row.Text(it) }
-            ALL -> sections.flatMap { s ->
+            ALL -> sections.filter { it.name != QURAN }.flatMap { s ->
                 val r = Sections.rows(s, null, theirs)
                 if (r.isEmpty()) emptyList() else listOf(Sections.Row.Head(s.name, false)) + r.map { if (it is Sections.Row.Head) it.copy(small = true) else it }
             }
             else -> section?.let { Sections.rows(it, sub, theirs) } ?: emptyList()
+        }
+    }
+    val foldedList = model.settings.folded
+    // Without the texts under a folded heading; a heading's key is its place in the list, or what folds it.
+    val rows: List<Pair<Sections.Row, String?>> = remember(shown, foldedList) {
+        val closed = foldedList.split("\n").toSet()
+        var hide = false
+        buildList {
+            shown.forEachIndexed { i, r ->
+                when {
+                    r is Sections.Row.Head && r.group -> {
+                        // A Ma'sum has du'as and ziyarat: each folds on its own.
+                        val key = ((shown.getOrNull(i + 1) as? Sections.Row.Text)?.item?.cat ?: "") + "·" + r.text
+                        hide = key in closed
+                        add(r to key)
+                    }
+                    r is Sections.Row.Head -> { hide = false; add(r to null) }
+                    !hide -> add(r to null)
+                }
+            }
         }
     }
     val todayKind = if (searching || sub != null) null else if (cat == ALL) "all" else section?.today
@@ -99,13 +125,12 @@ fun HomeScreen(model: AppModel) {
         Column(Modifier.weight(1f).readable()) {
         Row(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Logo(38)
-            Text(if (model.inHadith) "الروايات" else "تسميع", fontFamily = Theme.amiri, fontWeight = FontWeight.Bold, fontSize = 32.sp)
+            Text(if (model.inHadith) "الروايات" else if (inQuran) QURAN else "تسميع", fontFamily = Theme.amiri, fontWeight = FontWeight.Bold, fontSize = 32.sp)
         }
         if (model.inHadith) HadithHome(model, Modifier.weight(1f)) else {
-            SearchField(query, "ابحث عن دعاء أو زيارة", Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp)) { model.query = it }
-            Categories(cats, cat) { model.pick(it) }
+            SearchField(query, if (inQuran) "ابحث عن سورة أو جزء" else "ابحث عن دعاء أو زيارة", Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp)) { model.query = it }
+            if (inQuran) QuranModes(byJuz) { model.byJuz(it) } else Categories(cats, cat) { model.pick(it) }
             if (!searching && section != null && section.subs.size > 1) SubTabs(section, sub) { model.pickSub(it) }
-            if (cat == QURAN) QuranModes(byJuz) { model.byJuz(it) }
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), model.homeList, contentPadding = PaddingValues(bottom = 30.dp)) {
                 val notice = model.notice
                 if (notice != null && query.isEmpty() && cat == ALL) item("notice") { NoticeCard(notice.text) { model.closeNotice() } }
@@ -117,9 +142,14 @@ fun HomeScreen(model: AppModel) {
                     Text("اضغط مطوّلاً على نص لنقله إلى تصنيف آخر أو حذفه", color = Theme.sub, fontSize = 12.5.sp, modifier = Modifier.padding(horizontal = 20.dp))
                 }
                 // A heading can repeat («العامة» under the du'as and the ziyarat).
-                items(shown.size, key = { i -> shown[i].let { r -> if (r is Sections.Row.Text) r.item.title else "h$i" } }) { i ->
-                    when (val r = shown[i]) {
-                        is Sections.Row.Head -> if (r.group) GroupHeading(r.text) else Heading(r.text, r.small)
+                items(rows.size, key = { i -> rows[i].let { (r, k) -> if (r is Sections.Row.Text) r.item.title else k ?: "h$i" } }) { i ->
+                    val fold = rows[i].second
+                    when (val r = rows[i].first) {
+                        is Sections.Row.Head -> if (fold != null) GroupHeading(r.text, closed = fold in foldedList.split("\n")) {
+                            val s = foldedList.split("\n").filter { it.isNotEmpty() }.toMutableSet()
+                            if (!s.remove(fold)) s += fold
+                            model.settings.folded = s.sorted().joinToString("\n")
+                        } else Heading(r.text, r.small)
                         is Sections.Row.Text -> TextRow(model, r.item, fav = r.item.title in favs, showCat = searching || cat == FAVS || cat == MINE,
                             short = !searching && cat != FAVS) { deleting = r.item }
                     }
@@ -143,8 +173,13 @@ private fun BottomBar(model: AppModel) {
     Column(Modifier.fillMaxWidth().background(Theme.card)) {
         HairLine()
         Row(Modifier.navigationBarsPadding().readable().padding(vertical = 6.dp)) {
-            Tab("النصوص", R.drawable.ic_book, !model.inHadith) {
-                if (!model.inHadith) { model.query = ""; model.pick(ALL) }
+            val inQuran = model.cat == QURAN
+            Tab("النصوص", R.drawable.ic_book, !model.inHadith && !inQuran) {
+                if (!model.inHadith || inQuran) { model.query = ""; model.pick(ALL) }
+                model.inHadith = false
+            }
+            if (model.sections.any { it.name == QURAN }) Tab(QURAN, R.drawable.ic_quran, !model.inHadith && inQuran) {
+                model.query = ""; model.pick(QURAN)
                 model.inHadith = false
             }
             Tab("الروايات", R.drawable.ic_hadith, model.inHadith) {
@@ -176,7 +211,8 @@ private fun ContinueCard(model: AppModel) {
     val title = model.progress.last ?: return
     val t = model.texts.firstOrNull { it.title == title } ?: return
     val p = model.progress.pos(title)
-    if (p == 0 || model.progress.done(title)) return
+    // A surah to go on with shows under the Qur'an, and a du'a among the texts.
+    if (p == 0 || model.progress.done(title) || (t.cat == QURAN) != (model.cat == QURAN)) return
     val total = maxOf(p, model.wordCounts[title] ?: p)
     Column(
         Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 12.dp).fillMaxWidth()
@@ -294,9 +330,15 @@ private fun Heading(text: String, small: Boolean) {
 
 /** A Ma'sum's name (or a shrine's city) over his du'as or ziyarat: in gold, larger than the titles under it, with a rule. */
 @Composable
-private fun GroupHeading(text: String) {
-    Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 26.dp, bottom = 2.dp).semantics { heading() }) {
-        TitleText(text, 23f, weight = FontWeight.Bold, color = Theme.gold)
+private fun GroupHeading(text: String, closed: Boolean, onFold: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = 14.dp)
+        .clickable(role = Role.Button, onClickLabel = if (closed) "إظهار نصوصه" else "طيّ نصوصه", onClick = onFold)
+        .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 2.dp)
+        .semantics { heading(); stateDescription = if (closed) "مطويّ" else "مفتوح" }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TitleText(text, 23f, weight = FontWeight.Bold, color = Theme.gold, modifier = Modifier.weight(1f))
+            Icon(if (closed) Icons.AutoMirrored.Filled.KeyboardArrowRight else Icons.Filled.KeyboardArrowDown, null, tint = Theme.gold, modifier = Modifier.size(22.dp))
+        }
         Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(1.2.dp).background(Theme.gold.copy(alpha = 0.45f)))
     }
 }
@@ -343,7 +385,7 @@ private fun juzStart(t: TextItem): String {
 /** السور or الأجزاء, under the Qur'an. */
 @Composable
 private fun QuranModes(byJuz: Boolean, onPick: (Boolean) -> Unit) {
-    Row(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp).fillMaxWidth()
+    Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 10.dp).fillMaxWidth()
         .background(Theme.card, RoundedCornerShape(13.dp)).padding(3.dp)) {
         for (juz in listOf(false, true)) {
             val on = byJuz == juz
