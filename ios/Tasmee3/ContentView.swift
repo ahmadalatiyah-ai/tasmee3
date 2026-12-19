@@ -68,7 +68,7 @@ struct ContentView: View {
                 }
                 .readable()
                 // Floats over the lists, which pass under it.
-                .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
+                .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar.frame(height: 68, alignment: .bottom) }
             }
             .opacity(reading ? 0 : 1)
             .allowsHitTesting(!reading)
