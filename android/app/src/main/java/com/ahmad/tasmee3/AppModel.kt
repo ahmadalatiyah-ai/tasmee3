@@ -117,6 +117,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** Days from Umm al-Qura: the control panel's, unless the reader chose otherwise in the settings. */
     init { settings.panel = config?.defaults ?: Config.Defaults() }
     fun off(feature: String) = config?.off?.contains(feature) == true
+    private val version = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull().orEmpty()
+    /** The panel asks for a newer version than this one. */
+    val outdated get() = config?.minVersion?.let { Config.older(version, it) } == true
     val hijriOffset get() = settings.hijriOffset(config)
     private val shippedOccasions = Reminders.shipped(app)
     val occasions get() = config?.occasions ?: shippedOccasions

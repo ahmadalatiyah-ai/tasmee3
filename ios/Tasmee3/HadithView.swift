@@ -171,6 +171,10 @@ struct HadithView: View {
                 LazyVStack(alignment: .leading, spacing: 12) {
                     if cat == Self.everything, query.isEmpty {
                         card
+                        if let d = Config.hadithOfDay(Hadiths.all) {
+                            heading("رواية اليوم")
+                            row(d)
+                        }
                         let due = HadithStore.due.count
                         if due > 0 {
                             action("arrow.counterclockwise", "حان وقت المراجعة", "روايات حفظتها وتحتاج أن تسمّعها اليوم: \(arNum(due))") { onTest(.review) }

@@ -84,7 +84,7 @@ struct ContentView: View {
             if let o = pop { OccasionPop(occasion: o) { withAnimation(.easeOut(duration: 0.2)) { pop = nil } }.transition(.opacity).zIndex(5) }
         }
         .foregroundColor(Theme.ink)
-        .tour(Tour.home, key: Tour.homeKey,
+        .tour(Config.tour(Tour.home), key: Tour.homeKey,
               active: !reading && !inHadith && !showSettings && quiz == nil && cat == "الكل" && UserDefaults.standard.string(forKey: "openText") == nil) {
             offerNotices = !UserDefaults.standard.bool(forKey: Notices.onKey)
         }
@@ -234,6 +234,9 @@ struct ContentView: View {
             let firstText = rows.first { if case .text = $0.row { return true }; return false }?.id
             ScrollView {
                 VStack(spacing: 0) {
+                    if query.isEmpty, cat == "الكل", Config.newer.needed {
+                        UpdateCard(url: Config.newer.url).padding(.bottom, 12)
+                    }
                     if query.isEmpty, cat == "الكل", let n = notice {
                         NoticeCard(notice: n) { Config.close(n); withAnimation { notice = nil } }.padding(.bottom, 12)
                     }

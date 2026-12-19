@@ -194,7 +194,7 @@ struct ReadingView: View {
         .readable()
         .background(Theme.bg.ignoresSafeArea())
         .foregroundColor(Theme.ink)
-        .tour(Tour.reading, key: Tour.readingKey, active: hadith == nil && UserDefaults.standard.string(forKey: "openText") == nil)
+        .tour(Config.tour(Tour.reading), key: Tour.readingKey, active: hadith == nil && UserDefaults.standard.string(forKey: "openText") == nil)
         .onChange(of: session.pos) { p in
             // A screen sliding away can still see the next text load: only save for this text.
             if segs == nil, hadith == nil, session.title == item.title {

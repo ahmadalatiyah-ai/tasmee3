@@ -8,6 +8,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.semantics.heading
+import com.ahmad.tasmee3.core.Config
 import com.ahmad.tasmee3.core.Doors
 import android.content.Context
 import androidx.compose.foundation.background
@@ -182,6 +183,11 @@ private fun HadithList(model: AppModel, modifier: Modifier, planned: List<Hadith
                 item("top") { TopCard(model.hadiths.top, plan != null, planned.size - left.size, planned.size, onPlan) }
                 val due = model.progress.hadith.due(known).size
                 if (due > 0) item("due") { DueRow(due) { model.openHadithQuiz(review = true) } }
+                Config.hadithOfDay(all.map { it.title }, model.config?.hadithDay)?.let { t -> all.firstOrNull { it.title == t } }?.let { h ->
+                    item("day") { Heading("رواية اليوم") }
+                    // Its own key: the same narration is in the list below too.
+                    item("day one") { HadithRow(model, h) }
+                }
                 left.firstOrNull()?.let { n ->
                     item("next") { Heading("التالية في خطتك") }
                     item("next one") { HadithRow(model, n) }
