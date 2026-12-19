@@ -7,7 +7,7 @@ AR = re.compile(r"[\u0600-\u06FF]")
 # A plain literal: no interpolation, no escapes.
 LIT = re.compile(r'"((?:[^"\\$])+)"')
 # Not wording: the apps' own checks, and the engines' vocabulary.
-SKIP = ("Tests.swift", "Bench.swift", "TestRecording.swift", "Arabic.swift", "TilawaText.swift", "Voice.swift", "Session.swift", "SpeechEngine.swift")
+SKIP = ("Look.swift", "Look.kt", "Tests.swift", "Bench.swift", "TestRecording.swift", "Arabic.swift", "TilawaText.swift", "Voice.swift", "Session.swift", "SpeechEngine.swift")
 
 def strings(pattern, comment):
     out = {}

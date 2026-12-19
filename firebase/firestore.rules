@@ -33,12 +33,12 @@ service cloud.firestore {
     match /published/{id} { allow get: if true; allow write: if can(id == 'config' ? 'app' : id == 'hadith' ? 'hadith' : 'texts'); }
     match /bodies/{hash} {
       allow get: if true;
-      allow create: if admin();
-      allow update: if admin() && request.resource.data == resource.data;
+      allow create: if can('texts');
+      allow update: if can('texts') && request.resource.data == resource.data;
     }
 
-    match /drafts/{id} { allow read, write: if admin(); }
-    match /history/{v} { allow read, create: if admin(); }
+    match /drafts/{id} { allow read: if admin(); allow write: if can('texts'); }
+    match /history/{v} { allow read: if admin(); allow create: if can('texts'); }
 
     // Who did what in the panel, and when. Written once under one's own name; never changed.
     match /log/{id} {

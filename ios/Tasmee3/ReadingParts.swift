@@ -132,7 +132,7 @@ struct AyahRing: Shape {
 struct LineNote: View {
     let text: String
     var body: some View {
-        Text(text)
+        Text(verbatim: text)
             .font(Theme.text(15))
             .foregroundColor(Theme.sub)
             .multilineTextAlignment(.leading)
@@ -144,7 +144,7 @@ struct LineNote: View {
 struct SurahHead: View {
     let title: String
     var body: some View {
-        Text(title)
+        Text(verbatim: title)
             .font(Theme.text(22, bold: true))
             .foregroundColor(Theme.teal)
             .frame(maxWidth: .infinity)

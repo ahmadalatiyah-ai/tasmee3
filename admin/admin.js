@@ -26,6 +26,8 @@ if (local) {
 
 const $ = (id) => document.getElementById(id);
 const num = (n) => Number(n).toLocaleString("ar-EG");
+/** The day of [ms] here, as a date field wants it (toISOString would give the day in UTC). */
+const localDay = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const when = (ms) => new Date(ms).toLocaleString("ar-KW", { dateStyle: "medium", timeStyle: "short" });
 const plain = (s) => s.replace(/[ً-ٰٟـ]/g, "").replace(/[أإآٱ]/g, "ا");
 /** Kept as typed except for the edges and blank lines; the apps read one segment per line. */
@@ -201,7 +203,7 @@ function refresh() {
   if (S.tab === "reports") return drawReports();
   if (S.tab === "history") return drawHistory();
   if (S.tab === "hadith") return drawArchive();
-  if (S.tab === "app") return drawConfig();
+  if (S.tab === "app") return S.cfgV === S.config.v && $("main").querySelector(".card") ? null : drawConfig();
   if (S.tab === "accounts") return drawAccounts();
   if (S.tab === "log") return $("log") ? null : drawLog();
   if (!S.drafts.size) return drawImport();
@@ -881,11 +883,14 @@ function drawConfig() {
   const c = S.config;
   if (S.cfgSections === undefined || S.cfgV !== c.v) {
     // What is being changed here stays until it is published or dropped, unless someone else publishes first.
-    if (S.cfgV !== undefined && S.cfgV !== c.v && (S.cfgDirty || S.cfgOccDirty || S.cfgDoorsDirty || S.cfgWordsDirty)) toast("نشر غيرك إعدادات جديدة، فأُعيد عرض ما نُشر.");
-    S.cfgV = c.v; S.cfgDirty = false; S.cfgSections = c.sections ? structuredClone(c.sections) : null;
-    S.cfgOccDirty = false; S.cfgOcc = c.occasions ? structuredClone(c.occasions) : null;
-    S.cfgDoorsDirty = false; S.cfgDoors = null;
-    S.cfgText = undefined; S.cfgUntil = undefined; S.cfgFrom = undefined; S.cfgWords = { ...(c.words ?? {}) }; S.cfgWordsDirty = false; S.cfgAmal = { off: [...(c.amal?.off ?? [])], set: structuredClone(c.amal?.set ?? []) }; S.cfgToday = { hide: [...(c.today?.hide ?? [])], extra: structuredClone(c.today?.extra ?? []) };
+    // What is being changed in a card and not yet published stays; the rest shows what was published.
+    S.cfgV = c.v;
+    if (!S.cfgDirty || S.cfgSections === undefined) S.cfgSections = c.sections ? structuredClone(c.sections) : null;
+    if (!S.cfgOccDirty || S.cfgOcc === undefined) S.cfgOcc = c.occasions ? structuredClone(c.occasions) : null;
+    if (!S.cfgDoorsDirty || S.cfgDoors === undefined) S.cfgDoors = null;
+    S.cfgText = undefined; S.cfgUntil = undefined; S.cfgFrom = undefined; if (!S.cfgWordsDirty || !S.cfgWords) S.cfgWords = { ...(c.words ?? {}) };
+    if (!S.cfgAmalDirty || !S.cfgAmal) S.cfgAmal = { off: [...(c.amal?.off ?? [])], set: structuredClone(c.amal?.set ?? []) };
+    if (!S.cfgTodayDirty || !S.cfgToday) S.cfgToday = { hide: [...(c.today?.hide ?? [])], extra: structuredClone(c.today?.extra ?? []) };
   }
   if (S.cfgSections === null || S.cfgOcc === null || S.cfgDoors === null) {
     $("main").replaceChildren(h("p.wait", {}, "جارٍ التحميل…"));
@@ -900,10 +905,10 @@ function drawConfig() {
   const n = c.notice;
   // Kept while typing, since the page is drawn again when anything else arrives (a report, say).
   S.cfgText ??= n?.text ?? "";
-  S.cfgUntil ??= n?.until ? new Date(n.until).toISOString().slice(0, 10) : "";
+  S.cfgUntil ??= n?.until ? localDay(n.until) : "";
   const text = h("textarea", { rows: 3, maxlength: 300, placeholder: "مثال: تقبّل الله أعمالكم في شهر رجب", value: S.cfgText, oninput: (e) => { S.cfgText = e.target.value; } });
   const until = h("input", { type: "date", value: S.cfgUntil, style: "width:auto", oninput: (e) => { S.cfgUntil = e.target.value; } });
-  S.cfgFrom ??= n?.from ? new Date(n.from).toISOString().slice(0, 10) : "";
+  S.cfgFrom ??= n?.from ? localDay(n.from) : "";
   const from = h("input", { type: "date", value: S.cfgFrom, style: "width:auto", oninput: (e) => { S.cfgFrom = e.target.value; } });
   const notice = h("div.card", {}, h("h2", {}, "رسالة في أعلى الصفحة الرئيسية"),
     h("p.hint", {}, "تظهر فوق بطاقة «اليوم» لكل المستخدمين عند فتحهم التطبيق التالي، ويستطيع كل واحد إغلاقها. لا تحتاج تحديثاً جديداً للتطبيق."),
@@ -948,7 +953,7 @@ function drawConfig() {
       h("button", { onclick: () => saveConfig({ userTexts: c.userTexts === false }, c.userTexts === false ? "إظهار «نصوصي»" : "إخفاء «نصوصي»") }, c.userTexts === false ? "مخفي · أظهِره" : "ظاهر · أخفِه")),
     h("div.row", { style: "margin-top:.8rem" }, state,
       c.sections ? h("button.bad", { onclick: () => saveConfig({ sections: null }, "العودة إلى أقسام التطبيق الأصلية") }, "العودة إلى الأصل") : null,
-      S.cfgDirty ? h("button", { onclick: () => { S.cfgSections = undefined; S.cfgV = undefined; drawConfig(); } }, "تراجع") : null,
+      S.cfgDirty ? h("button", { onclick: () => { S.cfgSections = undefined; S.cfgDirty = false; drawConfig(); } }, "تراجع") : null,
       h("button.go", { disabled: !S.cfgDirty && !!c.sections, onclick: () => {
         if (list.some((s) => !s.name.trim())) return toast("لكل قسم اسم");
         saveConfig({ sections: list.map((s) => ({ ...s, name: s.name.trim() })) }, "نشر ترتيب الأقسام");
@@ -1013,7 +1018,7 @@ function drawConfig() {
   const hd = c.hadithDay;
   const hTitle = h("input.grow", { value: hd?.title ?? "", placeholder: "عنوان الرواية كما في الأرشيف" });
   hTitle.setAttribute("list", "hadith-titles"); // (read-only as a property)
-  const hUntil = h("input", { type: "date", value: hd?.until ? new Date(hd.until).toISOString().slice(0, 10) : "", style: "width:auto" });
+  const hUntil = h("input", { type: "date", value: hd?.until ? localDay(hd.until) : "", style: "width:auto" });
   const hadithDay = h("div.card", {}, h("h2", {}, "رواية اليوم"),
     h("p.hint", {}, "تظهر في أعلى تبويب «الروايات». التطبيق يختار رواية كل يوم بالدور، وإن ثبّتَّ واحدة هنا ظهرت هي حتى اليوم الذي تحدده أو حتى تلغي التثبيت. اكتب العنوان كما هو تماماً، وإلا بقي الدور كما كان."),
     h("datalist", { id: "hadith-titles" }, ...(S.shippedDoors?.items ?? []).map((x) => h("option", { value: x.title }))),
@@ -1101,8 +1106,9 @@ function drawConfig() {
       c.amal ? h("button.bad", { onclick: () => saveConfig({ amal: null }, "العودة إلى أعمال التطبيق الأصلية") }, "العودة إلى الأصل") : null,
       h("button.go", { onclick: () => {
         if (am.set.some((x) => !x.title.trim())) return toast("لكل عمل عنوان");
+        if (am.set.some((x) => !(Number.isInteger(x.n) && x.n >= 0 && x.n <= 30))) return toast("اليوم رقم صحيح بين ٠ و٣٠");
         const set = am.set.map((x) => ({ ...x, title: x.title.trim() }));
-        saveConfig({ amal: am.off.length || set.length ? { off: am.off, set } : null }, "نشر الأعمال").then(() => { S.cfgAmalDirty = false; });
+        saveConfig({ amal: am.off.length || set.length ? { off: am.off, set } : null }, "نشر الأعمال");
       } }, "انشر الأعمال")));
 
   // The «اليوم» card: its own rows on or off, and rows more on a weekday or a Hijri date.
@@ -1114,17 +1120,18 @@ function drawConfig() {
       h("select", { style: "width:auto", "aria-label": "الشهر الهجري", onchange: (e) => { if (e.target.value) r.m = +e.target.value; else delete r.m; } },
         h("option", { value: "", selected: !r.m }, "كل الشهور"), ...HMONTHS.map((n, k) => h("option", { value: k + 1, selected: r.m === k + 1 }, n))),
       h("input", { type: "number", min: 1, max: 30, value: r.d ?? "", placeholder: "اليوم", style: "width:4.5rem", "aria-label": "اليوم من الشهر", oninput: (e) => { if (e.target.value) r.d = +e.target.value; else delete r.d; } }),
-      h("span.grow"), h("button.bad", { onclick: () => { td.extra.splice(i, 1); drawConfig(); } }, "حذف")),
+      h("span.grow"), h("button.bad", { onclick: () => { td.extra.splice(i, 1); S.cfgTodayDirty = true; drawConfig(); } }, "حذف")),
     h("input", { value: r.label, maxlength: 60, placeholder: "ما يُكتب فوقه، مثل: زيارة الليلة", style: "margin-top:.4rem", "aria-label": "العنوان الصغير", oninput: (e) => { r.label = e.target.value; } }),
     h("input", { value: r.title, maxlength: 200, placeholder: "عنوان النص كما في قائمة النصوص تماماً", style: "margin-top:.4rem", "aria-label": "عنوان النص", oninput: (e) => { r.title = e.target.value; } })));
   const todayCard = h("div.card", {}, h("h2", {}, "بطاقة «اليوم»"),
     h("p.hint", {}, "أظهِر أو أخفِ صفوف البطاقة الأصلية، وأضف صفوفاً تظهر في يوم من الأسبوع أو في تاريخ هجري (مثل زيارة مخصوصة في ليلة النصف من شعبان). الصف يفتح النص الذي تكتب عنوانه."),
     ...[["dua", "دعاء اليوم"], ["night", "دعاء الليلة"], ["ziyara", "زيارة اليوم"]].map(([k, n]) => h("label.row", { style: "padding:.3rem 0" },
       h("input", { type: "checkbox", style: "width:auto;margin:0", checked: !td.hide.includes(k), onchange: (e) => { td.hide = e.target.checked ? td.hide.filter((x) => x !== k) : [...td.hide, k]; } }), h("span.grow", {}, n))),
-    h("div.row", {}, h("button", { onclick: () => { td.extra.push({ label: "", title: "" }); drawConfig(); } }, "أضف صفاً")),
+    h("div.row", {}, h("button", { onclick: () => { td.extra.push({ label: "", title: "" }); S.cfgTodayDirty = true; drawConfig(); } }, "أضف صفاً")),
     ...tRows,
     h("div.row", { style: "margin-top:.8rem" }, h("span.grow"), h("button.go", { onclick: () => {
       if (td.extra.some((r) => !r.label.trim() || !r.title.trim())) return toast("لكل صف عنوان صغير وعنوان نص");
+      if (td.extra.some((r) => r.d !== undefined && !(Number.isInteger(r.d) && r.d >= 1 && r.d <= 30))) return toast("اليوم رقم صحيح بين ١ و٣٠");
       const extra = td.extra.map((r) => ({ ...r, label: r.label.trim(), title: r.title.trim() }));
       saveConfig({ today: td.hide.length || extra.length ? { hide: td.hide, extra } : null }, "نشر بطاقة «اليوم»");
     } }, "انشر بطاقة «اليوم»")));
@@ -1153,11 +1160,11 @@ function drawConfig() {
   // A time for the next thing published from this page, and what waits for its time.
   const whenIn = h("input", { type: "datetime-local", value: S.cfgWhen ?? "", style: "width:auto", oninput: (e) => { S.cfgWhen = e.target.value; } });
   const laterCard = h("div.card", {}, h("h2", {}, "النشر المجدول"),
-    h("p.hint", {}, "حدّد موعداً هنا، ثم انشر أي شيء من هذه الصفحة (رسالة، مفتاح، عبارات…): يُحفظ ولا يبدأ في التطبيقين إلا في موعده. الموعد يُستعمل مرة واحدة ثم يُمسح."),
+    h("p.hint", {}, "حدّد موعداً هنا، ثم انشر أي شيء من هذه الصفحة (رسالة، مفتاح، عبارات…): يُحفظ ولا يبدأ في التطبيقين إلا في موعده. الموعد يُستعمل مرة واحدة ثم يُمسح. تنبيه: التغيير المجدول يحمل قسمه كاملاً كما كان لحظة الجدولة (كل العبارات، أو كل المفاتيح)، فما تنشره في القسم نفسه قبل الموعد يُستبدل عند حلوله."),
     h("div.row", {}, h("label.hint", {}, "موعد النشر التالي: "), whenIn, h("button", { onclick: () => { S.cfgWhen = ""; whenIn.value = ""; } }, "امسح الموعد")),
-    ...(c.later ?? []).map((e, i) => h("div.row", { style: "padding:.45rem 0;border-top:1px solid var(--line)" },
+    ...(c.later ?? []).map((e) => h("div.row", { style: "padding:.45rem 0;border-top:1px solid var(--line)" },
       h("span.grow", {}, e.what ?? "تغيير", h("span.hint", {}, " · " + when(e.from))),
-      h("button.bad", { onclick: () => saveLater(c.later.filter((_, k) => k !== i), "إلغاء تغيير مجدول: " + (e.what ?? "")) }, "ألغِه"))),
+      h("button.bad", { onclick: () => saveLater(e, "إلغاء تغيير مجدول: " + (e.what ?? "")) }, "ألغِه"))),
     !(c.later ?? []).length ? h("p.hint", {}, "لا شيء ينتظر موعده.") : null);
 
   // The home screen as these settings make it, now or at a chosen time.
@@ -1216,9 +1223,8 @@ async function saveConfig(change, what) {
   try {
     await F.runTransaction(db, async (t) => {
       const ref = F.doc(db, "published", "config"), cur = await t.get(ref);
-      const now = cur.exists() ? JSON.parse(cur.data().json) : { v: 0, notice: null, sections: null };
       // What was scheduled and is now due becomes part of the config itself.
-      Object.assign(now, settled(now));
+      const now = settled(cur.exists() ? JSON.parse(cur.data().json) : { v: 0, notice: null, sections: null });
       const at = S.cfgWhen ? new Date(S.cfgWhen).getTime() : 0;
       const next = at > Date.now()
         ? { ...now, later: [...(now.later ?? []), { from: at, set: change, what }], v: now.v + 1, at: Date.now() }
@@ -1227,17 +1233,21 @@ async function saveConfig(change, what) {
       t.set(ref, { json: JSON.stringify(next) });
       note(t, { what: "config", title: what, v: next.v, json: { fields: [[what, "", JSON.stringify(change).slice(0, 4000)]] } });
     });
-    S.cfgDirty = false; S.cfgV = undefined;
+    // Only the card that was published is done with; what is being changed in the others stays.
+    for (const [k, flag] of [["sections", "cfgDirty"], ["occasions", "cfgOccDirty"], ["doors", "cfgDoorsDirty"], ["words", "cfgWordsDirty"], ["amal", "cfgAmalDirty"], ["today", "cfgTodayDirty"]]) if (k in change) S[flag] = false;
+    if ("sections" in change) S.cfgSections = undefined;
     toast(S.cfgWhen && new Date(S.cfgWhen).getTime() > Date.now() ? "حُفظ، ويبدأ في موعده" : "نُشر، ويظهر في التطبيقين عند فتحهما التالي");
     S.cfgWhen = "";
   } catch (e) { toast(explain(e)); }
 }
 
 /** Replaces what is scheduled (after one is cancelled). */
-async function saveLater(later, what) {
+async function saveLater(gone, what) {
   try {
     await F.runTransaction(db, async (t) => {
-      const ref = F.doc(db, "published", "config"), now = JSON.parse((await t.get(ref)).data().json);
+      // What is already due stays in force: it is folded in before the one entry is taken out.
+      const ref = F.doc(db, "published", "config"), now = settled(JSON.parse((await t.get(ref)).data().json));
+      const later = (now.later ?? []).filter((e) => !(e.from === gone.from && e.what === gone.what));
       const next = { ...now, later, v: now.v + 1, at: Date.now() };
       if (!later.length) delete next.later;
       t.set(ref, { json: JSON.stringify(next) });
