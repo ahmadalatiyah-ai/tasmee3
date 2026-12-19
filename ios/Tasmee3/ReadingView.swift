@@ -44,6 +44,15 @@ struct WordView: View, Equatable {
             .environment(\.layoutDirection, .leftToRight)
     }
 
+    /// What the word's colour says, in words (for VoiceOver), and whether it is a colour that marks
+    /// the word: with «Differentiate Without Colour» on, such a word is underlined too.
+    private var stateName: String {
+        if word.state == .bad || (word.wrong && word.state == .shown) { return "خطأ" }
+        return word.state == .missed ? "لم تُسمع" : ""
+    }
+    /// (Given by the screen: a view that is compared, as this one is, reads nothing itself.)
+    var noColor = false
+
     private var covered: Bool {
         switch word.state {
         case .shown: return hold && !peek
@@ -80,6 +89,7 @@ struct WordView: View, Equatable {
     private var wordBody: some View {
         Text(shownText)
             .font(word.shown.isEmpty ? Theme.text(textSize) : Theme.quran(textSize, font: quranFont))
+            .underline(noColor && !stateName.isEmpty)
             .lineLimit(1)
             .fixedSize()
             .foregroundColor(textColor)
@@ -92,6 +102,7 @@ struct WordView: View, Equatable {
             }
             .opacity(covered ? 0 : 1)
             .accessibilityHidden(covered)
+            .accessibilityValue(stateName)
             .overlay {
                 if covered {
                     let letter = hint && word.state != .shown
@@ -141,6 +152,7 @@ struct ReadingView: View {
     let onTest: (ClosedRange<Int>?) -> Void
     let onBack: () -> Void
 
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var noColor
     @State private var hint = false
     @State private var peek = false
     @State private var tracker = ScrollTracker()
@@ -563,7 +575,7 @@ struct ReadingView: View {
         let hold = holdSeg == w.seg && !w.prior && !w.revealed
         return WordView(word: w, isCursor: cursor, hint: hint, peek: peek,
                         weak: highlightWeak && weakSet.contains(w.gid),
-                        size: fontSize, tashkeel: tashkeel, hold: hold, quranFont: quranFont)
+                        size: fontSize, tashkeel: tashkeel, hold: hold, quranFont: quranFont, noColor: noColor)
             .equatable()
             .contentShape(Rectangle())
             .contextMenu {

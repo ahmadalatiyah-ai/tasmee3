@@ -3,6 +3,7 @@ import SwiftUI
 /// «مراجعة»: how the reading went, the segments to look at again, and what to do next.
 struct ResultView: View {
     @AppStorage(Pref.quranFont) private var quranFont = "khatt"
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var noColor
     @ObservedObject var session: Session
     @ObservedObject var voice: Voice
     let title: String
@@ -133,16 +134,24 @@ struct ResultView: View {
         let line = ws.reduce(Text("")) { acc, w in
             if w.glue { return acc }
             let c: Color
+            let marked = session.errAt.contains(w.id) || w.state == .missed
             if session.errAt.contains(w.id) { c = Theme.red }
             else if w.state == .missed { c = Theme.orange }
             else if w.revealed { c = Theme.weakInk }
             else if w.opt { c = Theme.optional }
             else { c = Theme.ink.opacity(weak.contains(w.id) ? 1 : 0.75) }
-            return acc + Text(w.display(amiri: quranFont == "amiri") + " ").foregroundColor(c)
+            // (Not by colour alone, where the reader asked for that.)
+            return acc + Text(w.display(amiri: quranFont == "amiri") + " ").foregroundColor(c).underline(noColor && marked)
         }
+        // The words the colours point at, in words (for VoiceOver).
+        let wrong = ws.filter { session.errAt.contains($0.id) }.map(\.txt)
+        let missed = ws.filter { $0.state == .missed && !session.errAt.contains($0.id) }.map(\.txt)
+        let marks = [wrong.isEmpty ? nil : "أخطاء: " + wrong.joined(separator: "، "),
+                     missed.isEmpty ? nil : "لم تُسمع: " + missed.joined(separator: "، ")].compactMap { $0 }.joined(separator: ". ")
         return VStack(alignment: .leading, spacing: 4) {
             Text("مقطع \(arNum(seg + 1))").font(.system(size: 12)).foregroundColor(Theme.sub)
             line.font(quran ? Theme.quran(20, font: quranFont) : Theme.text(20)).lineSpacing(2)
+                .accessibilityValue(marks)
             ForEach(voice.runs(ws.map(\.id).filter(weak.contains)), id: \.self) { runRow($0) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
