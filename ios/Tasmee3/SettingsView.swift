@@ -45,6 +45,7 @@ struct SettingsView: View {
     @AppStorage(Look.key) private var look = Look.auto.rawValue
     @AppStorage("tilawaQuran") private var tilawaQuran = true
     @AppStorage("tilawaDua") private var tilawaDua = true
+    @AppStorage("arabicEar") private var arabicEar = true
     @AppStorage("secondEar") private var secondEar = true
     @AppStorage("testRecording") private var testRecording = false
     @ObservedObject private var ear = TilawaEar.shared
@@ -226,6 +227,10 @@ struct SettingsView: View {
                             divider
                             toggle("رأي ثانٍ في القرآن الكريم", "يستمع محرك آبل مع «تلاوة»، فإن سمع كلمةً غير كلمة النص أعادك إليها. يحتاج إلى الإنترنت", $secondEar)
                             divider
+                            if ArabicEar.shipped {
+                                toggle("محرك الأصوات العربي للأدعية والزيارات (تجريبي)", "يسمع الحروف كما نُطقت، فيعرف الكلمة إذا قيلت مكانها كلمةٌ أخرى. يعمل على الجهاز من دون إنترنت. إن أُطفئ عاد الاستماع إلى «تلاوة»", $arabicEar)
+                                divider
+                            }
                             toggle("«تلاوة» للأدعية والزيارات (تجريبي)", "يستمع إلى الأدعية والزيارات بالمحرك نفسه بدل آبل. ما زال قيد التجربة", $tilawaDua)
                             divider
                             #if DEBUG
