@@ -114,7 +114,17 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var config by mutableStateOf(Config.parse(prefs.getString("json", null)))
         private set
     /** Days from Umm al-Qura: the control panel's, unless the reader chose otherwise in the settings. */
-    val hijriOffset get() = settings.hijriMode.let { if (it == "auto") config?.hijri ?: 0 else it.toIntOrNull() ?: 0 }
+    val hijriOffset get() = settings.hijriOffset(config)
+    private val shippedOccasions = Reminders.shipped(app)
+    val occasions get() = config?.occasions ?: shippedOccasions
+    /** Looked at again each time the app comes back, so the day's card and look follow the date. */
+    var today by mutableStateOf(java.time.LocalDate.now())
+    /** The day of joy or sorrow it is, unless the reader turned their looks off. */
+    val occasionToday get() = if (!settings.occasionThemes) null else Amal.hijri(today, hijriOffset).let { h -> occasions.firstOrNull { it.kind != "amal" && it.m == h.m && it.d == h.d } }
+    /** Where the controls the tour points at are on the screen. */
+    val tourBounds = mutableStateMapOf<String, androidx.compose.ui.geometry.Rect>()
+    /** Sets the notices again: after the settings, the dates or the list of occasions change. */
+    fun remind() { viewModelScope.launch(Dispatchers.IO) { Reminders.schedule(getApplication()) } }
     var notice by mutableStateOf(config?.noticeNow(closed = prefs.getString("closed", null)))
         private set
     fun closeNotice() { notice?.let { prefs.edit().putString("closed", it.text).apply() }; notice = null }
@@ -206,6 +216,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 prefs.edit().putString("json", json).apply()
                 config = new
                 notice = new.noticeNow(closed = prefs.getString("closed", null))
+                remind()
             }
         }
     }
@@ -235,7 +246,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun close() {
-        if (over == Screen.SETTINGS) applySettings()
+        if (over == Screen.SETTINGS) { applySettings(); remind() }
         if (over == Screen.RESULT) voice.stopPlaying()
         if (over == Screen.QUIZ) { speech.stop(); quiz?.clearVoices(); quiz = null; account.sync() }
         over = null

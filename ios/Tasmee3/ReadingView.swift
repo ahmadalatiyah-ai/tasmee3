@@ -189,6 +189,7 @@ struct ReadingView: View {
         .readable()
         .background(Theme.bg.ignoresSafeArea())
         .foregroundColor(Theme.ink)
+        .tour(Tour.reading, key: Tour.readingKey, active: hadith == nil && UserDefaults.standard.string(forKey: "openText") == nil)
         .onChange(of: session.pos) { p in
             // A screen sliding away can still see the next text load: only save for this text.
             if segs == nil, hadith == nil, session.title == item.title {
@@ -675,9 +676,9 @@ struct ReadingView: View {
                     if segs == nil, hadith == nil { Progress.clear(item.title) }
                 }
                 Spacer()
-                MicButton(speech: speech)
+                MicButton(speech: speech).tourTarget("mic")
                 Spacer()
-                sideButton("اكشف الكلمة", icon: "eye.circle") { session.revealWord() }
+                sideButton("اكشف الكلمة", icon: "eye.circle") { session.revealWord() }.tourTarget("reveal")
             }
             .padding(.horizontal, 8)
         }
@@ -689,10 +690,10 @@ struct ReadingView: View {
 
     private var chips: some View {
         HStack(spacing: 5) {
-            chip(peek ? "إخفاء الكل" : "إظهار الكل", icon: peek ? "eye.slash" : "eye", on: peek) { withAnimation(.easeInOut(duration: 0.2)) { peek.toggle() } }
-            chip("تلميح", icon: "lightbulb", on: hint) { hint.toggle() }
+            chip(peek ? "إخفاء الكل" : "إظهار الكل", icon: peek ? "eye.slash" : "eye", on: peek) { withAnimation(.easeInOut(duration: 0.2)) { peek.toggle() } }.tourTarget("chip.peek")
+            chip("تلميح", icon: "lightbulb", on: hint) { hint.toggle() }.tourTarget("chip.hint")
             chip("اكشف الجملة", icon: "text.append", on: false) { session.revealSentence() }
-            if hadith == nil { chip("النطاق", icon: "slider.horizontal.3", on: segs != nil && scopeLabel != "مراجعة الأخطاء") { showRange = true } }
+            if hadith == nil { chip("النطاق", icon: "slider.horizontal.3", on: segs != nil && scopeLabel != "مراجعة الأخطاء") { showRange = true }.tourTarget("chip.range") }
         }
         .padding(.horizontal, 10)
     }
