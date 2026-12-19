@@ -547,11 +547,16 @@ struct ContentView: View {
             TestRecording.shared.begin(f, heard.session, current, tilawa: !speech.recognize)
             #endif
             if !speech.recognize, let item = current, let words = speech.onWords {
-                TilawaEar.shared.start(main, item, onWords: words, onTaskStart: { heard.taskStarted() })
+                // (A du'a, on trial: heard by the Arabic phoneme model where this build has it.)
+                if item.marks == nil, ArabicEar.enabled, ArabicEar.shared.ready {
+                    ArabicEar.shared.start(main, onWords: words, onTaskStart: { heard.taskStarted() })
+                } else {
+                    TilawaEar.shared.start(main, item, onWords: words, onTaskStart: { heard.taskStarted() })
+                }
             }
         }
         speech.onAudio = {
-            heard.recorder?.add($0); TilawaEar.shared.push($0)
+            heard.recorder?.add($0); TilawaEar.shared.push($0); ArabicEar.shared.push($0)
             #if DEBUG
             TestRecording.shared.add($0)
             #endif
@@ -562,6 +567,7 @@ struct ContentView: View {
             TestRecording.shared.end(heard.session)
             #endif
             TilawaEar.shared.stop()
+            ArabicEar.shared.stop()
         }
         // The Qur'an is heard by Tilawa once its model is on the phone (downloaded the first
         // time, while Apple's recogniser hears this reading).
@@ -569,6 +575,11 @@ struct ContentView: View {
             let ear = TilawaEar.shared
             let quran = heard.session === main && main.quran && TilawaEar.enabled && current.flatMap(TilawaEar.quranRefs) != nil
             let dua = heard.session === main && !main.quran && TilawaEar.duaEnabled && current != nil
+            // (On trial: a du'a is heard by the Arabic phoneme model, not by Tilawa, where it is.)
+            if heard.session === main, !main.quran, current?.marks == nil, current != nil, ArabicEar.enabled, ArabicEar.shared.ready {
+                speech.recognize = false; speech.wantSecond = false
+                return
+            }
             if quran || dua { ear.prepare(current) }
             speech.recognize = !((quran || dua) && ear.ready && current.flatMap(ear.refs) != nil)
             speech.wantSecond = quran && !speech.recognize && SecondEar.enabled
@@ -679,7 +690,8 @@ struct ContentView: View {
             session.restore(Progress.done(t.title) ? 0 : Progress.pos(t.title))
         }
         // Tilawa is loaded as a text opens (a du'a's text with it), to be ready when the reader starts.
-        if TilawaEar.duaEnabled && t.marks == nil { TilawaEar.shared.prepare(t) }
+        if ArabicEar.enabled && t.marks == nil { ArabicEar.shared.prepare() }
+        else if TilawaEar.duaEnabled && t.marks == nil { TilawaEar.shared.prepare(t) }
         else if TilawaEar.enabled && TilawaEar.quranRefs(t) != nil { TilawaEar.shared.prepare() }
         withAnimation(.easeInOut(duration: 0.25)) { reading = true }
     }

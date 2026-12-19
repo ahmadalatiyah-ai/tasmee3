@@ -197,6 +197,8 @@ struct ReadingView: View {
         }
         .onChange(of: session.finished) { f in
             guard f, session.title == item.title else { return }
+            // (The text is read to its end: nothing is left to listen for.)
+            speech.stop()
             saveWeak()
             // Known by heart: to the end, covered, and without uncovering a word.
             if hadith != nil, segs == nil, !peek, !session.words.contains(where: \.revealed) {
