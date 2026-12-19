@@ -148,9 +148,8 @@ class Settings(context: Context) {
     var look by Kept(0, d::getInt) { k, v -> putInt(k, v) }
     var quizCount by Kept(10, d::getInt) { k, v -> putInt(k, v) }
     var quizLength by Kept(1, d::getInt) { k, v -> putInt(k, v) }
-    /** The Qur'an test: 0 juz' 'Amma, 1 one juz' ([quizJuz]), 2 chosen surahs ([quizSurahs], a title a line). */
-    var quizScope by Kept(0, d::getInt) { k, v -> putInt(k, v) }
-    var quizJuz by Kept(30, d::getInt) { k, v -> putInt(k, v) }
+    /** The Qur'an test: 0 all that was completed, 1 what was chosen ([quizSurahs], surahs and ajza', a title a line); -1 not chosen yet. */
+    var quizPick by Kept(-1, d::getInt) { k, v -> putInt(k, v) }
     var quizSurahs by Kept("", { k, def -> d.getString(k, def) ?: def }) { k, v -> putString(k, v) }
     /** Kinds of questions about the narrations (HadithAsk.bit). */
     var quizAsks by Kept(7, d::getInt) { k, v -> putInt(k, v) }
