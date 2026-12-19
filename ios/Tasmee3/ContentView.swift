@@ -594,7 +594,8 @@ struct ContentView: View {
         }
         speech.onWords = { words, final in
             let session = heard.session
-            session.heardNow = words.suffix(8).joined(separator: " ")
+            // (A word that was none of the text's is shown as «…», not as the mark that stands for it.)
+            session.heardNow = words.suffix(8).map { $0 == Session.unheard ? "…" : $0 }.joined(separator: " ")
             heard.feed(words, final: final)
             heard.recorder?.note(session)
             if final {
