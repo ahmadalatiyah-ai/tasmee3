@@ -22,6 +22,7 @@ import kotlinx.coroutines.withContext
 
 const val ALL = "الكل"
 const val MINE = "نصوصي"
+const val QURAN = "القرآن الكريم"
 const val FAVS = "المفضلة"
 
 /** A session the screens can watch: reading [now] in a composable redraws it after every change. */
@@ -279,6 +280,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun isMine(t: TextItem) = userTexts.any { it.title == t.title }
 
     /** Categories offered when adding or moving a text. */
+    /** «نصوصي» and adding a text are offered, unless the panel turned them off. */
+    val mineOn get() = config?.userTexts != false
+
     val addCats get() = listOf(MINE) + bundled.map { it.cat }.distinct().filter { it != MINE }
 
     fun add(t: TextItem) {
@@ -305,7 +309,6 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         progress.favs = progress.favs - t.title
         wordCounts.remove(t.title)
         account.sync()
-        if (userTexts.isEmpty() && cat == MINE) cat = ALL
     }
 
     // endregion
@@ -428,7 +431,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun openQuiz(r: IntRange? = null) {
         speech.stop()
         if (reading) progress.recordWeak(live.now)
-        quiz = QuizModel(this, if (reading) current else null, r)
+        // The Qur'an has its own test: from a surah being read, or from the Qur'an's tab.
+        quiz = QuizModel(this, if (reading) current else null, r, quran = if (reading) current?.cat == QURAN else cat == QURAN)
         over = Screen.QUIZ
     }
 

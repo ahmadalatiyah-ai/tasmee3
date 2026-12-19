@@ -8,6 +8,8 @@ struct QuizCard: Identifiable {
     let prompt: Int
     /// Set when the question is about a narration.
     var hadith: HadithQuestion? = nil
+    /// The Qur'an: the surah and the ayah asked about, shown above the question.
+    var label: String? = nil
     var id: String { "\(item.title)#\(segs.lowerBound)" }
 }
 
@@ -104,6 +106,50 @@ enum Quiz {
         // Only when there isn't enough else to ask: openings that come more than once.
         for (p, c) in unclear { take(p, c) }
         return cards
+    }
+
+    /// Questions about the Qur'an, where each line is an ayah: a question starts at the head of
+    /// an ayah, with the ayah before it (or the basmala) shown as already read.
+    static func makeQuran(_ pools: [QuizPool], count: Int, length: Int) -> [QuizCard] {
+        var places: [(Int, Int)] = []
+        for (p, pool) in pools.enumerated() {
+            let marks = pool.item.marks ?? []
+            for s in pool.starts where s < marks.count && marks[s] > 0 { places.append((p, s)) }
+        }
+        places.shuffle()
+        var sizes: [Int: [Int]] = [:], used: [Int: Set<Int>] = [:], cards: [QuizCard] = []
+        for (p, s) in places {
+            if cards.count == count { break }
+            let pool = pools[p]
+            if sizes[p] == nil {
+                var n = [Int](repeating: 0, count: pool.item.lines.count)
+                for w in words(of: pool.item) where w.seg < n.count { n[w.seg] += 1 }
+                sizes[p] = n
+            }
+            guard let c = quranCard(pool.item, sizes[p]!, at: s, last: pool.last, length: length, middle: Bool.random()),
+                  used[p, default: []].isDisjoint(with: s...c.segs.upperBound) else { continue }
+            used[p, default: []].formUnion(s...c.segs.upperBound)
+            cards.append(c)
+        }
+        return cards
+    }
+
+    /// The question at ayah `s` (a line of `item`), `sizes` being the words of each line.
+    /// `middle`: a very long ayah may be asked from its half instead of its head.
+    static func quranCard(_ item: TextItem, _ sizes: [Int], at s: Int, last: Int, length: Int, middle: Bool) -> QuizCard? {
+        guard s >= 0, s < sizes.count, s <= last else { return nil }
+        let ayah = arNum(item.marks.flatMap { s < $0.count ? $0[s] : nil } ?? s + 1)
+        // In a juz' the surah is the last one named at or before this line.
+        let surah = item.heads.flatMap { $0.prefix(s + 1).last { !$0.isEmpty } } ?? item.title
+        if middle, sizes[s] >= 40 {
+            return QuizCard(item: item, segs: s...s, prompt: sizes[s] / 2, label: "\(surah) · من وسط الآية \(ayah)")
+        }
+        var end = min(s + max(length, 1) - 1, last, sizes.count - 1)
+        func hidden() -> Int { sizes[s...end].reduce(0, +) }
+        while hidden() < 4, end < min(last, sizes.count - 1) { end += 1 }
+        guard hidden() >= 4 else { return nil }
+        return QuizCard(item: item, segs: (s > 0 ? s - 1 : s)...end, prompt: s > 0 ? sizes[s - 1] : 0,
+                        label: "\(surah) · الآية \(ayah)")
     }
 
     /// `clear`: the opening words are found only once in the text, so there is one right way
