@@ -21,7 +21,7 @@ enum Config {
         var userTexts: Bool? = nil
         /// The doors of the narrations as the panel arranged them.
         var doors: Doors? = nil
-        /// Features the panel switched off: "quiz", "hadith", "amal", "occasions".
+        /// Features the panel switched off: "quiz", "hadith", "amal", "occasions", "reports", "accounts".
         var off: [String]? = nil
     }
     struct Doors: Decodable {
@@ -55,6 +55,11 @@ enum Config {
         if let b = d["showTashkeel"] as? Bool { out[Pref.tashkeel] = b }
         if let s = d["appearance"] as? String, Look(rawValue: s) != nil { out[Look.key] = s }
         if let s = d["textFont"] as? String, ["amiri", "scheherazade"].contains(s) { out[Pref.textFont] = s }
+        for (name, key) in [("joinLines", Pref.joined), ("strict", "strict"), ("useHints", "useHints")] {
+            if let b = d[name] as? Bool { out[key] = b }
+        }
+        // The number 1 passes `is Bool`, so a real true/false is told apart by its type.
+        if let n = d["notifyMax"] as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(), n.doubleValue == Double(n.intValue), (1...3).contains(n.intValue) { out[Notices.maxKey] = n.intValue }
         return out
     }
 

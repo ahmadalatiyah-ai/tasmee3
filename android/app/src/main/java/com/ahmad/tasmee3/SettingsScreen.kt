@@ -68,7 +68,7 @@ fun SettingsScreen(model: AppModel) {
     Column(Modifier.fillMaxSize().background(Theme.bg).readable().statusBarsPadding().navigationBarsPadding()) {
         ScreenTitle("الإعدادات") { model.close() }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(22.dp)) {
-            Section("الحساب") {
+            if (!model.off("accounts")) Section("الحساب") {
                 Card { LinkRow(model.account.email ?: "سجّل الدخول لحفظ تقدّمك على كل أجهزتك", Theme.ink) { model.show(Screen.ACCOUNT) } }
             }
             Section("المظهر") {
@@ -165,7 +165,7 @@ fun SettingsScreen(model: AppModel) {
                     color = Theme.sub, fontSize = 12.5.sp)
                 Segments(listOf("auto" to "تلقائي", "-1" to "يوم قبله", "0" to "أم القرى", "1" to "يوم بعده"), set.hijriMode) { set.hijriMode = it }
             }
-            Section("تواصل معنا") {
+            if (!model.off("reports")) Section("تواصل معنا") {
                 Card {
                     LinkRow("اقتراح أو مشكلة أو شكوى", Theme.ink) { suggesting = true }
                     if (model.outbox.items.isNotEmpty()) {

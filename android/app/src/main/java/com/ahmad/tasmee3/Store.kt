@@ -119,7 +119,7 @@ class Settings(context: Context) {
     var fontSize by Kept(27, d::getInt, { panel.fontSize }) { k, v -> putInt(k, v) }
     var tashkeel by Kept(true, d::getBoolean, { panel.tashkeel }) { k, v -> putBoolean(k, v) }
     /** The lines of a du'a or ziyara one after another, as in a book, rather than each on its own. */
-    var joined by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }
+    var joined by Kept(false, d::getBoolean, { panel.joined }) { k, v -> putBoolean(k, v) }
     /** Days added to the Umm al-Qura date, where the month was seen a day earlier or later. */
     var hijriOffset by Kept(0, d::getInt) { k, v -> putInt(k, v) }
     /** "auto" (as the control panel sets it), or "-1", "0", "1" days from Umm al-Qura. A correction
@@ -140,11 +140,11 @@ class Settings(context: Context) {
     /** Show words only when their segment is finished, instead of one by one. */
     var bySentence by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }
     var highlightWeak by Kept(true, d::getBoolean) { k, v -> putBoolean(k, v) }
-    var useHints by Kept(true, d::getBoolean) { k, v -> putBoolean(k, v) }
+    var useHints by Kept(true, d::getBoolean, { panel.useHints }) { k, v -> putBoolean(k, v) }
     var offline by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }
     var autoSkip by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }
     var keepVoice by Kept(true, d::getBoolean) { k, v -> putBoolean(k, v) }
-    var strict by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }
+    var strict by Kept(false, d::getBoolean, { panel.strict }) { k, v -> putBoolean(k, v) }
     var tone by Kept(true, d::getBoolean) { k, v -> putBoolean(k, v) }
     var errorTone by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }
     /** 0: like the phone, 1: light, 2: dark. */
@@ -166,7 +166,7 @@ class Settings(context: Context) {
     var notifyDaily by Kept(true, d::getBoolean) { k, v -> putBoolean(k, v) }
     /** Minutes after midnight. */
     var notifyDailyTime by Kept(480, d::getInt) { k, v -> putInt(k, v) }
-    var notifyMax by Kept(2, d::getInt) { k, v -> putInt(k, v) }
+    var notifyMax by Kept(2, d::getInt, { panel.notifyMax }) { k, v -> putInt(k, v) }
     var occasionThemes by Kept(true, d::getBoolean) { k, v -> putBoolean(k, v) }
     var tourHomeDone by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }
     var tourReadingDone by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }
