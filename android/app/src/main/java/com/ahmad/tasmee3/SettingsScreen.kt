@@ -63,7 +63,7 @@ fun SettingsScreen(model: AppModel) {
                 Card { LinkRow(model.account.email ?: "سجّل الدخول لحفظ تقدّمك على كل أجهزتك", Theme.ink) { model.show(Screen.ACCOUNT) } }
             }
             Section("المظهر") {
-                Segments(listOf(0 to "حسب الجهاز", 1 to "فاتح", 2 to "داكن"), set.look) { set.look = it }
+                Segments(listOf(0 to "تلقائي", 1 to "فاتح", 2 to "داكن"), set.look) { set.look = it }
             }
             Section("حجم الخط") {
                 Card(Modifier.padding(16.dp)) {

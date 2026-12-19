@@ -36,6 +36,8 @@ struct ContentView: View {
     @State private var sub: String?
     /// Under «القرآن الكريم»: the ajza' rather than the surahs.
     @AppStorage("quranByJuz") private var byJuz = false
+    /// The Ma'sumin (or cities) whose texts are folded away under their heading, a line each.
+    @AppStorage("foldedGroups") private var foldedList = ""
     /// Read so the «اليوم» card shows the new Hijri date as soon as it is changed in the settings.
     @AppStorage(Pref.hijriMode) private var hijriMode = "auto"
     /// Bumped when coming back from reading, so saved progress shows on the list.
@@ -141,8 +143,12 @@ struct ContentView: View {
     private var cats: [String] {
         var seen = ["الكل", "المفضلة"]
         if !userTexts.isEmpty { seen.append("نصوصي") }
-        return seen + sections.map(\.name)
+        return seen + sections.map(\.name).filter { $0 != Self.quran }
     }
+
+    /// The Qur'an has its own place in the bottom bar, not among the sections above the list.
+    private static let quran = "القرآن الكريم"
+    private var inQuran: Bool { cat == Self.quran }
 
     private var section: Sections.Section? { sections.first { $0.name == cat } }
 
@@ -160,15 +166,15 @@ struct ContentView: View {
     /// What the list shows: a search looks through everything, whatever section is chosen.
     private var shown: [ListRow] {
         let q = AR.stripDiacritics(query).trimmingCharacters(in: .whitespaces)
-        if !q.isEmpty { return texts.filter { AR.stripDiacritics($0.title).contains(q) }.map(ListRow.text) }
+        if !q.isEmpty { return texts.filter { (!inQuran || $0.cat == Self.quran) && AR.stripDiacritics($0.title).contains(q) }.map(ListRow.text) }
         // A juz' repeats surahs, so the ajza' have their own list under the Qur'an.
-        let quran = cat == "القرآن الكريم"
+        let quran = inQuran
         let list = texts.filter { t in t.part == nil ? !(quran && byJuz) : quran && byJuz }
         switch cat {
         case "المفضلة": return favs.compactMap { f in list.first { $0.title == f } }.map(ListRow.text)
         case "نصوصي": return list.filter(isUser).map(ListRow.text)
         case "الكل":
-            return sections.flatMap { s -> [ListRow] in
+            return sections.filter { $0.name != Self.quran }.flatMap { s -> [ListRow] in
                 let r = Sections.rows(s, sub: nil, texts: list.filter { !isUser($0) })
                 return r.isEmpty ? [] : [.head(s.name, sub: false)] + r.map { if case .head(let h, _) = $0 { return .head(h, sub: true) }; return $0 }
             }
@@ -184,7 +190,7 @@ struct ContentView: View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Logo(size: 38)
-                Text("تسميع").font(Theme.text(32, bold: true))
+                Text(inQuran ? Self.quran : "تسميع").font(Theme.text(32, bold: true))
                 Spacer()
             }
             .padding(.horizontal, 20)
@@ -192,7 +198,7 @@ struct ContentView: View {
 
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundColor(Theme.sub)
-                TextField("", text: $query, prompt: Text("ابحث عن دعاء أو زيارة").foregroundColor(Theme.faint))
+                TextField("", text: $query, prompt: Text(inQuran ? "ابحث عن سورة أو جزء" : "ابحث عن دعاء أو زيارة").foregroundColor(Theme.faint))
                     .foregroundColor(Theme.ink)
                 if !query.isEmpty {
                     Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundColor(Theme.sub) }
@@ -204,11 +210,10 @@ struct ContentView: View {
             .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
             .padding(.horizontal, 20)
             .padding(.top, 12)
-            catTabs
+            if inQuran { quranModes.padding(.top, 12) } else { catTabs }
             if !searching, let s = section, s.subs.count > 1 { subTabs(s) }
-            if cat == "القرآن الكريم" { quranModes }
 
-            let rows = shown
+            let rows = folding(shown)
             ScrollView {
                 VStack(spacing: 0) {
                     if query.isEmpty, cat == "الكل", let n = notice {
@@ -224,10 +229,10 @@ struct ContentView: View {
                     }
                     LazyVStack(spacing: 0) {
                         // A heading can repeat («العامة» under the du'as and the ziyarat).
-                        ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
-                            switch r {
+                        ForEach(rows, id: \.id) { r in
+                            switch r.row {
                             case .head(let h, let small): heading(h, small: small)
-                            case .group(let g): groupHeading(g)
+                            case .group(let g): groupHeading(g, key: r.id)
                             case .text(let t): row(t)
                             }
                         }
@@ -247,7 +252,7 @@ struct ContentView: View {
 
     @ViewBuilder private var continueCard: some View {
         if let title = Progress.last, let t = texts.first(where: { $0.title == title }),
-           Progress.pos(title) > 0, !Progress.done(title) {
+           Progress.pos(title) > 0, !Progress.done(title), (t.cat == Self.quran) == inQuran {
             let p = Progress.pos(title), total = max(p, wordCounts[title] ?? p)
             Button { open(t) } label: {
                 VStack(alignment: .leading, spacing: 10) {
@@ -281,9 +286,15 @@ struct ContentView: View {
     /// Where the thumb reaches: the test, a new text, the settings.
     private var bottomBar: some View {
         HStack(spacing: 0) {
-            tab("النصوص", "book", on: !inHadith) {
-                if !inHadith { query = ""; cat = "الكل" }
+            tab("النصوص", "book", on: !inHadith && !inQuran) {
+                if !inHadith || inQuran { query = ""; cat = "الكل"; sub = nil }
                 inHadith = false
+            }
+            if sections.contains(where: { $0.name == Self.quran }) {
+                tab(Self.quran, "book.closed", on: !inHadith && inQuran) {
+                    query = ""; sub = nil; cat = Self.quran
+                    inHadith = false
+                }
             }
             tab("الروايات", "quote.bubble", on: inHadith) {
                 if inHadith { hadithQuery = ""; hadithCat = "الكل" }
@@ -373,15 +384,54 @@ struct ContentView: View {
     }
 
     /// A Ma'sum's name (or a shrine's city) over his du'as or ziyarat: in gold, larger than the titles under it, with a rule.
-    private func groupHeading(_ g: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            TitleText(g, 23, bold: true).foregroundColor(Theme.gold)
-            Rectangle().fill(Theme.gold.opacity(0.45)).frame(height: 1.2)
+    /// Pressing it folds his texts away, or brings them back.
+    private func groupHeading(_ g: String, key: String) -> some View {
+        let closed = folded.contains(key)
+        return Button {
+            var s = folded
+            if closed { s.remove(key) } else { s.insert(key) }
+            withAnimation(.easeInOut(duration: 0.2)) { foldedList = s.sorted().joined(separator: "\n") }
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    TitleText(g, 23, bold: true)
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.down").font(.system(size: 13, weight: .bold))
+                        .rotationEffect(.degrees(closed ? -90 : 0))
+                }
+                .foregroundColor(Theme.gold)
+                Rectangle().fill(Theme.gold.opacity(0.45)).frame(height: 1.2)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, 26)
+        .padding(.top, 18)
         .padding(.bottom, 2)
         .accessibilityAddTraits(.isHeader)
+        .accessibilityValue(closed ? "مطويّ" : "مفتوح")
+        .accessibilityHint(closed ? "اضغط لإظهار نصوصه" : "اضغط لطيّ نصوصه")
+    }
+
+    private var folded: Set<String> { Set(foldedList.split(separator: "\n").map(String.init)) }
+
+    /// The rows with an id each, and without the texts under a folded heading.
+    private func folding(_ rows: [ListRow]) -> [(row: ListRow, id: String)] {
+        let closed = folded
+        var out: [(ListRow, String)] = [], hide = false
+        for (i, r) in rows.enumerated() {
+            switch r {
+            // A heading can repeat («العامة» under the du'as and the ziyarat).
+            case .head: hide = false; out.append((r, "h·\(i)"))
+            case .group(let g):
+                // A Ma'sum has du'as and ziyarat: each folds on its own.
+                var key = g
+                if i + 1 < rows.count, case .text(let t) = rows[i + 1] { key = t.cat + "·" + g }
+                hide = closed.contains(key)
+                out.append((r, key))
+            case .text(let t): if !hide { out.append((r, "t·" + t.title)) }
+            }
+        }
+        return out
     }
 
     /// «اليوم الاثنين»: the du'a of the day and of tonight, and the ziyara of the day.
@@ -660,7 +710,7 @@ struct ContentView: View {
         loadCatalog()
         if userTexts.isEmpty, cat == "نصوصي" { cat = "الكل" }
         refresh += 1
-        if cat != "نصوصي", !cats.contains(cat) { cat = "الكل" }
+        if cat != "نصوصي", !inQuran, !cats.contains(cat) { cat = "الكل" }
     }
 
     /// The list: your own texts first, then the app's (a text of yours hides one of the same name).
