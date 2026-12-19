@@ -153,6 +153,8 @@ fun HomeScreen(model: AppModel) {
         }
     }
     LaunchedEffect(model.inHadith, cat) { compact = false }
+    val noHadith = model.off("hadith")
+    LaunchedEffect(noHadith) { if (noHadith) model.inHadith = false }
     Box(Modifier.fillMaxSize().statusBarsPadding().nestedScroll(watch)) {
         Column(Modifier.fillMaxSize().readable()) {
         Row(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -209,8 +211,9 @@ fun HomeScreen(model: AppModel) {
 @Composable
 private fun BottomBar(model: AppModel, compact: Boolean, modifier: Modifier) {
     val inQuran = model.cat == QURAN
-    val count = if (model.sections.any { it.name == QURAN }) 5 else 4
-    val at = if (model.inHadith) count - 3 else if (inQuran) 1 else 0
+    val quran = model.sections.any { it.name == QURAN }
+    val count = 2 + listOf(quran, !model.off("hadith"), !model.off("quiz")).count { it }
+    val at = if (model.inHadith) (if (quran) 2 else 1) else if (inQuran) 1 else 0
     val side by animateDpAsState(if (compact) 60.dp else 12.dp, spring(0.85f, Spring.StiffnessMediumLow), label = "bar")
     Surface(modifier.navigationBarsPadding().readable().padding(start = side, end = side, bottom = 10.dp).fillMaxWidth(),
         shape = CircleShape, color = Theme.card.copy(alpha = 0.96f), shadowElevation = 8.dp, border = BorderStroke(1.dp, Theme.line)) {
@@ -228,11 +231,11 @@ private fun BottomBar(model: AppModel, compact: Boolean, modifier: Modifier) {
                 model.query = ""; model.pick(QURAN)
                 model.inHadith = false
             }
-            Tab("الروايات", R.drawable.ic_hadith, model.inHadith, compact, Modifier.tourTarget(model, "tab.hadith")) {
+            if (!model.off("hadith")) Tab("الروايات", R.drawable.ic_hadith, model.inHadith, compact, Modifier.tourTarget(model, "tab.hadith")) {
                 if (model.inHadith) { model.hadithQuery = ""; model.pickHadith(ALL) }
                 model.inHadith = true
             }
-            Tab("اختبرني", R.drawable.ic_test, false, compact, Modifier.tourTarget(model, "tab.quiz")) {
+            if (!model.off("quiz")) Tab("اختبرني", R.drawable.ic_test, false, compact, Modifier.tourTarget(model, "tab.quiz")) {
                 if (model.inHadith) model.openHadithQuiz(review = false) else if (model.texts.isNotEmpty()) model.openQuiz()
             }
             Tab("الإعدادات", R.drawable.ic_settings, false, compact, Modifier.tourTarget(model, "tab.settings")) { model.show(Screen.SETTINGS) }
@@ -396,9 +399,10 @@ private fun GroupHeading(text: String, closed: Boolean, onFold: () -> Unit) {
 private fun TodayCard(model: AppModel, kind: String) {
     val items = Today.items(kind, model.texts)
     val amal = Amal.day(model.amal, model.hijriOffset)
+    val noAmal = model.off("amal")
     var showAmal by remember { mutableStateOf(false) }
     if (showAmal) AmalSheet(model) { showAmal = false }
-    if (items.isEmpty() && amal.isEmpty) return
+    if (items.isEmpty() && (noAmal || amal.isEmpty)) return
     Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 12.dp).fillMaxWidth().tourTarget(model, "today")
         .clip(RoundedCornerShape(18.dp)).background(Theme.card).border(1.dp, Theme.line, RoundedCornerShape(18.dp))
         .padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -414,7 +418,7 @@ private fun TodayCard(model: AppModel, kind: String) {
                 else Text("‹", color = Theme.faint, fontSize = 20.sp)
             }
         }
-        if (!amal.isEmpty) Row(Modifier.fillMaxWidth().clickable { showAmal = true }.padding(vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        if (!noAmal && !amal.isEmpty) Row(Modifier.fillMaxWidth().clickable { showAmal = true }.padding(vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(amal.day.text, color = Theme.sub, fontSize = 12.sp)
                 TitleText(if (amal.count > 0) "أعمال اليوم والليلة" else "أعمال ${Amal.months[amal.day.m - 1]}", 19f)

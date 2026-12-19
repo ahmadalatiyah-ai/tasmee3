@@ -8,6 +8,9 @@ struct TasmeeApp: App {
         Theme.registerFonts()
         Renames.migrate()
         Amal.migrate()
+        Config.registerDefaults()
+        assert(Config.defaults(#"{"defaults":{"fontSize":30,"showTashkeel":false,"appearance":"dark","textFont":"x","quranFont":"y"}}"#).count == 3
+               && Config.defaults(#"{"defaults":{"fontSize":true}}"#).isEmpty)
         // What the recogniser hears for this reader's words (Session.HeardMemory), kept between runs.
         let kept = UserDefaults.standard.dictionary(forKey: "heardMemory") as? [String: [String]] ?? [:]
         Session.HeardMemory.map = kept.mapValues { Set($0) }
