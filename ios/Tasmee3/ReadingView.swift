@@ -161,6 +161,11 @@ struct ReadingView: View {
     @State private var scopeLabel: String? = nil
     @State private var range: (Int, Int)? = nil
     @State private var showRange = false
+    /// The text is on its way to another place.
+    @State private var jumping = false
+    /// The lesser tools are open above the bar.
+    @State private var tools = false
+    @AppStorage(Tour.readingKey) private var toured = false
     /// Test asked for from the range sheet, opened once the sheet has closed.
     @State private var testRange: ClosedRange<Int>?
     @State private var showResult = false
@@ -183,8 +188,8 @@ struct ReadingView: View {
         VStack(spacing: 0) {
             topBar
             badges
-            textArea
-            bottom
+            // The text passes under the floating bar.
+            textArea.safeAreaInset(edge: .bottom, spacing: 0) { bottom }
         }
         .readable()
         .background(Theme.bg.ignoresSafeArea())
@@ -427,6 +432,7 @@ struct ReadingView: View {
                 }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 8)
+                .opacity(jumping ? 0 : 1)
             }
             .coordinateSpace(name: "scroll")
             // Two fingers make the text larger or smaller, and the words wrap again to fit.
@@ -491,25 +497,26 @@ struct ReadingView: View {
         return si >= 0 && si < marks.count && marks[si] == 0
     }
 
-    /// The basmala in the middle, framed and adorned; still read like any line.
+    /// The basmala as the mushaf draws it at the head of a surah: one piece of calligraphy, always
+    /// in sight. It is still read like any line, and takes the colour of how it was read.
     private func basmala(_ ids: [Int]) -> some View {
-        let words = ids.filter { !session.words[$0].glue }
-        return HStack(spacing: 10) {
-            Text("۞").font(.system(size: fontSize * 0.6)).foregroundColor(Theme.gold)
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 7) { ForEach(words, id: \.self) { i in wordView(i).id(i) } }
-                FlowLayout(spacing: 7, lineSpacing: 2) { ForEach(words, id: \.self) { i in wordView(i) } }
-            }
-            Text("۞").font(.system(size: fontSize * 0.6)).foregroundColor(Theme.gold)
-        }
-        .padding(.horizontal, 16).padding(.vertical, 8)
-        .background(
-            RoundedRectangle(cornerRadius: 18).fill(Theme.gold.opacity(0.07))
-                .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.gold.opacity(0.7), lineWidth: 1.4))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.gold.opacity(0.35), lineWidth: 0.8).padding(4))
-        )
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
+        let ws = ids.map { session.words[$0] }
+        let at = ids.contains(session.cursor)
+        let tint: Color = ws.contains { $0.wrong || $0.state == .bad } ? Theme.red
+            : ws.contains { $0.state == .missed } ? Theme.gold
+            : at ? Theme.teal : Theme.ink
+        return Text("\u{FDFD}")
+            .font(.custom("Amiri-Regular", size: fontSize * 1.6))
+            .foregroundColor(tint)
+            .lineLimit(1).minimumScaleFactor(0.4)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 2)
+            // The places the screen scrolls to are its words'.
+            .background(HStack(spacing: 0) { ForEach(ids, id: \.self) { Color.clear.frame(width: 1, height: 1).id($0) } })
+            .background(GeometryReader { g in
+                Color.clear.preference(key: CursorFrameKey.self, value: at ? g.frame(in: .named("scroll")) : nil)
+            })
+            .accessibilityLabel("بسم الله الرحمن الرحيم")
     }
 
     private func paragraph(_ segs: [[Int]]) -> some View {
@@ -593,8 +600,15 @@ struct ReadingView: View {
         let part = joined && hadith == nil
             ? paragraphs.first { $0.1.contains { $0.contains(w) } }?.0
             : segments.first { $0.1.contains(w) }?.0
-        if let part { proxy.scrollTo(part, anchor: .top) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { proxy.scrollTo(w, anchor: UnitPoint(x: 0.5, y: 0.25)) }
+        // The text dims while it moves and comes back in place, so the leap is not seen.
+        withAnimation(.easeOut(duration: 0.12)) { jumping = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+            if let part { proxy.scrollTo(part, anchor: .top) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                proxy.scrollTo(w, anchor: UnitPoint(x: 0.5, y: 0.25))
+                withAnimation(.easeIn(duration: 0.25)) { jumping = false }
+            }
+        }
     }
 
     private func followCursor(_ c: Int, proxy: ScrollViewProxy) {
@@ -622,30 +636,37 @@ struct ReadingView: View {
     // MARK: bottom
 
     private var statusLine: String {
-        speech.listening ? session.message : (speech.status.isEmpty ? session.message : speech.status)
+        // (While it listens, the call to press the mic has nothing to say.)
+        speech.listening ? (session.message == Session.idle ? "أستمع إليك…" : session.message)
+            : (speech.status.isEmpty ? session.message : speech.status)
     }
 
+    /// One floating bar, so the text keeps the screen: the mic with what is used most beside it,
+    /// and the rest a tap away above it. What is being heard shows only while there is something to say.
     private var bottom: some View {
-        VStack(spacing: 12) {
-            VStack(spacing: 3) {
-                // Listening waits for Tilawa: how far its download is, or that it is being set up.
-                if speech.starting, case .loading(let f) = ear.state {
-                    Group {
-                        if f > 0.01 && f < 0.99 { ProgressView(value: f) } else { ProgressView() }
+        // The tour points at what is inside.
+        let open = tools || (!toured && hadith == nil)
+        let talking = speech.listening || speech.starting || !speech.status.isEmpty || session.message != Session.idle
+        return VStack(spacing: 8) {
+            if talking {
+                VStack(spacing: 2) {
+                    // Listening waits for Tilawa: how far its download is, or that it is being set up.
+                    if speech.starting, case .loading(let f) = ear.state {
+                        Group {
+                            if f > 0.01 && f < 0.99 { ProgressView(value: f) } else { ProgressView() }
+                        }
+                        .tint(Theme.teal)
+                        .frame(maxWidth: 220)
                     }
-                    .tint(Theme.teal)
-                    .frame(maxWidth: 220)
+                    Text(statusLine).font(.system(size: 13)).foregroundColor(Theme.soft).lineLimit(1)
+                    if !session.heardNow.isEmpty {
+                        Text("سُمع: " + session.heardNow).font(.system(size: 12)).foregroundColor(Theme.teal)
+                            .lineLimit(1).truncationMode(.head)
+                    }
                 }
-                Text(statusLine)
-                    .font(.system(size: 13))
-                    .foregroundColor(Theme.sub)
-                    .lineLimit(1)
-                // Always reserve this line so the text area above doesn't resize while speaking.
-                Text(session.heardNow.isEmpty ? " " : "سُمع: " + session.heardNow)
-                    .font(.system(size: 12))
-                    .foregroundColor(Theme.tealSoft.opacity(0.8))
-                    .lineLimit(1)
-                    .truncationMode(.head)
+                .padding(.horizontal, 16).padding(.vertical, 7)
+                .glass(Capsule())
+                .transition(.opacity)
             }
             // In sight once the mic stops, so it isn't missed in the menu.
             if !speech.listening, session.pos > 0, !session.words.isEmpty {
@@ -659,43 +680,64 @@ struct ReadingView: View {
                         }
                     }
                     .foregroundColor(Theme.teal)
-                    .frame(maxWidth: .infinity, minHeight: 40)
-                    .background(Capsule().fill(Theme.tealBg))
+                    .padding(.horizontal, 18).frame(minHeight: 44)
+                    .glass(Capsule())
                 }
                 .transition(.opacity)
             }
-            ViewThatFits(in: .horizontal) {
-                chips
-                ScrollView(.horizontal, showsIndicators: false) { chips }
-            }
-            .padding(.horizontal, -16)
-            HStack {
-                sideButton("إعادة", icon: "arrow.counterclockwise") {
-                    speech.stop()
-                    session.resetProgress()
-                    if segs == nil, hadith == nil { Progress.clear(item.title) }
+            VStack(spacing: 6) {
+                if open {
+                    ViewThatFits(in: .horizontal) {
+                        chips
+                        ScrollView(.horizontal, showsIndicators: false) { chips }
+                    }
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
-                Spacer()
-                MicButton(speech: speech).tourTarget("mic")
-                Spacer()
-                sideButton("اكشف الكلمة", icon: "eye.circle") { session.revealWord() }.tourTarget("reveal")
+                HStack(spacing: 0) {
+                    barButton("إعادة", icon: "arrow.counterclockwise") {
+                        speech.stop()
+                        session.resetProgress()
+                        if segs == nil, hadith == nil { Progress.clear(item.title) }
+                    }
+                    barButton(peek ? "إخفاء الكل" : "إظهار الكل", icon: peek ? "eye.slash" : "eye", on: peek) {
+                        withAnimation(.easeInOut(duration: 0.2)) { peek.toggle() }
+                    }
+                    .tourTarget("chip.peek")
+                    MicButton(speech: speech, size: 64).padding(.horizontal, 6).tourTarget("mic")
+                    barButton("اكشف الكلمة", icon: "eye.circle") { session.revealWord() }.tourTarget("reveal")
+                    barButton("أدوات", icon: open ? "chevron.down" : "ellipsis", on: open) {
+                        withAnimation(.spring(response: 0.36, dampingFraction: 0.8)) { tools.toggle() }
+                    }
+                    .accessibilityValue(open ? "مفتوحة" : "مغلقة")
+                }
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 6).padding(.vertical, 7)
+            .glass(RoundedRectangle(cornerRadius: 34, style: .continuous))
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 10)
-        .padding(.bottom, 8)
-        .background(Theme.bg.overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) })
+        .padding(.horizontal, 12)
+        .padding(.bottom, 6)
+        .animation(.easeInOut(duration: 0.2), value: talking)
     }
 
     private var chips: some View {
         HStack(spacing: 5) {
-            chip(peek ? "إخفاء الكل" : "إظهار الكل", icon: peek ? "eye.slash" : "eye", on: peek) { withAnimation(.easeInOut(duration: 0.2)) { peek.toggle() } }.tourTarget("chip.peek")
             chip("تلميح", icon: "lightbulb", on: hint) { hint.toggle() }.tourTarget("chip.hint")
             chip("اكشف الجملة", icon: "text.append", on: false) { session.revealSentence() }
             if hadith == nil { chip("النطاق", icon: "slider.horizontal.3", on: segs != nil && scopeLabel != "مراجعة الأخطاء") { showRange = true }.tourTarget("chip.range") }
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 6)
+    }
+
+    private func barButton(_ t: String, icon: String, on: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 3) {
+                Image(systemName: icon).font(.system(size: 19)).frame(height: 22)
+                Text(t).font(.system(size: 10.5, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
+            }
+            .foregroundColor(on ? Theme.teal : Theme.soft)
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .contentShape(Rectangle())
+        }
     }
 
     private func chip(_ t: String, icon: String, on: Bool, action: @escaping () -> Void) -> some View {
@@ -715,32 +757,22 @@ struct ReadingView: View {
         }
         .accessibilityAddTraits(on ? .isSelected : [])
     }
-
-    private func sideButton(_ t: String, icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 4) {
-                Image(systemName: icon).font(.system(size: 20))
-                Text(t).font(.system(size: 12, weight: .semibold))
-            }
-            .foregroundColor(Theme.soft)
-            .frame(width: 96, height: 56)
-        }
-    }
 }
 
 /// Starts and stops listening; pulses while it listens.
 struct MicButton: View {
     @ObservedObject var speech: SpeechEngine
+    var size: CGFloat = 76
     var body: some View {
         Button { speech.toggle() } label: {
             ZStack {
                 if speech.listening { PulseRing() }
                 Circle().fill(speech.listening ? Theme.teal : Theme.ink)
                 Image(systemName: speech.listening ? "stop.fill" : "mic.fill")
-                    .font(.system(size: 28, weight: .semibold))
+                    .font(.system(size: size * 0.37, weight: .semibold))
                     .foregroundColor(Theme.bg)
             }
-            .frame(width: 76, height: 76)
+            .frame(width: size, height: size)
         }
         .accessibilityLabel(speech.listening ? "أوقف" : "ابدأ القراءة")
     }

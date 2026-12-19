@@ -13,6 +13,8 @@ struct ContentView: View {
     @State private var showAmal = false
     @State private var notice = Config.notice()
     @State private var occasion = Occasions.today()
+    @ObservedObject private var bar = BarState.shared
+    @Namespace private var tabMark
     @State private var celebrating = false
     @State private var offerNotices = false
     @Environment(\.accessibilityReduceMotion) private var still
@@ -64,7 +66,8 @@ struct ContentView: View {
                     } else { home }
                 }
                 .readable()
-                bottomBar
+                // Floats over the lists, which pass under it.
+                .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
             }
             .opacity(reading ? 0 : 1)
             .allowsHitTesting(!reading)
@@ -259,6 +262,7 @@ struct ContentView: View {
                     }
                 }
                 .padding(.bottom, 30)
+                .shrinksBar()
             }
             // Another category starts from its top.
             .id(cat + "·" + (sub ?? "") + (byJuz ? "·ج" : ""))
@@ -298,9 +302,11 @@ struct ContentView: View {
         }
     }
 
-    /// Where the thumb reaches: the test, a new text, the settings.
+    /// Where the thumb reaches: the test, a new text, the settings. A floating glass bar that
+    /// grows small while a list goes down, and whose mark slides to the tab chosen.
     private var bottomBar: some View {
-        HStack(spacing: 0) {
+        let small = bar.compact
+        return HStack(spacing: 0) {
             tab("النصوص", "book", on: !inHadith && !inQuran) {
                 if !inHadith || inQuran { query = ""; cat = "الكل"; sub = nil }
                 inHadith = false
@@ -318,21 +324,29 @@ struct ContentView: View {
             tab("اختبرني", "questionmark.circle", tour: "tab.quiz") { speech.stop(); quiz = QuizStart(hadith: inHadith ? .test : nil) }
             tab("الإعدادات", "gearshape", tour: "tab.settings") { showSettings = true }
         }
-        .padding(.top, 8).padding(.bottom, 2)
+        .padding(.horizontal, 6).padding(.vertical, small ? 3 : 6)
+        .glass(Capsule())
+        .padding(.horizontal, small ? 52 : 12).padding(.bottom, 4)
         .readable()
-        .background(Theme.card.ignoresSafeArea().overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) })
+        .animation(.spring(response: 0.36, dampingFraction: 0.8), value: inHadith ? 2 : inQuran ? 1 : 0)
+        .onChange(of: inHadith) { _ in bar.compact = false }
+        .onChange(of: cat) { _ in bar.compact = false }
     }
 
     private func tab(_ t: String, _ icon: String, on: Bool = false, tour: String? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(spacing: 3) {
-                Image(systemName: on ? icon + ".fill" : icon).font(.system(size: 21)).frame(height: 26)
-                Text(t).font(.system(size: 11.5, weight: .semibold))
+            VStack(spacing: 2) {
+                Image(systemName: on ? icon + ".fill" : icon).font(.system(size: bar.compact ? 19 : 21)).frame(height: 26)
+                if !bar.compact { Text(t).font(.system(size: 11, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8) }
             }
-            .foregroundColor(on ? Theme.teal : Theme.sub)
-            .frame(maxWidth: .infinity, minHeight: 48)
+            .foregroundColor(on ? Theme.teal : Theme.soft)
+            .frame(maxWidth: .infinity, minHeight: bar.compact ? 44 : 50)
+            .background {
+                if on { Capsule().fill(Theme.teal.opacity(0.14)).matchedGeometryEffect(id: "tab", in: tabMark) }
+            }
             .contentShape(Rectangle())
         }
+        .accessibilityLabel(t)
         .accessibilityAddTraits(on ? .isSelected : [])
         .tourTarget(tour)
     }
