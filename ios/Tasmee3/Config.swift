@@ -34,6 +34,8 @@ enum Config {
         var hadithDay: HadithDay? = nil
         /// Captions of the tour by step id, in place of the app's own.
         var tour: [String: String]? = nil
+        /// The app's own wording replaced: what the app says → what the panel wants said.
+        var words: [String: String]? = nil
     }
     struct Doors: Decodable {
         struct Group: Decodable { let name: String; let cats: [String] }
@@ -45,10 +47,41 @@ enum Config {
 
     private static let key = "config.json"
 
-    static var current: File? {
-        guard let s = UserDefaults.standard.string(forKey: key) else { return nil }
-        return try? JSONDecoder().decode(File.self, from: Data(s.utf8))
+    /// Kept apart from `current`, which is decoded each time: every label on the screen asks here.
+    private(set) static var words: [String: String] = [:]
+
+    /// Makes every label the app writes go through `words`. Once, at start.
+    static func watchWords() { object_setClass(Bundle.main, WordBundle.self) }
+
+    /// The config as it stands at `now`: what was published, with each change the panel scheduled
+    /// (`later: [{from, set}]`, `from` in ms) laid over it once its time has come. `next`: when the first one still to come is due.
+    static func merged(_ json: String, now: Double) -> (json: String, next: Double) {
+        guard var o = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
+              let later = o["later"] as? [[String: Any]], !later.isEmpty else { return (json, .infinity) }
+        var next = Double.infinity
+        for e in later.sorted(by: { ($0["from"] as? Double ?? 0) < ($1["from"] as? Double ?? 0) }) {
+            guard let from = e["from"] as? Double, let set = e["set"] as? [String: Any] else { continue }
+            if from > now { next = min(next, from); continue }
+            for (k, v) in set where k != "v" && k != "later" { if v is NSNull { o[k] = nil } else { o[k] = v } }
+        }
+        let out = (try? JSONSerialization.data(withJSONObject: o)).flatMap { String(data: $0, encoding: .utf8) }
+        return (out ?? json, next)
     }
+
+    private static var cache: (raw: String, next: Double, json: String, file: File?)?
+
+    /// The stored config with what is due laid over it. Decoded once, until it changes or a scheduled change comes due.
+    private static func load() -> (json: String, file: File?)? {
+        guard let raw = UserDefaults.standard.string(forKey: key) else { return nil }
+        let now = Date().timeIntervalSince1970 * 1000
+        if let c = cache, c.raw == raw, now < c.next { return (c.json, c.file) }
+        let m = merged(raw, now: now)
+        let file = try? JSONDecoder().decode(File.self, from: Data(m.json.utf8))
+        cache = (raw, m.next, m.json, file)
+        return (m.json, file)
+    }
+
+    static var current: File? { load()?.file }
 
     static func on(_ feature: String) -> Bool {
         let off = current?.off ?? []
@@ -91,7 +124,8 @@ enum Config {
     /// The panel's `defaults` stand for a setting the reader has not chosen; his own choice wins.
     /// Anything unknown or out of range is left out. Call at start and when the config changes.
     static func registerDefaults() {
-        UserDefaults.standard.register(defaults: defaults(UserDefaults.standard.string(forKey: key) ?? ""))
+        words = (current?.words ?? [:]).filter { !$0.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        UserDefaults.standard.register(defaults: defaults(load()?.json ?? ""))
     }
 
     static func defaults(_ json: String) -> [String: Any] {
@@ -175,4 +209,17 @@ struct NoticeCard: View {
         .background(RoundedRectangle(cornerRadius: 16).fill(Theme.tealBg))
         .padding(.horizontal, 20)
     }
+}
+
+/// Labels given as a key (`Button("…")`, `Label("…", …)`, `.navigationTitle("…")`) are looked up in the bundle: here first.
+private final class WordBundle: Bundle, @unchecked Sendable {
+    override func localizedString(forKey key: String, value: String?, table: String?) -> String {
+        Config.words[key] ?? super.localizedString(forKey: key, value: value, table: table)
+    }
+}
+
+extension Text {
+    /// Chosen over SwiftUI's own for every `Text("…")` and `Text(string)` in the app, so the panel's wording
+    /// reaches them. A text of a du'a passes through untouched: only a whole label the panel listed is replaced.
+    init(_ content: String) { self.init(verbatim: Config.words[content] ?? content) }
 }
