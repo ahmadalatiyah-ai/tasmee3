@@ -34,12 +34,16 @@ object Sun {
         zones?.optJSONArray(zone.id)?.let { it.getDouble(0) to it.getDouble(1) }
             ?: (30.0 to noon.offset.totalSeconds / 3600.0 * 15)
 
-    /** The day whose occasion is on: today until maghrib, tomorrow after it (18:00 where the sun does not set). */
+    /** Unix seconds of maghrib on [day] in [zone] (18:00 where the sun does not set). */
+    fun maghrib(day: LocalDate, zone: ZoneId, zones: JSONObject?): Long {
+        val noon = day.atTime(12, 0).atZone(zone)
+        val (lat, lon) = place(zones, zone, noon)
+        return maghrib(noon.toEpochSecond(), lat, lon) ?: day.atTime(18, 0).atZone(zone).toEpochSecond()
+    }
+
+    /** The day whose occasion is on: today until maghrib, tomorrow after it. */
     fun occasionDay(now: ZonedDateTime, zones: JSONObject?): LocalDate {
         val day = now.toLocalDate()
-        val noon = day.atTime(12, 0).atZone(now.zone)
-        val (lat, lon) = place(zones, now.zone, noon)
-        val at = maghrib(noon.toEpochSecond(), lat, lon) ?: day.atTime(18, 0).atZone(now.zone).toEpochSecond()
-        return if (now.toEpochSecond() < at) day else day.plusDays(1)
+        return if (now.toEpochSecond() < maghrib(day, now.zone, zones)) day else day.plusDays(1)
     }
 }
