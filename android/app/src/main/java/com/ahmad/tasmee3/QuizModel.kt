@@ -49,6 +49,9 @@ class QuizModel(private val app: AppModel, text: TextItem?, range: IntRange?, va
         nothing = false
     }
 
+    /** «مسح الكل»: nothing is chosen any more. */
+    fun clearChosen() { app.settings.quizSurahs = "" }
+
     fun toggle(surah: String) {
         val c = chosen
         app.settings.quizSurahs = (if (surah in c) c - surah else c + surah).joinToString("\n")

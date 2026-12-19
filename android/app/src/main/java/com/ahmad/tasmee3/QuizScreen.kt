@@ -200,6 +200,7 @@ private fun SurahPicker(q: QuizModel, onDismiss: () -> Unit) {
         Column(Modifier.fillMaxWidth().heightIn(max = 560.dp).background(Theme.sheet, RoundedCornerShape(24.dp)).padding(vertical = 16.dp)) {
             Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("اختر السور والأجزاء", Modifier.weight(1f), color = Theme.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                if (chosen.isNotEmpty()) TextButton({ q.clearChosen() }) { Text("مسح الكل", color = Theme.red, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                 TextButton(onDismiss) { Text("تم", color = Theme.teal, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
             }
             Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { SearchField(query, "ابحث عن سورة أو جزء") { query = it } }
