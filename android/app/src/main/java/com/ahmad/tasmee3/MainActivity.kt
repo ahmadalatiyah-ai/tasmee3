@@ -87,7 +87,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        model.today = java.time.LocalDate.now()
+        model.lookAtDay()
         model.remind()
         model.outbox.flush()
         model.checkCatalog()

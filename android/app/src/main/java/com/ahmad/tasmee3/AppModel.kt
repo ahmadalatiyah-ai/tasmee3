@@ -122,8 +122,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val occasions get() = config?.occasions ?: shippedOccasions
     /** Looked at again each time the app comes back, so the day's card and look follow the date. */
     var today by mutableStateOf(java.time.LocalDate.now())
+    private val zones = runCatching { org.json.JSONObject(app.assets.open("zones.json").bufferedReader().use { it.readText() }) }.getOrNull()
+    /** The day whose occasion shows: it runs from maghrib of the eve to maghrib of the day. The date shown is not moved. */
+    var occasionDay by mutableStateOf(com.ahmad.tasmee3.core.Sun.occasionDay(java.time.ZonedDateTime.now(), zones))
+        private set
+    fun lookAtDay() { today = java.time.LocalDate.now(); occasionDay = com.ahmad.tasmee3.core.Sun.occasionDay(java.time.ZonedDateTime.now(), zones) }
     /** The day of joy or sorrow it is, unless the reader turned their looks off. */
-    val occasionToday get() = if (!settings.occasionThemes || off("occasions")) null else Amal.hijri(today, hijriOffset).let { h -> occasions.firstOrNull { it.kind != "amal" && it.m == h.m && it.d == h.d } }
+    val occasionToday get() = if (!settings.occasionThemes || off("occasions")) null else Amal.hijri(occasionDay, hijriOffset).let { h -> occasions.firstOrNull { it.kind != "amal" && it.m == h.m && it.d == h.d } }
     /** Where the controls the tour points at are on the screen. */
     val tourBounds = mutableStateMapOf<String, androidx.compose.ui.geometry.Rect>()
     /** Sets the notices again: after the settings, the dates or the list of occasions change. */
