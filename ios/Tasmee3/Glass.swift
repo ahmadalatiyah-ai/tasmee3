@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 extension View {
     /// The floating bars' surface: the system's glass where there is one (iOS 26), a blurred sheet before it.
@@ -30,25 +31,37 @@ struct BarShell<Content: View>: View {
 }
 
 private struct ScrollWatch: ViewModifier {
-    /// Plain holder: the offset changes every frame and must not redraw the list.
-    private final class Mark { var y: CGFloat? }
-    @State private var mark = Mark()
+    func body(content: Content) -> some View { content.background(PanWatch().frame(width: 0, height: 0)) }
+}
 
-    func body(content: Content) -> some View {
-        content.background(GeometryReader { g in
-            let y = g.frame(in: .global).minY
-            Color.clear
-                .onAppear { mark.y = y }
-                .onChange(of: y) { y in
-                    guard let last = mark.y else { mark.y = y; return }
-                    // A finger's worth of travel, so a tremble does not flip it.
-                    guard abs(y - last) > 14 else { return }
-                    mark.y = y
-                    let small = y < last
-                    if BarState.shared.compact != small {
-                        withAnimation(.spring(response: 0.36, dampingFraction: 0.8)) { BarState.shared.compact = small }
-                    }
-                }
-        })
+/// Follows the finger on the list it sits in, not where the list is: a long list moves by itself
+/// as its rows are measured, and reading that flipped the bar back and forth and made the list
+/// stutter. It listens to the scroll view's own pan (a gesture of SwiftUI's on top stopped the scrolling).
+private struct PanWatch: UIViewRepresentable {
+    func makeUIView(context: Context) -> Probe { Probe() }
+    func updateUIView(_ view: Probe, context: Context) {}
+
+    final class Probe: UIView {
+        private weak var watched: UIScrollView?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil, watched == nil else { return }
+            var v = superview
+            while let s = v, !(s is UIScrollView) { v = s.superview }
+            guard let scroll = v as? UIScrollView else { return }
+            watched = scroll
+            scroll.panGestureRecognizer.addTarget(self, action: #selector(pan(_:)))
+        }
+
+        @objc private func pan(_ g: UIPanGestureRecognizer) {
+            let dy = g.translation(in: g.view).y
+            // A finger's worth of travel, so a tremble does not flip it.
+            guard abs(dy) > 24 else { return }
+            let small = dy < 0
+            if BarState.shared.compact != small {
+                withAnimation(.spring(response: 0.36, dampingFraction: 0.8)) { BarState.shared.compact = small }
+            }
+        }
     }
 }

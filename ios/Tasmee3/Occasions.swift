@@ -146,7 +146,7 @@ struct OccasionCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(18)
-        .background(joy ? AnyView(Theme.tealCard.overlay(Ornament())) : AnyView(Color(hex: 0x0B0B0C)))
+        .background(joy ? AnyView(Theme.tealCard.overlay(Ornament()).overlay(Glitter())) : AnyView(Color(hex: 0x0B0B0C)))
         .clipShape(RoundedRectangle(cornerRadius: 22))
         .overlay(RoundedRectangle(cornerRadius: 22).stroke(joy ? Color(hex: 0xE9C46A).opacity(0.55) : Color(hex: 0x3A3A3C), lineWidth: 1))
         .padding(.horizontal, 20)
@@ -264,5 +264,27 @@ private struct Banner: View {
         }
         .aspectRatio(1.05, contentMode: .fit)
         .accessibilityHidden(true)
+    }
+}
+
+/// Small gold stars twinkling over the card of a day of joy, for as long as the occasion lasts.
+private struct Glitter: View {
+    @Environment(\.accessibilityReduceMotion) private var still
+    private struct Spark { let x: Double, y: Double, size: Double, period: Double, phase: Double }
+    private let sparks: [Spark] = (0..<14).map { _ in
+        Spark(x: .random(in: 0.03...0.97), y: .random(in: 0.08...0.92), size: .random(in: 4...9), period: .random(in: 1.6...3.2), phase: .random(in: 0...6.28))
+    }
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 24, paused: still)) { time in
+            Canvas { g, size in
+                let t = time.date.timeIntervalSinceReferenceDate
+                for s in sparks {
+                    let a = still ? 0.5 : max(0, sin(t * 2 * .pi / s.period + s.phase))
+                    let r = CGRect(x: s.x * size.width - s.size / 2, y: s.y * size.height - s.size / 2, width: s.size, height: s.size)
+                    g.fill(StarShape().path(in: r), with: .color(Color(hex: 0xF4D98B).opacity(a * 0.85)))
+                }
+            }
+        }
+        .allowsHitTesting(false).accessibilityHidden(true)
     }
 }
