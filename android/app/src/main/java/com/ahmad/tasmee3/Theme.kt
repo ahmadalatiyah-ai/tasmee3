@@ -62,6 +62,8 @@ object Theme {
     val amiri: FontFamily get() = if (textFont == "scheherazade") scheherazade else amiriFont
     var textFont by androidx.compose.runtime.mutableStateOf("amiri")
     private lateinit var amiriFont: FontFamily
+    /** Amiri whatever the text's font is: its ﷽ is the basmala drawn at the head of a surah. */
+    val basmala: FontFamily get() = amiriFont
     private lateinit var scheherazade: FontFamily
     /** The Qur'an: the King Fahd Complex's Hafs font (the Madinah mushaf), or Amiri Quran
      *  (same licence as Amiri) if chosen in the settings. */

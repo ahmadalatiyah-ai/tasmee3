@@ -5,7 +5,7 @@
 // published/current   { json }: the list the apps read — {v, at, items:[{id,title,cat,hash,old}]}
 // history/{v}         { v, json }: a copy of each published list, to go back to
 // published/hadith    { json }: narrations added to the apps from the archive (archive.json) — {v, at, items:[{title,cat,by,text,src}]}
-// published/config    { json }: what the apps show without a new version — {v, at, notice: {text, until}|null, sections: [...]|null, hijri, occasions: [{m, d, kind, title, body}]|null}
+// published/config    { json }: what the apps show without a new version — {v, at, notice: {text, until}|null, sections: [...]|null, hijri, occasions: [{m, d, kind, title, body}]|null, doors: {groups: [{name, cats}], moved: {title: door}}|null}
 // reports/{id}        sent by the apps
 // log/{id}            { at, by, name, what, id?, title?, v?, json? }: every change made here and who made it
 // helpers/{email}     who the head let in: everything here but the accounts and the helpers

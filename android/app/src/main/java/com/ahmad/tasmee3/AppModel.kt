@@ -140,7 +140,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val homeList = LazyListState()
 
     /** The narrations, beside the texts on the first screen. */
-    var hadiths by mutableStateOf(Hadiths.load(app))
+    private val shippedDoors = com.ahmad.tasmee3.core.Doors.groups(org.json.JSONObject(app.assets.open("hadithGroups.json").bufferedReader().use { it.readText() }).optJSONArray("groups")).orEmpty()
+    /** The narrations' doors in groups: the panel's, or the app's own. */
+    val doorGroups get() = config?.doors?.groups ?: shippedDoors
+    var hadiths by mutableStateOf(Hadiths.load(app).moved(config?.doors?.moved.orEmpty()))
         private set
     var inHadith by mutableStateOf(false)
     val hadithList = LazyListState()
@@ -209,12 +212,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun checkCatalog() {
         viewModelScope.launch {
             if (withContext(Dispatchers.IO) { catalog.update() }) { newList = true; showNewList() }
-            if (withContext(Dispatchers.IO) { Hadiths.update(getApplication()) }) hadiths = withContext(Dispatchers.IO) { Hadiths.load(getApplication()) }
+            if (withContext(Dispatchers.IO) { Hadiths.update(getApplication()) }) hadiths = withContext(Dispatchers.IO) { Hadiths.load(getApplication()) }.moved(config?.doors?.moved.orEmpty())
             val json = withContext(Dispatchers.IO) { Cloud.text("published/config", "json") }
             val new = Config.parse(json)
             if (json != null && new != null && new.v != config?.v) {
                 prefs.edit().putString("json", json).apply()
                 config = new
+                hadiths = withContext(Dispatchers.IO) { Hadiths.load(getApplication()) }.moved(new.doors?.moved.orEmpty())
                 notice = new.noticeNow(closed = prefs.getString("closed", null))
                 remind()
             }
