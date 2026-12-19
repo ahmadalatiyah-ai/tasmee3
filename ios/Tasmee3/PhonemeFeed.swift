@@ -32,6 +32,8 @@ final class PhonemeFeed {
     private var buf: [Character] = []
     private var heard: [String] = []
     private var lastSound = Date.distantPast
+    /// The last letter the model wrote, heard or not.
+    private var lastWritten: Character?
     /// With nothing new for this long, what is left is judged without waiting for what follows it.
     static let quiet = 1.2
     static let taskWords = 150
@@ -62,7 +64,7 @@ final class PhonemeFeed {
     }
 
     /// Sounds two engines, or two readers, often give one for the other: half a difference.
-    private static let near: [Set<Character>] = [["س", "ص"], ["ت", "ط"], ["ذ", "ز"], ["ض", "د"], ["ث", "س"], ["ق", "ك"], ["ه", "ح"], ["ذ", "ض"], ["ز", "ض"], ["ث", "ت"], ["ذ", "د"], ["ع", "ح"], ["غ", "خ"]]
+    private static let near: [Set<Character>] = [["س", "ص"], ["ت", "ط"], ["ذ", "ز"], ["ض", "د"], ["ث", "س"], ["ق", "ك"], ["ه", "ح"], ["ذ", "ض"], ["ز", "ض"], ["ث", "ت"], ["ذ", "د"], ["ع", "ح"], ["غ", "خ"], ["ج", "ش"]]
     private static func differ(_ a: Sound, _ b: Character) -> Double {
         if a.c == b || a.alt == b { return 0 }
         return near.contains([a.c, b]) ? 0.5 : 1
@@ -98,6 +100,15 @@ final class PhonemeFeed {
         return out
     }
 
+    /// Word `k`'s sounds, to follow `ref`: a first sound that is the last one before it may be said
+    /// as one with it («مِنْ نُورِ»), so it may go unheard.
+    private func sounds(of k: Int, after ref: [Sound]) -> [Sound] {
+        var s = sounds[k]
+        // (The last one said: a tanwin's «ن» goes into a «م» after it, «معلوماً مقسوماً».)
+        if let first = s.first, let last = ref.last(where: { !$0.may }), first.c == last.c { s[0].may = true }
+        return s
+    }
+
     /// How many sounds of a word must be heard.
     private func weight(_ j: Int) -> Int { sounds[j].filter { !$0.may }.count }
 
@@ -107,8 +118,10 @@ final class PhonemeFeed {
     func hear(_ s: String, now: Date = Date()) {
         var any = false
         for c in s {
-            guard let f = Self.fold(c) else { continue }
-            if buf.last == f { continue }
+            // (A letter written twice running is one sound, doubled. With a vowel between, as
+            // «الفضلَ والفضيلة» has, they are two.)
+            defer { lastWritten = c }
+            guard let f = Self.fold(c), c != lastWritten else { continue }
             buf.append(f); any = true
         }
         if any { lastSound = now }
@@ -157,11 +170,11 @@ final class PhonemeFeed {
         var ref: [Sound] = [], own: [Int] = [], list: [Int] = []
         // The words before the place too: the reader may be reading some of them again, from any
         // of them (after a stop, most do).
-        for b in max(0, p - Self.behind)..<p where !words[b].opt { for x in sounds[b] { ref.append(x); own.append(b) } }
+        for b in max(0, p - Self.behind)..<p where !words[b].opt { for x in sounds(of: b, after: ref) { ref.append(x); own.append(b) } }
         let nb = ref.count
         var k = p
         while k < words.count, list.count < Self.window {
-            if !words[k].opt, !sounds[k].isEmpty { list.append(k); for x in sounds[k] { ref.append(x); own.append(k) } }
+            if !words[k].opt, !sounds[k].isEmpty { list.append(k); for x in sounds(of: k, after: ref) { ref.append(x); own.append(k) } }
             k += 1
         }
         let n = ref.count, m = buf.count
@@ -182,6 +195,8 @@ final class PhonemeFeed {
         // How far into the text the reader is: where the lining up of all that is heard is cheapest.
         var top = 0
         for i in 1...n where d[i][m] < d[top][m] { top = i }
+        // (A last sound that may go unsaid, a tanwin's «ن», is the word's all the same.)
+        while top < n, ref[top].may, d[top + 1][m] <= d[top][m] { top += 1 }
         guard top > nb else { return [] }
         var err = [Int: Double](), end = [Int: Int](), start = [Int: Int](), okAt = [Bool](repeating: false, count: n)
         var i = top, j = m
@@ -231,7 +246,7 @@ final class PhonemeFeed {
     /// `heard` is, nearly sound for sound, a stretch of the text before word `p`.
     private func readAgain(_ heard: [Character], before p: Int) -> Bool {
         var ref: [Sound] = []
-        for k in max(0, p - 40)..<p where !words[k].opt { ref += sounds[k] }
+        for k in max(0, p - 40)..<p where !words[k].opt { ref += sounds(of: k, after: ref) }
         guard ref.count >= heard.count else { return false }
         // (All of `heard`, against any stretch of `ref`.)
         var d = [Double](repeating: 0, count: ref.count + 1)
@@ -243,6 +258,8 @@ final class PhonemeFeed {
     private var given = 0
     private var triedBegin = false
     static let beginSounds = 14
+    /// How many sounds the words read right after a red one must have between them, to go on.
+    static let goOnSounds = 7
 
     /// The one word after `p` whose text what was heard first begins, if it is clear which.
     private func elsewhere(after p: Int) -> Int? {
@@ -251,10 +268,10 @@ final class PhonemeFeed {
         var best = (cost: 99.0, at: -1), second = 99.0
         // (Every word of the text is tried: what was heard may as well be words before the place,
         // read again, and then the reader hasn't begun elsewhere.)
-        for q in words.indices where q != p && !words[q].opt && weight(q) >= 2 {
+        for q in words.indices where !words[q].opt && weight(q) >= 2 {
             var ref: [Sound] = []
             var k = q
-            while ref.count < head.count + 3, k < words.count { if !words[k].opt { ref += sounds[k] }; k += 1 }
+            while ref.count < head.count + 3, k < words.count { if !words[k].opt { ref += sounds(of: k, after: ref) }; k += 1 }
             guard ref.count >= head.count - 2 else { continue }
             // (All of `head` against the beginning of `ref`.)
             var d = [Double](repeating: 0, count: ref.count + 1)
@@ -271,16 +288,27 @@ final class PhonemeFeed {
         while !buf.isEmpty, rounds < 60 {
             rounds += 1
             if buf.count > 140 { buf.removeFirst(40) }
-            var p = min(max(expected?() ?? 0, 0), words.count)
+            let at = min(max(expected?() ?? 0, 0), words.count)
+            var p = at
             while p < words.count, words[p].opt || sounds[p].isEmpty { p += 1 }
             guard p < words.count else { buf = []; return }
             let stopped = held?() == true
+            // Nothing read yet: the reader may have begun somewhere further on. (Looked for as soon
+            // as enough is heard to know where, the waited word's own place among the candidates.)
+            if !stopped, given == 0, !triedBegin, buf.count >= Self.beginSounds || flush {
+                triedBegin = true
+                if let q = elsewhere(after: p) {
+                    onBegin?(q)
+                    if expected?() == q { note("بدأ القارئ من «\(words[q].txt)» (\(q))"); continue }
+                }
+            }
             let got = line(from: p, flush: flush)
             guard let first = got.first, first.word == p, first.done else { return }
             if first.right {
                 note("«\(words[p].txt)» ← \(String(buf[0..<first.heardEnd]))")
                 buf.removeFirst(first.heardEnd)
                 given += 1
+                giveUnsounded(at..<p)
                 give(words[p].n)
                 if expected?() == p { return }
                 continue
@@ -293,18 +321,9 @@ final class PhonemeFeed {
                 buf.removeFirst(cut)
                 continue
             }
-            // Nothing read yet, and this isn't the word waited for: the reader may have begun
-            // somewhere further on (once enough is heard to know where).
-            if !stopped, given == 0, !triedBegin {
-                if buf.count < Self.beginSounds, !flush { return }
-                triedBegin = true
-                if let q = elsewhere(after: p) {
-                    onBegin?(q)
-                    if expected?() == q { note("بدأ القارئ من «\(words[q].txt)» (\(q))"); continue }
-                }
-            }
             if !stopped {
                 note("«\(words[p].txt)» ✗ سُمع \(String(buf.prefix(12)))")
+                giveUnsounded(at..<p)
                 give(Self.wrong)
                 guard held?() == true else { buf.removeFirst(min(buf.count, max(1, first.heardEnd))); continue }
                 if !lenient { buf = []; return }
@@ -322,12 +341,21 @@ final class PhonemeFeed {
         guard let lastRight = rest.last(where: { $0.right }) else { return false }
         let upTo = rest.prefix { $0.word <= lastRight.word }
         let read = Set(upTo.filter { $0.right }.map(\.word))
-        guard read.filter({ weight($0) >= 2 }).count >= 2, upTo.count - read.count + 1 <= Self.fill else { return false }
+        // (Two short words, «وأكرم مَن», are found by chance in any line the reader passed on to.)
+        guard read.filter({ weight($0) >= 2 }).count >= 2, read.reduce(0, { $0 + weight($1) }) >= Self.goOnSounds,
+              upTo.count - read.count + 1 <= Self.fill else { return false }
         onGoOn?(lastRight.word + 1, read)
         guard let e = expected?(), e > p else { return false }
         note("مضى القارئ إلى \(e)")
         buf.removeFirst(min(buf.count, lastRight.heardEnd))
         return true
+    }
+
+    /// A word with no sound the model writes («يا»: its letters are all long vowels) can't be
+    /// heard: it is taken as read when the word after it is judged, or `Session` would wait at it
+    /// for ever.
+    private func giveUnsounded(_ range: Range<Int>) {
+        for k in range where !words[k].opt { give(words[k].n) }
     }
 
     private func give(_ w: String) {

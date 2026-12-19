@@ -1,6 +1,4 @@
-// Replays what the Arabic phoneme model heard (JSON [[time, letters]] per recording) through PhonemeFeed and Session.
-// swiftc -O -o pf tools/phoneme-replay/main.swift Tasmee3/{Session,Arabic,PhonemeFeed}.swift
-// ./pf Tasmee3/texts.json <stream dir> <truth.json: {id: {from: line, start: word}}> [strict]   (TITLE=… for another text)
+// pf <texts.json> <stream dir> <truth.json> [strict]: an Arabic phoneme model's letters through PhonemeFeed and Session.
 import Foundation
 LogFile.enabled = false; PhonemeFeed.debug = ProcessInfo.processInfo.environment["V"] != nil
 let a = CommandLine.arguments
@@ -11,8 +9,20 @@ let strict = a.count > 4 && a[4] == "strict"
 let title = ProcessInfo.processInfo.environment["TITLE"] ?? "دعاء العشرات"
 let item = items.first { $0.title == title }!
 for id in truth.keys.sorted() {
-    guard let data = try? Data(contentsOf: dir.appendingPathComponent(id + ".json")) else { continue }
-    let rows = try! JSONSerialization.jsonObject(with: data) as! [[Any]]
+    var rows: [[Any]] = []
+    if ProcessInfo.processInfo.environment["SYNTH"] != nil {
+        // The text itself, read right: each word's sounds, a word every 0.4 s.
+        let t = Session(); t.load(item)
+        let skip = (ProcessInfo.processInfo.environment["SKIP"] ?? "").split(separator: "-").compactMap { Int($0) }
+        for (i, w) in t.words.enumerated() where !w.opt {
+            if skip.count == 3, i >= skip[0] && i < skip[1] || i >= skip[2] { continue }
+            let next = i + 1 < t.words.count ? t.words[i + 1].txt : nil
+            rows.append([NSNumber(value: Double(i) * 0.4), String(PhonemeFeed.sounds(w.txt, next: next).filter { !$0.may }.map(\.c))])
+        }
+    } else {
+        guard let data = try? Data(contentsOf: dir.appendingPathComponent(id + ".json")) else { continue }
+        rows = try! JSONSerialization.jsonObject(with: data) as! [[Any]]
+    }
     let s = Session(); s.strict = strict; s.exactInput = true
     s.load(item)
     // Where the reader began: the word, in the lines around `from`, whose sounds begin what was heard.
