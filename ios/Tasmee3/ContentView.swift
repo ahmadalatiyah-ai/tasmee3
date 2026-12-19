@@ -14,7 +14,7 @@ struct ContentView: View {
     @State private var notice = Config.notice()
     @State private var occasion = Occasions.today()
     @Namespace private var tabMark
-    @State private var celebrating = false
+    @State private var pop: Occasion?
     @State private var offerNotices = false
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var deleting: TextItem?
@@ -81,7 +81,7 @@ struct ContentView: View {
                 .background(Theme.bg.ignoresSafeArea())
                 .transition(.move(edge: .leading))
             }
-            if celebrating { Celebration { celebrating = false } }
+            if let o = pop { OccasionPop(occasion: o) { withAnimation(.easeOut(duration: 0.2)) { pop = nil } }.transition(.opacity).zIndex(5) }
         }
         .foregroundColor(Theme.ink)
         .tour(Tour.home, key: Tour.homeKey,
@@ -786,16 +786,17 @@ struct ContentView: View {
         withAnimation(.easeInOut(duration: 0.25)) { reading = true }
     }
 
-    /// The day's occasion: its card, the look, and the lights once on a day of joy.
+    /// The occasion now on: its card, the look, and its pop-up once.
     private func greet() {
         occasion = Occasions.today()
         Occasions.applyLook()
         // Not over the tour of the first opening.
-        guard let o = occasion, o.kind == "joy", !still, UserDefaults.standard.bool(forKey: Tour.homeKey) else { return }
-        let key = Amal.hijri(Date()).key
-        if UserDefaults.standard.string(forKey: "celebrated") != key {
-            UserDefaults.standard.set(key, forKey: "celebrated")
-            celebrating = true
+        guard let o = occasion, UserDefaults.standard.bool(forKey: Tour.homeKey) else { return }
+        // Once for each occasion, however often the app is opened during it.
+        let key = "\(o.m)-\(o.d)-\(Amal.hijri(Date()).y)"
+        if UserDefaults.standard.string(forKey: "occasionPop") != key {
+            UserDefaults.standard.set(key, forKey: "occasionPop")
+            pop = o
         }
     }
 

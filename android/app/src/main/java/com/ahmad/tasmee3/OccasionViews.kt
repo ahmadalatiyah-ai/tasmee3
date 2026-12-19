@@ -1,7 +1,27 @@
 package com.ahmad.tasmee3
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.style.TextAlign
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.sin
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.EaseIn
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -57,31 +77,89 @@ fun OccasionCard(o: Occasion) {
     }
 }
 
-/** Gold lights over the first screen, once on a day of joy; not when the phone's animations are off. */
+/**
+ * The occasion's pop-up: once for each occasion, when the app is opened while it is on. A card in the
+ * middle over the dimmed app, closed by its ✕ or by touching outside it; the card in the list stays.
+ * The motion is a stand-in until the artwork of each occasion comes. As iOS OccasionPop.
+ */
 @Composable
-fun Celebration(model: AppModel) {
+fun OccasionPop(model: AppModel) {
     if (model.screen != Screen.HOME) return
     val context = LocalContext.current
-    val key = Amal.hijri(model.today, model.hijriOffset).key
-    val joy = model.occasionToday?.kind == "joy"
-    val t = remember { Animatable(0f) }
-    var on by remember { mutableStateOf(false) }
-    LaunchedEffect(key, joy, model.settings.tourHomeDone) {
-        val still = android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-        if (!joy || still || !model.settings.tourHomeDone || model.settings.celebrated == key) return@LaunchedEffect
+    val o = model.occasionToday
+    val key = o?.let { "${it.m}-${it.d}-${Amal.hijri(model.occasionDay, model.hijriOffset).y}" }
+    var shown by remember { mutableStateOf<Occasion?>(null) }
+    // Not over the tour of the first opening.
+    LaunchedEffect(key, model.settings.tourHomeDone) {
+        if (o == null || key == null || !model.settings.tourHomeDone || model.settings.celebrated == key) return@LaunchedEffect
         model.settings.celebrated = key
-        on = true
-        t.snapTo(0f)
-        t.animateTo(4.6f, tween(4600, easing = LinearEasing))
-        on = false
+        shown = o
     }
-    if (!on) return
-    // Each light: where across, how big, when it starts, how long it falls.
-    val lights = remember { List(34) { floatArrayOf(Random.nextFloat(), 5 + Random.nextFloat() * 6, Random.nextFloat() * 1.2f, 2.2f + Random.nextFloat() * 1.2f) } }
-    Canvas(Modifier.fillMaxSize()) {
-        for ((x, s, delay, time) in lights) {
-            val p = EaseIn.transform(((t.value - delay) / time).coerceIn(0f, 1f))
-            if (p < 1f) drawPath(star(Offset(x * size.width, -20.dp.toPx() + p * (size.height * 0.85f + 20.dp.toPx())), s.dp.toPx() / 2), Gold.copy(alpha = 0.95f * (1 - p)))
+    val occ = shown ?: return
+    val still = remember { android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+    val joy = occ.kind != "sorrow"
+    BackHandler { shown = null }
+    val inn = remember { Animatable(if (still) 1f else 0f) }
+    val title = remember { Animatable(if (still) 1f else 0f) }
+    val body = remember { Animatable(if (still) 1f else 0f) }
+    // Seconds since it opened: drives the banner's wave and the falling lights.
+    val clock = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        if (still) return@LaunchedEffect
+        launch { inn.animateTo(1f, tween(350)) }
+        launch { delay(500); title.animateTo(1f, tween(600)) }
+        launch { delay(1000); body.animateTo(1f, tween(600)) }
+        clock.animateTo(600f, tween(600_000, easing = LinearEasing))
+    }
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f * inn.value))
+        .clickable(remember { MutableInteractionSource() }, null, onClickLabel = "إغلاق") { shown = null }, Alignment.Center) {
+        Column(Modifier.padding(horizontal = 28.dp).graphicsLayer { alpha = inn.value; scaleX = 0.92f + 0.08f * inn.value; scaleY = scaleX },
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            val shape = RoundedCornerShape(28.dp)
+            Column(Modifier.widthIn(max = 340.dp).fillMaxWidth().aspectRatio(0.72f).clip(shape)
+                .background(if (joy) Theme.tealCard else Color.Transparent)
+                .then(if (joy) Modifier.ornament() else Modifier.background(Brush.verticalGradient(listOf(Color(0xFF1C1C1E), Color.Black))))
+                .border(1.dp, if (joy) Gold.copy(alpha = 0.55f) else Color(0xFF3A3A3C), shape)
+                // The card itself does not close it.
+                .clickable(remember { MutableInteractionSource() }, null) {}
+                .semantics(mergeDescendants = true) {},
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Canvas(Modifier.weight(1f).fillMaxWidth()) {
+                    val t = clock.value
+                    if (joy) {
+                        for ((x, s, delay, time) in popLights) {
+                            val p = (((t - delay) % (time + 1f)) / time).coerceIn(0f, 1f)
+                            if (t > delay && p < 1f) drawPath(star(Offset(x * size.width, p * size.height), s.dp.toPx() / 2), Gold.copy(alpha = 0.9f * (1 - p)))
+                        }
+                    } else {
+                        // The pole on the right (the layout is right-to-left), the cloth to its left, waving more the farther from it.
+                        val poleX = size.width * 0.8f; val top = size.height * 0.16f; val clothW = size.width * 0.58f; val clothH = size.height * 0.5f
+                        fun wave(f: Float) = sin(f * 7f - t * 2.6f) * clothH * 0.07f * f
+                        val cloth = Path().apply {
+                            moveTo(poleX, top)
+                            for (i in 1..24) { val f = i / 24f; lineTo(poleX - clothW * f, top + wave(f)) }
+                            for (i in 24 downTo 0) { val f = i / 24f; lineTo(poleX - clothW * f, top + clothH + wave(f)) }
+                            close()
+                        }
+                        drawPath(cloth, Brush.horizontalGradient(listOf(Color(0xFF2A2A2D), Color(0xFF050505)), poleX - clothW, poleX))
+                        drawPath(cloth, Color(0xFF4A4A4E), style = Stroke(1.dp.toPx()))
+                        drawLine(Color(0xFF8E8E93), Offset(poleX, top - 10.dp.toPx()), Offset(poleX, size.height), 4.dp.toPx(), StrokeCap.Round)
+                    }
+                }
+                Text(occ.title, Modifier.padding(horizontal = 20.dp).graphicsLayer { alpha = title.value; translationY = (1 - title.value) * 14.dp.toPx() },
+                    color = if (joy) Color(0xFFF4D98B) else Color(0xFFEDE9E0), fontFamily = Theme.amiri, fontSize = 25.sp, lineHeight = 38.sp,
+                    fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                if (occ.body.isNotEmpty()) Text(occ.body, Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp).graphicsLayer { alpha = body.value; translationY = (1 - body.value) * 14.dp.toPx() },
+                    color = if (joy) Theme.onTealSoft else Color(0xFFA9A9A4), fontSize = 16.sp, lineHeight = 24.sp, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(28.dp))
+            }
+            Spacer(Modifier.height(18.dp))
+            IconButton({ shown = null }, Modifier.size(48.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape)) {
+                Icon(Icons.Filled.Close, "إغلاق", tint = Color.White)
+            }
         }
     }
 }
+
+// Each light: where across, how big, when it starts, how long it falls.
+private val popLights = List(26) { floatArrayOf(Random.nextFloat(), 5 + Random.nextFloat() * 6, Random.nextFloat() * 2.5f, 2.4f + Random.nextFloat() * 1.6f) }
