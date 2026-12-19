@@ -9,6 +9,8 @@ struct Occasion: Codable, Equatable {
     let kind: String
     let title: String
     var body: String? = nil
+    /// A picture for its pop-up (https), from the panel.
+    var art: String? = nil
 }
 
 enum Occasions {
@@ -199,7 +201,13 @@ struct OccasionPop: View {
             Color.black.opacity(0.6).ignoresSafeArea().onTapGesture(perform: onClose)
             VStack(spacing: 18) {
                 ZStack {
-                    if joy { Theme.tealCard.overlay(Ornament()); Celebration {} }
+                    if let art = occasion.art, art.hasPrefix("https://"), let url = URL(string: art) {
+                        Color.black
+                        AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { Color.clear }
+                            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity).clipped()
+                        LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .center, endPoint: .bottom)
+                    }
+                    else if joy { Theme.tealCard.overlay(Ornament()); Celebration {} }
                     else {
                         LinearGradient(colors: [Color(hex: 0x1C1C1E), .black], startPoint: .top, endPoint: .bottom)
                         Banner(still: still).padding(.top, 34).padding(.horizontal, 30).frame(maxHeight: .infinity, alignment: .top)

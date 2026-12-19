@@ -29,7 +29,6 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -146,7 +145,7 @@ private fun TourOverlay(model: AppModel, steps: List<TourStep>, onEnd: () -> Uni
             if (hole != null && below) Spacer(Modifier.height(with(d) { hole.bottom.toDp() } + 14.dp)) else Spacer(Modifier.weight(1f))
             Column(Modifier.padding(horizontal = 20.dp).widthIn(max = 520.dp).fillMaxWidth().background(card, RoundedCornerShape(20.dp)).padding(18.dp), Arrangement.spacedBy(12.dp)) {
                 Text("${arNum(i + 1)} من ${arNum(steps.size)}", color = Theme.sub, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-                Text(step.text, color = Theme.ink, fontSize = 16.sp, lineHeight = 25.sp)
+                Text(model.config?.tour?.get(step.id) ?: step.text, color = Theme.ink, fontSize = 16.sp, lineHeight = 25.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Plain("تخطَّ الجولة", Theme.sub, onEnd)
                     Spacer(Modifier.weight(1f))

@@ -143,12 +143,20 @@ enum Today {
     static func items(_ kind: String, _ texts: [TextItem], date: Date = Date()) -> [(String, TextItem)] {
         let n = names(date)
         var out: [(String, TextItem)] = []
+        let edit = Config.current?.today, hide = Set(edit?.hide ?? [])
         if kind == "duas" || kind == "all" {
-            if let t = find(n.day, in: "أدعية الأيام", texts) { out.append(("دعاء اليوم", t)) }
-            if let t = find(n.night, in: "أدعية الليالي", texts) { out.append(("دعاء الليلة", t)) }
+            if !hide.contains("dua"), let t = find(n.day, in: "أدعية الأيام", texts) { out.append(("دعاء اليوم", t)) }
+            if !hide.contains("night"), let t = find(n.night, in: "أدعية الليالي", texts) { out.append(("دعاء الليلة", t)) }
         }
         if kind == "ziyarat" || kind == "all" {
-            if let t = find(n.day, in: "زيارات أيام الأسبوع", texts) { out.append(("زيارة اليوم", t)) }
+            if !hide.contains("ziyara"), let t = find(n.day, in: "زيارات أيام الأسبوع", texts) { out.append(("زيارة اليوم", t)) }
+        }
+        // The panel's own rows, on their weekday or Hijri date.
+        if kind == "all", let extra = edit?.extra, !extra.isEmpty {
+            let w = Calendar.current.component(.weekday, from: date), h = Amal.hijri(date)
+            for r in extra where (r.weekday ?? w) == w && (r.m ?? h.m) == h.m && (r.d ?? h.d) == h.d {
+                if let t = texts.first(where: { $0.title == r.title }) { out.append((r.label, t)) }
+            }
         }
         return out
     }

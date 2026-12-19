@@ -42,9 +42,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -94,8 +95,8 @@ fun OccasionCard(o: Occasion) {
         if (joy) Icon(Icons.Filled.Star, null, tint = Gold, modifier = Modifier.padding(top = 4.dp).size(20.dp)
             .graphicsLayer { val k = clock?.let { 1f + 0.075f * (1f + sin(it.value * 6.2832f / 2.4f)) } ?: 1f; scaleX = k; scaleY = k })
         Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
-            Text(o.title, color = if (joy) Color(0xFFF4D98B) else Color(0xFFEDE9E0), fontFamily = Theme.amiri, fontSize = 21.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold)
-            if (o.body.isNotEmpty()) Text(o.body, color = if (joy) Theme.onTealSoft else Color(0xFFA9A9A4), fontSize = 14.5.sp, lineHeight = 21.sp)
+            Plain(o.title, color = if (joy) Color(0xFFF4D98B) else Color(0xFFEDE9E0), fontFamily = Theme.amiri, fontSize = 21.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold)
+            if (o.body.isNotEmpty()) Plain(o.body, color = if (joy) Theme.onTealSoft else Color(0xFFA9A9A4), fontSize = 14.5.sp, lineHeight = 21.sp)
         }
     }
 }
@@ -121,6 +122,12 @@ fun OccasionPop(model: AppModel) {
     val occ = shown ?: return
     val still = remember { android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
     val joy = occ.kind != "sorrow"
+    // The panel's picture for it, if it loads; else what the app draws.
+    val art by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, occ.art) {
+        value = occ.art?.let { url -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { java.net.URL(url).openConnection().apply { connectTimeout = 8000; readTimeout = 8000 }.getInputStream().use { android.graphics.BitmapFactory.decodeStream(it) }?.asImageBitmap() }.getOrNull()
+        } }
+    }
     BackHandler { shown = null }
     val inn = remember { Animatable(if (still) 1f else 0f) }
     val title = remember { Animatable(if (still) 1f else 0f) }
@@ -141,7 +148,14 @@ fun OccasionPop(model: AppModel) {
             val shape = RoundedCornerShape(28.dp)
             Column(Modifier.widthIn(max = 340.dp).fillMaxWidth().aspectRatio(0.72f).clip(shape)
                 .background(if (joy) Theme.tealCard else Color.Transparent)
-                .then(if (joy) Modifier.ornament() else Modifier.background(Brush.verticalGradient(listOf(Color(0xFF1C1C1E), Color.Black))))
+                .then(if (art != null) Modifier.drawBehind {
+                    val a = art!!; val k = maxOf(size.width / a.width, size.height / a.height)
+                    val w = (size.width / k).toInt().coerceAtMost(a.width); val h = (size.height / k).toInt().coerceAtMost(a.height)
+                    drawRect(Color.Black)
+                    drawImage(a, androidx.compose.ui.unit.IntOffset((a.width - w) / 2, (a.height - h) / 2), androidx.compose.ui.unit.IntSize(w, h),
+                        dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()))
+                    drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f)), startY = size.height / 2))
+                } else if (joy) Modifier.ornament() else Modifier.background(Brush.verticalGradient(listOf(Color(0xFF1C1C1E), Color.Black))))
                 .border(1.dp, if (joy) Gold.copy(alpha = 0.55f) else Color(0xFF3A3A3C), shape)
                 // The card itself does not close it.
                 .clickable(remember { MutableInteractionSource() }, null) {}
@@ -149,6 +163,7 @@ fun OccasionPop(model: AppModel) {
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Canvas(Modifier.weight(1f).fillMaxWidth()) {
                     val t = clock.value
+                    if (art != null) return@Canvas
                     if (joy) {
                         for ((x, s, delay, time) in popLights) {
                             val p = (((t - delay) % (time + 1f)) / time).coerceIn(0f, 1f)
@@ -169,10 +184,10 @@ fun OccasionPop(model: AppModel) {
                         drawLine(Color(0xFF8E8E93), Offset(poleX, top - 10.dp.toPx()), Offset(poleX, size.height), 4.dp.toPx(), StrokeCap.Round)
                     }
                 }
-                Text(occ.title, Modifier.padding(horizontal = 20.dp).graphicsLayer { alpha = title.value; translationY = (1 - title.value) * 14.dp.toPx() },
+                Plain(occ.title, Modifier.padding(horizontal = 20.dp).graphicsLayer { alpha = title.value; translationY = (1 - title.value) * 14.dp.toPx() },
                     color = if (joy) Color(0xFFF4D98B) else Color(0xFFEDE9E0), fontFamily = Theme.amiri, fontSize = 25.sp, lineHeight = 38.sp,
                     fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                if (occ.body.isNotEmpty()) Text(occ.body, Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp).graphicsLayer { alpha = body.value; translationY = (1 - body.value) * 14.dp.toPx() },
+                if (occ.body.isNotEmpty()) Plain(occ.body, Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp).graphicsLayer { alpha = body.value; translationY = (1 - body.value) * 14.dp.toPx() },
                     color = if (joy) Theme.onTealSoft else Color(0xFFA9A9A4), fontSize = 16.sp, lineHeight = 24.sp, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(28.dp))
             }

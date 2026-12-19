@@ -31,7 +31,6 @@ import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -77,7 +76,7 @@ fun SettingsScreen(model: AppModel) {
             Section("حجم الخط") {
                 Card(Modifier.padding(16.dp)) {
                     val sample = "اَلسَّلامُ عَلَيْكَ يَا أَبَا عَبْدِ اللهِ"
-                    Text(if (set.tashkeel) sample else AR.stripDiacritics(sample), fontFamily = Theme.amiri, maxLines = 1, softWrap = false,
+                    Plain(if (set.tashkeel) sample else AR.stripDiacritics(sample), fontFamily = Theme.amiri, maxLines = 1, softWrap = false,
                         fontSize = with(LocalDensity.current) { set.fontSize.dp.toSp() }, lineHeight = with(LocalDensity.current) { 64.dp.toSp() })
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("أ", color = Theme.sub, fontFamily = Theme.amiri, fontSize = 16.sp)
@@ -90,7 +89,7 @@ fun SettingsScreen(model: AppModel) {
             Section("خط القرآن الكريم") {
                 Segments(listOf("khatt" to "الخط الرقمي", "hafs" to "مصحف المدينة", "amiri" to "أميري"),
                     if (set.quranFont == "amiri" || set.quranFont == "hafs") set.quranFont else "khatt") { set.quranFont = it }
-                Text(if (set.quranFont == "amiri") "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ" else "بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ", color = Theme.ink, fontFamily = Theme.quran(set.quranFont), fontSize = 24.sp,
+                Plain(if (set.quranFont == "amiri") "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ" else "بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ", color = Theme.ink, fontFamily = Theme.quran(set.quranFont), fontSize = 24.sp,
                     textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             }
             Section("الكشف بعد القراءة") {

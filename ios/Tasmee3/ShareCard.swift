@@ -17,13 +17,13 @@ struct ShareCard: View {
     var body: some View {
         VStack(spacing: 0) {
             Spacer(minLength: 0)
-            Text(h.by).font(.system(size: 15, weight: .semibold)).foregroundColor(Self.gold)
+            Text(verbatim: h.by).font(.system(size: 15, weight: .semibold)).foregroundColor(Self.gold)
                 .multilineTextAlignment(.center)
-            Text(h.text).font(Theme.text(size)).lineSpacing(size * 0.3).foregroundColor(Self.ink)
+            Text(verbatim: h.text).font(Theme.text(size)).lineSpacing(size * 0.3).foregroundColor(Self.ink)
                 .multilineTextAlignment(.center).minimumScaleFactor(0.6)
                 .padding(.top, 18)
             Capsule().fill(Self.gold.opacity(0.6)).frame(width: 36, height: 2).padding(.top, 20)
-            Text(h.src).font(.system(size: 11)).foregroundColor(Self.soft).multilineTextAlignment(.center)
+            Text(verbatim: h.src).font(.system(size: 11)).foregroundColor(Self.soft).multilineTextAlignment(.center)
                 .padding(.top, 12)
             Spacer(minLength: 0)
             HStack(spacing: 8) {

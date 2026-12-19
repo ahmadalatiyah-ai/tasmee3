@@ -10,22 +10,34 @@ import java.time.temporal.ChronoField
  * One of the a'mal of the Hijri months (amal.json). Most are done, not recited: they get a tick. One whose text is in the app
  * ([open]) opens there to be recited.
  */
-data class AmalItem(val m: Int, val n: Int, val k: String, val title: String, val lines: List<String>, val open: String?)
+data class AmalItem(val m: Int, val n: Int, val k: String, val title: String, val lines: List<String>, val open: String?) {
+    /** What the panel names it by. */
+    val id get() = "$m|$n|$k|$title"
+}
 
 object Amal {
     val months = listOf("محرم", "صفر", "ربيع الأول", "ربيع الآخر", "جمادى الأولى", "جمادى الآخرة",
         "رجب", "شعبان", "شهر رمضان", "شوال", "ذو القعدة", "ذو الحجة")
 
-    fun parse(json: String): List<AmalItem> {
-        val a = runCatching { JSONObject(json).getJSONArray("items") }.getOrNull() ?: return emptyList()
-        return (0 until a.length()).map { i ->
-            val o = a.getJSONObject(i)
+    /** The whole number at [k], null when it is not there. 1.5 or "x" throws, so the item it is in is left out. */
+    fun JSONObject.whole(k: String): Int? = if (isNull(k)) null else (opt(k) as? Number)?.takeIf { it.toDouble() == it.toInt().toDouble() }?.toInt() ?: error(k)
+
+    fun parse(json: String): List<AmalItem> = parse(runCatching { JSONObject(json).getJSONArray("items") }.getOrNull())
+
+    /** One the panel wrote badly is left out, not the whole list. */
+    fun parse(a: org.json.JSONArray?): List<AmalItem> = (0 until (a?.length() ?: 0)).mapNotNull { i ->
+        runCatching {
+            val o = a!!.getJSONObject(i)
             val ls = o.optJSONArray("lines")
-            AmalItem(o.getInt("m"), o.getInt("n"), o.getString("k"), o.getString("title"),
+            AmalItem(o.whole("m")!!, o.whole("n")!!, o.getString("k"), o.getString("title"),
                 if (ls == null) emptyList() else (0 until ls.length()).map { ls.getString(it) },
                 o.optString("open").ifEmpty { null })
-        }
+        }.getOrNull()
     }
+
+    /** The app's own, less what the panel took out ([off], by id), with what it added or rewrote ([set]). */
+    fun merged(shipped: List<AmalItem>, off: Set<String>, set: List<AmalItem>) =
+        if (off.isEmpty() && set.isEmpty()) shipped else shipped.filter { it.id !in off } + set
 
     data class HDate(val y: Int, val m: Int, val d: Int) {
         val text get() = "${arNum(d)} ${months[m - 1]}"

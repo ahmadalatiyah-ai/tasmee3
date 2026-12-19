@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -160,11 +159,11 @@ private fun TitleRow(parts: List<List<String>>, size: Float, weight: FontWeight,
     val small = size * if (ui) 0.53f else 0.46f
     Row(horizontalArrangement = Arrangement.spacedBy((size * 0.2f).dp), verticalAlignment = Alignment.CenterVertically) {
         for (p in parts) {
-            if (p.size == 1) Text(p[0], color = color, fontFamily = if (ui) null else Theme.amiri, fontWeight = weight, fontSize = size.sp,
+            if (p.size == 1) Plain(p[0], color = color, fontFamily = if (ui) null else Theme.amiri, fontWeight = weight, fontSize = size.sp,
                 lineHeight = (size * if (ui) 1.3f else 1.45f).sp, maxLines = 1, softWrap = false)
             else Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 val line = with(LocalDensity.current) { (small * 1.09f).sp.toDp() }
-                for (l in p) Text(l, Modifier.height(line).wrapContentHeight(unbounded = true), color = color.copy(alpha = 0.85f), fontFamily = Theme.amiri,
+                for (l in p) Plain(l, Modifier.height(line).wrapContentHeight(unbounded = true), color = color.copy(alpha = 0.85f), fontFamily = Theme.amiri,
                     fontWeight = FontWeight.Bold, fontSize = small.sp, maxLines = 1, softWrap = false)
             }
         }

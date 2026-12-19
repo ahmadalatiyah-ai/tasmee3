@@ -12,6 +12,12 @@ service cloud.firestore {
       return head() || (request.auth != null && request.auth.token.email_verified == true
         && exists(/databases/$(database)/documents/helpers/$(request.auth.token.email)));
     }
+    // A helper may be kept to some parts of the panel (helpers/{email}.can); with none named, all of it.
+    function can(part) {
+      return head() || (admin()
+        && (!('can' in get(/databases/$(database)/documents/helpers/$(request.auth.token.email)).data)
+          || part in get(/databases/$(database)/documents/helpers/$(request.auth.token.email)).data.can));
+    }
     function text(d, k, max) { return d[k] is string && d[k].size() <= max; }
 
     match /admins/{uid} { allow get: if request.auth != null && request.auth.uid == uid; }
@@ -20,18 +26,19 @@ service cloud.firestore {
       allow read, delete: if head();
       allow get: if request.auth != null && request.auth.token.email == email;
       allow create: if head() && email == email.lower() && request.resource.data.keys().hasOnly(['at']);
+      allow update: if head() && request.resource.data.keys().hasOnly(['at', 'can']) && request.resource.data.can is list;
     }
 
     // What the apps read: the list, and the text bodies named by their hash.
-    match /published/{id} { allow get: if true; allow write: if admin(); }
+    match /published/{id} { allow get: if true; allow write: if can(id == 'config' ? 'app' : id == 'hadith' ? 'hadith' : 'texts'); }
     match /bodies/{hash} {
       allow get: if true;
-      allow create: if admin();
-      allow update: if admin() && request.resource.data == resource.data;
+      allow create: if can('texts');
+      allow update: if can('texts') && request.resource.data == resource.data;
     }
 
-    match /drafts/{id} { allow read, write: if admin(); }
-    match /history/{v} { allow read, create: if admin(); }
+    match /drafts/{id} { allow read: if admin(); allow write: if can('texts'); }
+    match /history/{v} { allow read: if admin(); allow create: if can('texts'); }
 
     // Who did what in the panel, and when. Written once under one's own name; never changed.
     match /log/{id} {
@@ -64,7 +71,8 @@ service cloud.firestore {
 
     // Anyone using the app can send a report; only an admin can see them.
     match /reports/{id} {
-      allow read, update, delete: if admin();
+      allow read: if admin();
+      allow update, delete: if can('reports');
       allow create: if request.resource.data.keys().hasOnly(['kind', 'text', 'seg', 'word', 'reason', 'note', 'app', 'at'])
         && request.resource.data.keys().hasAll(['kind', 'note', 'app', 'at'])
         && text(request.resource.data, 'kind', 40) && text(request.resource.data, 'note', 5000)

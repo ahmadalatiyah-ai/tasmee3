@@ -41,7 +41,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -167,6 +166,7 @@ fun HomeScreen(model: AppModel) {
             if (!searching && section != null && section.subs.size > 1) SubTabs(section, sub) { model.pickSub(it) }
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), model.homeList, contentPadding = PaddingValues(bottom = 130.dp)) {
                 val notice = model.notice
+                if (model.outdated && query.isEmpty() && cat == ALL) item("update") { UpdateCard(model.config?.updateUrl) }
                 if (notice != null && query.isEmpty() && cat == ALL) item("notice") { NoticeCard(notice.text) { model.closeNotice() } }
                 if (query.isEmpty() && cat == ALL) model.occasionToday?.let { o -> item("occasion") { OccasionCard(o) } }
                 if (todayKind != null) item("today") { TodayCard(model, todayKind) }
@@ -309,7 +309,7 @@ fun Chip(text: String, on: Boolean, horizontal: Int = 15, icon: Painter? = null,
         val color = if (on) Theme.bg else Theme.soft
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
             if (icon != null && !iconAfter) Icon(icon, null, tint = color, modifier = Modifier.size(16.dp))
-            TitleText(text, 13.5f, weight = FontWeight.SemiBold, ui = true, color = color)
+            TitleText(worded(text), 13.5f, weight = FontWeight.SemiBold, ui = true, color = color)
             if (icon != null && iconAfter) Icon(icon, null, tint = color, modifier = Modifier.size(16.dp))
         }
     }
@@ -375,7 +375,7 @@ private fun SubTabs(section: Sections.Section, sub: String?, onPick: (String?) -
 
 @Composable
 private fun Heading(text: String, small: Boolean) {
-    TitleText(text, if (small) 15f else 17f, weight = FontWeight.Bold, ui = true, color = if (small) Theme.sub else Theme.teal,
+    TitleText(worded(text), if (small) 15f else 17f, weight = FontWeight.Bold, ui = true, color = if (small) Theme.sub else Theme.teal,
         modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = if (small) 16.dp else 22.dp, bottom = 4.dp).semantics { heading() })
 }
 
@@ -397,8 +397,8 @@ private fun GroupHeading(text: String, closed: Boolean, onFold: () -> Unit) {
 /** «اليوم الاثنين»: the du'a of the day and of tonight, and the ziyara of the day. */
 @Composable
 private fun TodayCard(model: AppModel, kind: String) {
-    val items = Today.items(kind, model.texts)
     val amal = Amal.day(model.amal, model.hijriOffset)
+    val items = Today.items(kind, model.texts, hide = model.config?.todayHide.orEmpty(), extra = model.config?.todayExtra.orEmpty(), hm = amal.day.m, hd = amal.day.d)
     val noAmal = model.off("amal")
     var showAmal by remember { mutableStateOf(false) }
     if (showAmal) AmalSheet(model) { showAmal = false }
@@ -421,7 +421,7 @@ private fun TodayCard(model: AppModel, kind: String) {
         if (!noAmal && !amal.isEmpty) Row(Modifier.fillMaxWidth().clickable { showAmal = true }.padding(vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(amal.day.text, color = Theme.sub, fontSize = 12.sp)
-                TitleText(if (amal.count > 0) "أعمال اليوم والليلة" else "أعمال ${Amal.months[amal.day.m - 1]}", 19f)
+                TitleText(worded(if (amal.count > 0) "أعمال اليوم والليلة" else "أعمال ${Amal.months[amal.day.m - 1]}"), 19f)
             }
             Text("‹", color = Theme.faint, fontSize = 20.sp)
         }
@@ -453,6 +453,18 @@ private fun QuranModes(byJuz: Boolean, onPick: (Boolean) -> Unit) {
 }
 
 /** The control panel's message at the top of the home screen; it can be closed. */
+@Composable
+private fun UpdateCard(url: String?) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp).fillMaxWidth()
+        .clip(RoundedCornerShape(16.dp)).background(Theme.tealBg).padding(14.dp), Arrangement.spacedBy(8.dp)) {
+        Text("يتوفر إصدار أحدث من التطبيق. حدّثه لتصلك الإصلاحات والمزايا الجديدة.", color = Theme.ink, fontSize = 15.sp, lineHeight = 22.sp)
+        if (url != null) androidx.compose.material3.TextButton({
+            runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+        }) { Text("حدّث التطبيق", color = Theme.teal, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+    }
+}
+
 @Composable
 private fun NoticeCard(text: String, onClose: () -> Unit) {
     Row(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp).fillMaxWidth()

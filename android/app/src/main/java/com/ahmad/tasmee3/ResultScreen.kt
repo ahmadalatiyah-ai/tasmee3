@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,7 +52,7 @@ fun ResultScreen(model: AppModel) {
         ScreenTitle(if (s.finished) "النتيجة" else "مراجعة") { model.close() }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
             item {
-                Text(if (!s.finished) s.title else if (s.weakIDs.isEmpty()) "ما شاء الله، بلا أي خطأ" else "أحسنت، أكملت النص",
+                Plain(if (!s.finished) s.title else worded(if (s.weakIDs.isEmpty()) "ما شاء الله، بلا أي خطأ" else "أحسنت، أكملت النص"),
                     fontFamily = Theme.amiri, fontSize = 26.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold)
                 Text(listOfNotNull(s.accuracy?.let { "الدقة ${arNum(it)}٪" }, "وصلت ${arNum(s.pos)} من ${arNum(s.words.size)} كلمة").joinToString(" · "),
                     color = Theme.sub, fontSize = 14.sp)
@@ -106,7 +105,7 @@ private fun RunRow(s: Session, run: List<Int>, voice: Voice, onListen: (List<Int
                 if (on) Box(Modifier.size(13.dp).background(Theme.bg, RoundedCornerShape(2.dp)))
                 else Icon(Icons.Filled.PlayArrow, "استمع", tint = Theme.teal, modifier = Modifier.size(22.dp))
             }
-            Text(text, fontFamily = Theme.amiri, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Plain(text, fontFamily = Theme.amiri, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text("قرأتها صحيحة", Modifier.clip(RoundedCornerShape(20.dp)).border(1.dp, Theme.line, RoundedCornerShape(20.dp))
             .clickable { onForgive(run) }.padding(horizontal = 12.dp, vertical = 10.dp),

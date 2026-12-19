@@ -105,18 +105,28 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** The sub-section chosen under a section; null is «الكل». */
     var sub by mutableStateOf<String?>(null)
     /** The a'mal of the Hijri months (amal.json). */
-    val amal = Amal.parse(runCatching { app.assets.open("amal.json").bufferedReader().use { it.readText() } }.getOrDefault("{}"))
+    private val shippedAmal = Amal.parse(runCatching { app.assets.open("amal.json").bufferedReader().use { it.readText() } }.getOrDefault("{}"))
+    private var amalFor: Pair<Config?, List<com.ahmad.tasmee3.core.AmalItem>>? = null
+    /** With the panel's changes; worked out again only when the config changes. */
+    val amal: List<com.ahmad.tasmee3.core.AmalItem> get() {
+        val c = config
+        amalFor?.takeIf { it.first === c }?.let { return it.second }
+        return Amal.merged(shippedAmal, c?.amalOff.orEmpty(), c?.amalSet.orEmpty()).also { amalFor = c to it }
+    }
     private val allSections = Sections.parse(runCatching { app.assets.open("sections.json").bufferedReader().use { it.readText() } }.getOrDefault("{}"))
     /** The sections of the texts there are: sections.json, then any other category. */
     val sections get() = Sections.arrange(bundled.filter { b -> userTexts.none { it.title == b.title } }, config?.sections ?: allSections)
 
     private val prefs = app.getSharedPreferences("config", Application.MODE_PRIVATE)
     /** What the control panel set (published/config), kept on the phone. */
-    var config by mutableStateOf(Config.parse(prefs.getString("json", null)))
+    var config by mutableStateOf(Config.parse(prefs.getString("json", null)).also { words = it?.words.orEmpty(); Theme.colors = it?.colors.orEmpty() })
         private set
     /** Days from Umm al-Qura: the control panel's, unless the reader chose otherwise in the settings. */
     init { settings.panel = config?.defaults ?: Config.Defaults() }
     fun off(feature: String) = config?.off?.contains(feature) == true
+    private val version = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull().orEmpty()
+    /** The panel asks for a newer version than this one. */
+    val outdated get() = config?.minVersion?.let { Config.older(version, it) } == true
     val hijriOffset get() = settings.hijriOffset(config)
     private val shippedOccasions = Reminders.shipped(app)
     val occasions get() = config?.occasions ?: shippedOccasions
@@ -126,7 +136,17 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** The day whose occasion shows: it runs from maghrib of the eve to maghrib of the day. The date shown is not moved. */
     var occasionDay by mutableStateOf(com.ahmad.tasmee3.core.Sun.occasionDay(java.time.ZonedDateTime.now(), zones))
         private set
-    fun lookAtDay() { today = java.time.LocalDate.now(); occasionDay = com.ahmad.tasmee3.core.Sun.occasionDay(java.time.ZonedDateTime.now(), zones) }
+    fun lookAtDay() {
+        // A change the panel scheduled has come due since the config was read.
+        if (System.currentTimeMillis() >= (config?.next ?: Long.MAX_VALUE)) Config.parse(prefs.getString("json", null))?.let { new ->
+            config = new
+            words = new.words
+            Theme.colors = new.colors
+            settings.panel = new.defaults
+            hadiths = hadiths.moved(new.doors?.moved.orEmpty())
+            notice = new.noticeNow(closed = prefs.getString("closed", null))
+        }
+        today = java.time.LocalDate.now(); occasionDay = com.ahmad.tasmee3.core.Sun.occasionDay(java.time.ZonedDateTime.now(), zones) }
     /** The day of joy or sorrow it is, unless the reader turned their looks off. */
     val occasionToday get() = if (!settings.occasionThemes || off("occasions")) null else Amal.hijri(occasionDay, hijriOffset).let { h -> occasions.firstOrNull { it.kind != "amal" && it.m == h.m && it.d == h.d } }
     /** Where the controls the tour points at are on the screen. */
@@ -226,6 +246,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             if (json != null && new != null && new.v != config?.v) {
                 prefs.edit().putString("json", json).apply()
                 config = new
+                words = new.words
+            Theme.colors = new.colors
                 settings.panel = new.defaults
                 hadiths = withContext(Dispatchers.IO) { Hadiths.load(getApplication()) }.moved(new.doors?.moved.orEmpty())
                 notice = new.noticeNow(closed = prefs.getString("closed", null))

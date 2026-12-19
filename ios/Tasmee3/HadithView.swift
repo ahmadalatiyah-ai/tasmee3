@@ -107,10 +107,10 @@ struct HadithView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     if let t = Hadiths.top {
-                        Text(t.by).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.onTealSoft)
-                        Text(t.text).font(Theme.text(29)).lineSpacing(8).foregroundColor(Theme.onTeal)
+                        Text(verbatim: t.by).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.onTealSoft)
+                        Text(verbatim: t.text).font(Theme.text(29)).lineSpacing(8).foregroundColor(Theme.onTeal)
                             .fixedSize(horizontal: false, vertical: true)
-                        Text(t.src).font(.system(size: 13)).foregroundColor(Theme.onTealSoft)
+                        Text(verbatim: t.src).font(.system(size: 13)).foregroundColor(Theme.onTealSoft)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -171,6 +171,10 @@ struct HadithView: View {
                 LazyVStack(alignment: .leading, spacing: 12) {
                     if cat == Self.everything, query.isEmpty {
                         card
+                        if let d = Config.hadithOfDay(Hadiths.all) {
+                            heading("رواية اليوم")
+                            row(d)
+                        }
                         let due = HadithStore.due.count
                         if due > 0 {
                             action("arrow.counterclockwise", "حان وقت المراجعة", "روايات حفظتها وتحتاج أن تسمّعها اليوم: \(arNum(due))") { onTest(.review) }
@@ -231,9 +235,9 @@ struct HadithView: View {
         let total = planned.count, known = total - left.count
         return VStack(alignment: .leading, spacing: 10) {
             if let t = Hadiths.top {
-                Text(t.by).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.onTealSoft)
-                Text(t.text).font(Theme.text(21)).lineSpacing(4).foregroundColor(Theme.onTeal)
-                Text(t.src).font(.system(size: 12)).foregroundColor(Theme.onTealSoft)
+                Text(verbatim: t.by).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.onTealSoft)
+                Text(verbatim: t.text).font(Theme.text(21)).lineSpacing(4).foregroundColor(Theme.onTeal)
+                Text(verbatim: t.src).font(.system(size: 12)).foregroundColor(Theme.onTealSoft)
             }
             if plan != nil {
                 HStack(spacing: 10) {
@@ -286,15 +290,15 @@ struct HadithView: View {
         Button { onOpen(h) } label: {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text(h.by).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.teal)
+                    Text(verbatim: h.by).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.teal)
                     Spacer(minLength: 8)
                     if Progress.done(h.title) {
                         Text("حفظتها ✓").font(.system(size: 12.5, weight: .semibold)).foregroundColor(Theme.gold)
                     }
                 }
-                Text(h.text).font(Theme.text(22)).lineSpacing(4).foregroundColor(Theme.ink)
+                Text(verbatim: h.text).font(Theme.text(22)).lineSpacing(4).foregroundColor(Theme.ink)
                     .multilineTextAlignment(.leading)
-                Text(h.src).font(.system(size: 12)).foregroundColor(Theme.sub).multilineTextAlignment(.leading)
+                Text(verbatim: h.src).font(.system(size: 12)).foregroundColor(Theme.sub).multilineTextAlignment(.leading)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
