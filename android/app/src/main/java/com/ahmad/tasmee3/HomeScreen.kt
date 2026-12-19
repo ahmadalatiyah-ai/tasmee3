@@ -397,8 +397,8 @@ private fun GroupHeading(text: String, closed: Boolean, onFold: () -> Unit) {
 /** «اليوم الاثنين»: the du'a of the day and of tonight, and the ziyara of the day. */
 @Composable
 private fun TodayCard(model: AppModel, kind: String) {
-    val items = Today.items(kind, model.texts)
     val amal = Amal.day(model.amal, model.hijriOffset)
+    val items = Today.items(kind, model.texts, hide = model.config?.todayHide.orEmpty(), extra = model.config?.todayExtra.orEmpty(), hm = amal.day.m, hd = amal.day.d)
     val noAmal = model.off("amal")
     var showAmal by remember { mutableStateOf(false) }
     if (showAmal) AmalSheet(model) { showAmal = false }

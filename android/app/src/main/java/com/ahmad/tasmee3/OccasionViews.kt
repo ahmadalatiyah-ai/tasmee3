@@ -44,6 +44,8 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -120,6 +122,12 @@ fun OccasionPop(model: AppModel) {
     val occ = shown ?: return
     val still = remember { android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
     val joy = occ.kind != "sorrow"
+    // The panel's picture for it, if it loads; else what the app draws.
+    val art by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, occ.art) {
+        value = occ.art?.let { url -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { java.net.URL(url).openConnection().apply { connectTimeout = 8000; readTimeout = 8000 }.getInputStream().use { android.graphics.BitmapFactory.decodeStream(it) }?.asImageBitmap() }.getOrNull()
+        } }
+    }
     BackHandler { shown = null }
     val inn = remember { Animatable(if (still) 1f else 0f) }
     val title = remember { Animatable(if (still) 1f else 0f) }
@@ -140,7 +148,14 @@ fun OccasionPop(model: AppModel) {
             val shape = RoundedCornerShape(28.dp)
             Column(Modifier.widthIn(max = 340.dp).fillMaxWidth().aspectRatio(0.72f).clip(shape)
                 .background(if (joy) Theme.tealCard else Color.Transparent)
-                .then(if (joy) Modifier.ornament() else Modifier.background(Brush.verticalGradient(listOf(Color(0xFF1C1C1E), Color.Black))))
+                .then(if (art != null) Modifier.drawBehind {
+                    val a = art!!; val k = maxOf(size.width / a.width, size.height / a.height)
+                    val w = (size.width / k).toInt().coerceAtMost(a.width); val h = (size.height / k).toInt().coerceAtMost(a.height)
+                    drawRect(Color.Black)
+                    drawImage(a, androidx.compose.ui.unit.IntOffset((a.width - w) / 2, (a.height - h) / 2), androidx.compose.ui.unit.IntSize(w, h),
+                        dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()))
+                    drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f)), startY = size.height / 2))
+                } else if (joy) Modifier.ornament() else Modifier.background(Brush.verticalGradient(listOf(Color(0xFF1C1C1E), Color.Black))))
                 .border(1.dp, if (joy) Gold.copy(alpha = 0.55f) else Color(0xFF3A3A3C), shape)
                 // The card itself does not close it.
                 .clickable(remember { MutableInteractionSource() }, null) {}
@@ -148,6 +163,7 @@ fun OccasionPop(model: AppModel) {
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Canvas(Modifier.weight(1f).fillMaxWidth()) {
                     val t = clock.value
+                    if (art != null) return@Canvas
                     if (joy) {
                         for ((x, s, delay, time) in popLights) {
                             val p = (((t - delay) % (time + 1f)) / time).coerceIn(0f, 1f)

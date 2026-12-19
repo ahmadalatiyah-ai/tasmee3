@@ -10,7 +10,8 @@ import java.time.LocalDateTime
  * card on the home screen and send a notice that morning; `amal` is a night of a'mal, announced
  * the afternoon before. The same as ios/Tasmee3/Occasions.swift.
  */
-data class Occasion(val m: Int, val d: Int, val kind: String, val title: String, val body: String)
+/** [art]: a picture for its pop-up (https), from the panel. */
+data class Occasion(val m: Int, val d: Int, val kind: String, val title: String, val body: String, val art: String? = null)
 
 object Occasions {
     /** The shipped file: {items: [...]}. */
@@ -18,7 +19,7 @@ object Occasions {
 
     fun parse(a: JSONArray): List<Occasion> = List(a.length()) { i ->
         val o = a.getJSONObject(i)
-        Occasion(o.getInt("m"), o.getInt("d"), o.getString("kind"), o.getString("title"), o.optString("body"))
+        Occasion(o.getInt("m"), o.getInt("d"), o.getString("kind"), o.getString("title"), o.optString("body"), o.optString("art").takeIf { it.startsWith("https://") })
     }
 }
 

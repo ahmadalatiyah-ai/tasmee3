@@ -85,4 +85,28 @@ class SwitchesTest {
         assertEquals(2, late.hijri); assertEquals(Long.MAX_VALUE, late.next)
         assertEquals(0, Config.parse(json, now = 50)!!.hijri)
     }
+
+    @org.junit.Test fun panelAmalTodayColours() {
+        val c = com.ahmad.tasmee3.core.Config.parse("""{"v":1,
+            "amal":{"off":["7|13|day|أ"],"set":[{"m":7,"n":13,"k":"day","title":"ج"},{"bad":1}]},
+            "today":{"hide":["night"],"extra":[{"label":"ل","title":"نص","weekday":1},{"label":"ه","title":"نص","m":7,"d":13},{"label":"غ","title":"غائب"},{"label":"","title":"نص"}]},
+            "colors":{"teal":{"light":"#112233","dark":"oops"},"gold":{"dark":"#FFFFFF"}}}""")!!
+        fun a(t: String) = com.ahmad.tasmee3.core.AmalItem(7, 13, "day", t, emptyList(), null)
+        val all = com.ahmad.tasmee3.core.Amal.merged(listOf(a("أ"), a("ب")), c.amalOff, c.amalSet)
+        org.junit.Assert.assertEquals(listOf("ب", "ج"), all.map { it.title })
+        org.junit.Assert.assertEquals(0xFF112233 to null, c.colors["teal"]!!.let { it.second to it.first })
+        org.junit.Assert.assertEquals(0xFFFFFFFF, c.colors["gold"]!!.first)
+        org.junit.Assert.assertNull(com.ahmad.tasmee3.core.Config.shade("#12345"))
+        val texts = listOf(com.ahmad.tasmee3.core.TextItem("أدعية الليالي", "دعاء ليلة الاثنين", emptyList()), com.ahmad.tasmee3.core.TextItem("x", "نص", emptyList()))
+        // 2026-12-20 is a Sunday.
+        val sun = java.util.Calendar.getInstance().apply { set(2026, 11, 20, 12, 0) }
+        fun rows(hm: Int, hd: Int, kind: String = "all", cal: java.util.Calendar = sun) =
+            com.ahmad.tasmee3.core.Today.items(kind, texts, cal, c.todayHide, c.todayExtra, hm, hd).map { it.first }
+        org.junit.Assert.assertEquals(listOf("ل", "ه"), rows(7, 13))
+        org.junit.Assert.assertEquals(listOf("ل"), rows(7, 14))
+        org.junit.Assert.assertEquals(emptyList<String>(), rows(7, 14, "duas"))
+        val mon = java.util.Calendar.getInstance().apply { set(2026, 11, 21, 12, 0) }
+        org.junit.Assert.assertEquals(listOf("ه"), rows(7, 13, cal = mon))
+        org.junit.Assert.assertEquals(listOf("دعاء الليلة"), com.ahmad.tasmee3.core.Today.items("all", texts, sun).map { it.first })
+    }
 }
