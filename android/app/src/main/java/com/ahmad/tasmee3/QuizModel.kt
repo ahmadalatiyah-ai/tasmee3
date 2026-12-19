@@ -25,30 +25,34 @@ enum class HadithTest { TEST, REVIEW }
 class QuizModel(private val app: AppModel, text: TextItem?, range: IntRange?, val hadith: HadithTest? = null, val quran: Boolean = false) {
     enum class Phase { SETUP, ASKING, RESULT }
     enum class Source { ONE, DONE, WEAK }
-    /** What a test about the Qur'an covers; kept by its place (Settings.quizScope), [NOW] aside. */
-    enum class Scope { AMMA, JUZ, SURAHS, NOW }
+    /** What a test about the Qur'an covers; kept by its place (Settings.quizPick), [NOW] aside. */
+    enum class Scope { DONE, CHOSEN, NOW }
 
     /** What this test may ask about. */
     val texts = app.texts.filter { (it.cat == QURAN) == quran }
-    val surahs = if (quran) texts.filter { it.part == 0 } else emptyList()
     /** The text being read, when the test was opened from it. */
     val reading = text.takeIf { quran }
-    var scope by mutableStateOf(if (reading != null) Scope.NOW else Scope.entries[app.settings.quizScope.coerceIn(0, 2)])
+    /** Those that carry «تم» (of the Qur'an: surahs and ajza'). */
+    val done = texts.filter { app.progress.done(it.title) }
+    // Nothing chosen before: all that was completed, when there is any.
+    var scope by mutableStateOf(when {
+        reading != null -> Scope.NOW
+        app.settings.quizPick == 1 || done.isEmpty() -> Scope.CHOSEN
+        else -> Scope.DONE
+    })
         private set
     val chosen get() = app.settings.quizSurahs.split("\n").filter { it.isNotEmpty() }.toSet()
 
     fun pick(s: Scope) {
         scope = s
-        if (s != Scope.NOW) app.settings.quizScope = s.ordinal
+        if (s != Scope.NOW) app.settings.quizPick = s.ordinal
         nothing = false
     }
-
-    fun pickJuz(n: Int) { app.settings.quizJuz = n; pick(Scope.JUZ) }
 
     fun toggle(surah: String) {
         val c = chosen
         app.settings.quizSurahs = (if (surah in c) c - surah else c + surah).joinToString("\n")
-        pick(Scope.SURAHS)
+        pick(Scope.CHOSEN)
     }
 
     val live = LiveSession()
@@ -73,7 +77,6 @@ class QuizModel(private val app: AppModel, text: TextItem?, range: IntRange?, va
     /** The current recognition task began before anything past the opening was read. */
     private var fromPrompt = false
 
-    val done = texts.filter { app.progress.done(it.title) }
     private var weak by mutableStateOf(emptyList<QuizPool>())
     val weakCount get() = weak.sumOf { it.starts.size }
     var text by mutableStateOf(text ?: texts.firstOrNull { it.title == app.progress.last } ?: texts.firstOrNull())
@@ -128,10 +131,8 @@ class QuizModel(private val app: AppModel, text: TextItem?, range: IntRange?, va
 
     private val pools get() = if (quran) when (scope) {
         Scope.NOW -> listOfNotNull(reading?.let { QuizPool(it, range) })
-        Scope.AMMA -> texts.filter { it.part == 30 }
-            .map { QuizPool(it, null) }
-        Scope.JUZ -> texts.filter { it.part == app.settings.quizJuz }.map { QuizPool(it, null) }
-        Scope.SURAHS -> chosen.let { c -> surahs.filter { it.title in c }.map { QuizPool(it, null) } }
+        Scope.DONE -> done.map { QuizPool(it, null) }
+        Scope.CHOSEN -> chosen.let { c -> texts.filter { it.title in c }.map { QuizPool(it, null) } }
     } else when (source) {
         Source.ONE -> listOfNotNull(text?.let { QuizPool(it, range) })
         Source.DONE -> done.map { QuizPool(it, null) }

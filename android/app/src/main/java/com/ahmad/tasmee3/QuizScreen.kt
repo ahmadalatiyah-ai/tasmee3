@@ -48,6 +48,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -60,6 +61,7 @@ import com.ahmad.tasmee3.core.AR
 import com.ahmad.tasmee3.core.HadithAsk
 import com.ahmad.tasmee3.core.HadithQuestion
 import com.ahmad.tasmee3.core.QuizCard
+import com.ahmad.tasmee3.core.TextItem
 import com.ahmad.tasmee3.core.QuizResult
 import com.ahmad.tasmee3.core.WState
 import com.ahmad.tasmee3.core.Word
@@ -86,7 +88,7 @@ private fun Setup(model: AppModel, q: QuizModel) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(20.dp)) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Theme.tealCard).ornament().padding(18.dp), Arrangement.spacedBy(6.dp)) {
                 Text("كيف يعمل؟", color = Theme.onTealSoft, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                Text(if (q.hadith != null) "أسئلة عن الروايات التي حفظتها. الرواية التي تخطئ فيها تعود إليك أكثر من غيرها." else if (q.quran) "تظهر لك آية، وتكمل من حفظك الآية التي بعدها. اختر الجزء أو السور التي تريد الاختبار فيها." else "تظهر لك بداية مقطع من موضع عشوائي، وتكمل أنت الباقي من حفظك. كل كلمة تكشفها تُحسب خطأً.",
+                Text(if (q.hadith != null) "أسئلة عن الروايات التي حفظتها. الرواية التي تخطئ فيها تعود إليك أكثر من غيرها." else if (q.quran) "تظهر لك آية، وتكمل من حفظك الآية التي بعدها. اختبر نفسك في كل ما أتممته، أو اختر السور والأجزاء التي تريد." else "تظهر لك بداية مقطع من موضع عشوائي، وتكمل أنت الباقي من حفظك. كل كلمة تكشفها تُحسب خطأً.",
                     color = Theme.onTeal, fontSize = 14.5.sp, lineHeight = 25.sp)
             }
             if (q.hadith != null) HadithSetup(model, q) else if (q.quran) QuranSetup(model, q) else {
@@ -145,20 +147,18 @@ private fun HadithSetup(model: AppModel, q: QuizModel) {
 /** The Qur'an: which part of it, how many questions, and how many ayat each. */
 @Composable
 private fun QuranSetup(model: AppModel, q: QuizModel) {
-    var juz by remember { mutableStateOf(false) }
-    var surahs by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf(false) }
     val set = model.settings
-    val chosen = q.chosen.count { t -> q.surahs.any { it.title == t } }
+    val chosen = q.chosen.count { t -> q.texts.any { it.title == t } }
+    val done = q.done.size
     Section("نطاق الاختبار") {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (q.reading != null) PickRow(q.scope == QuizModel.Scope.NOW, "ما أقرؤه الآن", q.textLabel, true, { q.pick(QuizModel.Scope.NOW) })
-            PickRow(q.scope == QuizModel.Scope.AMMA, "جزء عمّ", "الجزء الثلاثون", true, { q.pick(QuizModel.Scope.AMMA) })
-            PickRow(q.scope == QuizModel.Scope.JUZ, "جزء واحد", "الجزء ${Texts.juzNames[set.quizJuz.coerceIn(1, 30) - 1]}", true, { q.pick(QuizModel.Scope.JUZ) }) {
-                RowAction("تغيير", "تغيير الجزء") { juz = true }
-            }
-            PickRow(q.scope == QuizModel.Scope.SURAHS, "سور أختارها", if (chosen == 0) "لم تختر سورة بعد" else "السور المختارة: ${arNum(chosen)}", true,
-                { if (chosen == 0) surahs = true else q.pick(QuizModel.Scope.SURAHS) }) {
-                RowAction("اختيار", "اختيار السور") { surahs = true }
+            PickRow(q.scope == QuizModel.Scope.DONE, "كل ما أتممته",
+                if (done == 0) "لم تُتمّ سورة أو جزءاً حتى الآن" else "السور والأجزاء التي عليها «تم» · ${arNum(done)}", done > 0, { q.pick(QuizModel.Scope.DONE) })
+            PickRow(q.scope == QuizModel.Scope.CHOSEN, "سور وأجزاء أختارها", if (chosen == 0) "لم تختر شيئاً بعد" else "المختار: ${arNum(chosen)}", true,
+                { if (chosen == 0) picking = true else q.pick(QuizModel.Scope.CHOSEN) }) {
+                RowAction("اختيار", "اختيار السور والأجزاء") { picking = true }
             }
         }
     }
@@ -168,8 +168,7 @@ private fun QuranSetup(model: AppModel, q: QuizModel) {
     Section("طول كل سؤال") {
         Segments(listOf(1 to "آية", 2 to "آيتان", 3 to "٣ آيات"), set.quizLength) { set.quizLength = it; q.nothing = false }
     }
-    if (juz) PickList("اختر الجزء", Texts.juzNames.map { "الجزء $it" }, set.quizJuz - 1, onPick = { q.pickJuz(it + 1) }, onDismiss = { juz = false })
-    if (surahs) SurahPicker(q) { surahs = false }
+    if (picking) SurahPicker(q) { picking = false }
 }
 
 @Composable
@@ -178,29 +177,37 @@ private fun RowAction(text: String, label: String, onClick: () -> Unit) {
         modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = label, role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 12.dp))
 }
 
-/** The surahs, to tick as many as wanted. */
+/** Every juz' and every surah, to tick as many as wanted. */
 @Composable
 private fun SurahPicker(q: QuizModel, onDismiss: () -> Unit) {
     var query by remember { mutableStateOf("") }
-    val shown = q.surahs.filter { AR.stripDiacritics(query).trim() in AR.stripDiacritics(it.title) }
+    val shown = q.texts.filter { AR.stripDiacritics(query).trim() in AR.stripDiacritics(it.title) }
     val chosen = q.chosen
+    val row: @Composable (TextItem) -> Unit = { t ->
+        val on = t.title in chosen
+        Row(Modifier.fillMaxWidth().clickable(role = Role.Checkbox) { q.toggle(t.title) }.semantics { selected = on }.heightIn(min = 50.dp),
+            Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            TitleText(t.title, 19f, Modifier.weight(1f), color = if (on) Theme.teal else Theme.ink)
+            Tick(on)
+        }
+        HairLine()
+    }
+    val head: @Composable (String) -> Unit = {
+        Text(it, Modifier.padding(top = 14.dp, bottom = 2.dp).semantics { heading() }, color = Theme.teal, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+    }
+    val (ajza, surahs) = shown.partition { it.part > 0 }
     androidx.compose.ui.window.Dialog(onDismiss) {
         Column(Modifier.fillMaxWidth().heightIn(max = 560.dp).background(Theme.sheet, RoundedCornerShape(24.dp)).padding(vertical = 16.dp)) {
             Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("اختر السور", Modifier.weight(1f), color = Theme.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text("اختر السور والأجزاء", Modifier.weight(1f), color = Theme.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 TextButton(onDismiss) { Text("تم", color = Theme.teal, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
             }
-            Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { SearchField(query, "ابحث عن سورة") { query = it } }
+            Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { SearchField(query, "ابحث عن سورة أو جزء") { query = it } }
             LazyColumn(Modifier.weight(1f, fill = false), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp)) {
-                items(shown, key = { it.title }) { t ->
-                    val on = t.title in chosen
-                    Row(Modifier.fillMaxWidth().clickable(role = Role.Checkbox) { q.toggle(t.title) }.semantics { selected = on }.heightIn(min = 50.dp),
-                        Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                        TitleText(t.title, 19f, Modifier.weight(1f), color = if (on) Theme.teal else Theme.ink)
-                        Tick(on)
-                    }
-                    HairLine()
-                }
+                if (ajza.isNotEmpty()) item { head("الأجزاء") }
+                items(ajza, key = { it.title }) { row(it) }
+                if (surahs.isNotEmpty()) item { head("السور") }
+                items(surahs, key = { it.title }) { row(it) }
             }
         }
     }
