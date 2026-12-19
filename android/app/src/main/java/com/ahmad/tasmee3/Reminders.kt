@@ -37,6 +37,8 @@ object Reminders {
         val set = Settings(c)
         if (!set.notifyOn || !allowed(c)) return
         val config = Config.parse(c.getSharedPreferences("config", Context.MODE_PRIVATE).getString("json", null))
+        // This is its own Settings, so the panel's defaults (the notices a day) are given to it here.
+        config?.defaults?.let { set.panel = it }
         val prefs = Notices.Prefs(set.notifyOccasions, set.notifyAmal, set.notifyDaily, set.notifyDailyTime, set.notifyMax)
         // Inexact alarms: they need no special permission, and a few minutes' delay does no harm here.
         val zone = ZoneId.systemDefault()

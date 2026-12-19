@@ -22,6 +22,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.sin
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -65,11 +69,30 @@ private val Gold = Color(0xFFE9C46A)
 fun OccasionCard(o: Occasion) {
     val joy = o.kind != "sorrow"
     val shape = RoundedCornerShape(22.dp)
+    // A day of joy keeps glittering for as long as its card is up; not where the phone's animations are off.
+    val context = LocalContext.current
+    val still = remember { android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+    val clock = if (joy && !still) rememberInfiniteTransition(label = "glitter").animateFloat(0f, 3600f, infiniteRepeatable(tween(3_600_000, easing = LinearEasing)), label = "t") else null
     Row(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp).fillMaxWidth().clip(shape)
         .background(if (joy) Theme.tealCard else Color(0xFF0B0B0C)).then(if (joy) Modifier.ornament() else Modifier)
         .border(1.dp, if (joy) Gold.copy(alpha = 0.55f) else Color(0xFF3A3A3C), shape)
+        .drawWithContent {
+            drawContent()
+            val t = clock?.value ?: return@drawWithContent
+            for (g in glitter) {
+                // Each star on its own beat: out, in, out.
+                val a = 0.5f + 0.5f * sin(t * 6.2832f / g[3] + g[4])
+                val c = Offset(g[0] * size.width, g[1] * size.height); val r = g[2].dp.toPx() * (0.6f + 0.4f * a)
+                val star = Path().apply {
+                    moveTo(c.x, c.y - r); quadraticBezierTo(c.x, c.y, c.x + r, c.y); quadraticBezierTo(c.x, c.y, c.x, c.y + r)
+                    quadraticBezierTo(c.x, c.y, c.x - r, c.y); quadraticBezierTo(c.x, c.y, c.x, c.y - r); close()
+                }
+                drawPath(star, (if (g[5] > 0.5f) Gold else Color(0xFFF4D98B)).copy(alpha = a * a * 0.9f))
+            }
+        }
         .padding(18.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp)) {
-        if (joy) Icon(Icons.Filled.Star, null, tint = Gold, modifier = Modifier.padding(top = 4.dp).size(20.dp))
+        if (joy) Icon(Icons.Filled.Star, null, tint = Gold, modifier = Modifier.padding(top = 4.dp).size(20.dp)
+            .graphicsLayer { val k = clock?.let { 1f + 0.075f * (1f + sin(it.value * 6.2832f / 2.4f)) } ?: 1f; scaleX = k; scaleY = k })
         Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
             Text(o.title, color = if (joy) Color(0xFFF4D98B) else Color(0xFFEDE9E0), fontFamily = Theme.amiri, fontSize = 21.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold)
             if (o.body.isNotEmpty()) Text(o.body, color = if (joy) Theme.onTealSoft else Color(0xFFA9A9A4), fontSize = 14.5.sp, lineHeight = 21.sp)
@@ -160,6 +183,9 @@ fun OccasionPop(model: AppModel) {
         }
     }
 }
+
+// The card's glitter: where across and down, how big, its period in seconds, its phase, which gold.
+private val glitter = List(14) { floatArrayOf(0.04f + Random.nextFloat() * 0.92f, 0.08f + Random.nextFloat() * 0.84f, 3f + Random.nextFloat() * 3f, 1.6f + Random.nextFloat() * 1.6f, Random.nextFloat() * 6.28f, Random.nextFloat()) }
 
 // Each light: where across, how big, when it starts, how long it falls.
 private val popLights = List(26) { floatArrayOf(Random.nextFloat(), 5 + Random.nextFloat() * 6, Random.nextFloat() * 2.5f, 2.4f + Random.nextFloat() * 1.6f) }

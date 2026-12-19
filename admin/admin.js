@@ -933,7 +933,7 @@ function drawConfig() {
   const off = c.off ?? [];
   const features = h("div.card", {}, h("h2", {}, "مزايا التطبيق"),
     h("p.hint", {}, "أوقف ميزة فتختفي من التطبيقين عند فتحهما التالي، وأعدها متى شئت. لا يُحذف شيء من حفظ القارئ."),
-    ...[["quiz", "اختبرني", "تبويب الاختبار"], ["hadith", "الروايات", "تبويب الروايات"], ["amal", "الأعمال", "أعمال اليوم والليلة في بطاقة «اليوم»"], ["occasions", "مظاهر المناسبات", "بطاقة المناسبة ومظهر يوم الحزن"]].map(([k, name, what]) => {
+    ...[["quiz", "اختبرني", "تبويب الاختبار"], ["hadith", "الروايات", "تبويب الروايات"], ["amal", "الأعمال", "أعمال اليوم والليلة في بطاقة «اليوم»"], ["occasions", "مظاهر المناسبات", "بطاقة المناسبة ونافذتها ومظهر يوم الحزن"], ["reports", "البلاغات والاقتراحات", "«تواصل معنا» و«إبلاغ عن الكلمة»"], ["accounts", "الحسابات", "تسجيل الدخول من الإعدادات؛ من سجّل يبقى حسابه"]].map(([k, name, what]) => {
       const isOff = off.includes(k);
       return h("div.row", { style: "padding:.45rem 0;border-top:1px solid var(--line)" },
         h("span.grow", {}, name, h("span.hint", {}, " · " + what)),
@@ -947,10 +947,13 @@ function drawConfig() {
   const tash = pick(df.showTashkeel, [["", "كما في التطبيق"], ["true", "ظاهر"], ["false", "مخفي"]]);
   const look = pick(df.appearance, [["", "كما في التطبيق"], ["auto", "تلقائي"], ["light", "فاتح"], ["dark", "داكن"]]);
   const font = pick(df.textFont, [["", "كما في التطبيق"], ["amiri", "أميري"], ["scheherazade", "شهرزاد"]]);
+  const yesNo = (v) => pick(v, [["", "كما في التطبيق"], ["true", "مفعّل"], ["false", "موقوف"]]);
+  const join = yesNo(df.joinLines), strict = yesNo(df.strict), hints = yesNo(df.useHints);
+  const nmax = pick(df.notifyMax, [["", "كما في التطبيق"], ["1", "إشعار واحد"], ["2", "إشعاران"], ["3", "ثلاثة"]]);
   const dfRow = (name, el) => h("div.row", { style: "padding:.45rem 0;border-top:1px solid var(--line)" }, h("span.grow", {}, name), el);
   const defaults = h("div.card", {}, h("h2", {}, "الإعدادات الافتراضية"),
     h("p.hint", {}, "ما يجده من لم يغيّر الإعداد بنفسه. من اختار شيئاً في إعدادات تطبيقه يبقى اختياره."),
-    dfRow("حجم الخط (٢٠ – ٥٦)", size), dfRow("التشكيل", tash), dfRow("المظهر", look), dfRow("خط الأدعية", font),
+    dfRow("حجم الخط (٢٠ – ٥٦)", size), dfRow("التشكيل", tash), dfRow("المظهر", look), dfRow("خط الأدعية", font), dfRow("الأسطر متصلة كالكتاب", join), dfRow("الوضع الصارم", strict), dfRow("التلميحات", hints), dfRow("عدد الإشعارات في اليوم", nmax),
     h("div.row", { style: "margin-top:.8rem" }, h("span.grow"),
       h("button.go", { onclick: () => {
         const d = {}, n = Number(size.value);
@@ -958,6 +961,8 @@ function drawConfig() {
         if (tash.value) d.showTashkeel = tash.value === "true";
         if (look.value) d.appearance = look.value;
         if (font.value) d.textFont = font.value;
+        for (const [k, el] of [["joinLines", join], ["strict", strict], ["useHints", hints]]) if (el.value) d[k] = el.value === "true";
+        if (nmax.value) d.notifyMax = Number(nmax.value);
         saveConfig({ defaults: Object.keys(d).length ? d : null }, "نشر الإعدادات الافتراضية");
       } }, "انشر الإعدادات الافتراضية")));
   // Each card folds under its title, so the page is a short list; what is open stays open when the page is drawn again.

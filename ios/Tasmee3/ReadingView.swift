@@ -333,10 +333,10 @@ struct ReadingView: View {
                     if let h = hadith {
                         Button { sharing = SharedPicture(h) } label: { Label("مشاركة الرواية", systemImage: "square.and.arrow.up") }
                     }
-                    if hadith == nil {
+                    if hadith == nil, Config.on("quiz") {
                         Button { test(range.map { $0.0...$0.1 }) } label: { Label("اختبرني في هذا النص", systemImage: "questionmark.circle") }
                     }
-                    Button { suggesting = true } label: { Label("اقتراح أو مشكلة", systemImage: "bubble.left") }
+                    if Config.on("reports") { Button { suggesting = true } label: { Label("اقتراح أو مشكلة", systemImage: "bubble.left") } }
                 } label: {
                     Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.soft)
                         .frame(width: 44, height: 44).background(Circle().fill(Theme.raised))
@@ -589,8 +589,10 @@ struct ReadingView: View {
             .equatable()
             .contentShape(Rectangle())
             .contextMenu {
-                Button { reporting = ReportTarget(word: w, text: item.title) } label: {
-                    Label("إبلاغ عن الكلمة", systemImage: "exclamationmark.bubble")
+                if Config.on("reports") {
+                    Button { reporting = ReportTarget(word: w, text: item.title) } label: {
+                        Label("إبلاغ عن الكلمة", systemImage: "exclamationmark.bubble")
+                    }
                 }
             }
     }

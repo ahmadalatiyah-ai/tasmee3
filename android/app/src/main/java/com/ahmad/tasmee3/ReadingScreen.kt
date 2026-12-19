@@ -140,8 +140,8 @@ fun ReadingScreen(model: AppModel, item: TextItem) {
                 DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(14.dp), containerColor = Theme.box) {
                     DropdownMenuItem({ Text("مراجعة القراءة", color = Theme.ink) }, { menu = false; model.show(Screen.RESULT) })
                     model.hadith?.let { h -> DropdownMenuItem({ Text("مشاركة الرواية", color = Theme.ink) }, { menu = false; ShareCard.share(context, h) }) }
-                    if (model.hadith == null) DropdownMenuItem({ Text("اختبرني في هذا النص", color = Theme.ink) }, { menu = false; model.openQuiz(model.range) })
-                    DropdownMenuItem({ Text("اقتراح أو مشكلة", color = Theme.ink) }, { menu = false; suggesting = true })
+                    if (model.hadith == null && !model.off("quiz")) DropdownMenuItem({ Text("اختبرني في هذا النص", color = Theme.ink) }, { menu = false; model.openQuiz(model.range) })
+                    if (!model.off("reports")) DropdownMenuItem({ Text("اقتراح أو مشكلة", color = Theme.ink) }, { menu = false; suggesting = true })
                 }
             }
         }
@@ -339,7 +339,7 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, modifier: 
                         if (g.wrong) w = w.copy(wrong = true)
                         j++
                     }
-                    Box(Modifier.pointerInput(i) { detectTapGestures(onLongPress = { held = i }) }) {
+                    Box(Modifier.pointerInput(i) { detectTapGestures(onLongPress = { if (!model.off("reports")) held = i }) }) {
                     if (held == i) DropdownMenu(true, { held = -1 }, shape = RoundedCornerShape(14.dp), containerColor = Theme.box) {
                         DropdownMenuItem({ Text("إبلاغ عن الكلمة", color = Theme.ink) }, { held = -1; onReport(w) })
                     }
