@@ -128,6 +128,10 @@ final class TilawaEar: ObservableObject {
         if item.marks != nil, SecondEar.enabled {
             let e = SecondEar(words: reading.words)
             e.pos = { [weak reading] in reading?.pos ?? 0 }
+            e.held = { [weak reading] in
+                guard let r = reading, r.pos < r.words.count else { return false }
+                return r.words[r.pos].state == .bad
+            }
             e.onWrong = { [weak self] i, x in
                 guard let self, let f = self.feed, f.wrong(word: i) else { return false }
                 LogFile.write("رأي ثانٍ: «\(reading.words[i].txt)» سُمعت «\(x)»")

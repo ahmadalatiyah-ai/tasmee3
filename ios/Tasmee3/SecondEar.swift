@@ -16,6 +16,11 @@ final class SecondEar {
     private var seen: [String: Date] = [:]
     /// Where `Session` is.
     var pos: (() -> Int)?
+    /// `Session` is stopped at a word (read wrong, or words left out before it). What Apple hears
+    /// meanwhile, and heard before, is the reading that was stopped and its correction: once the
+    /// reader goes on, «الصادقين» heard then for «المكذبين» took them back to the word they had
+    /// just read again right (the user, 19 Dec 2026).
+    var held: (() -> Bool)?
     /// Word `i` was read as another word; returns whether the reader was taken back to it.
     var onWrong: ((_ i: Int, _ heard: String) -> Bool)?
     /// Read in the settings (on by default).
@@ -41,6 +46,7 @@ final class SecondEar {
         var h = words.flatMap { $0.split(separator: " ").map { AR.norm(String($0)) } }.filter { !$0.isEmpty }
         // (Taken back, by Tilawa or by this: what was heard so far is an earlier reading.)
         let p = pos?() ?? 0
+        if held?() == true { cut = Int.max; seen = [:]; lastPos = p; count = h.count; return }
         if cut == Int.max || p < lastPos { cut = count; seen = [:] }
         lastPos = p
         count = h.count
