@@ -582,7 +582,8 @@ struct ContentView: View {
             }
             if quran || dua { ear.prepare(current) }
             speech.recognize = !((quran || dua) && ear.ready && current.flatMap(ear.refs) != nil)
-            speech.wantSecond = quran && !speech.recognize && SecondEar.enabled
+            // (On trial: the second opinion is the Arabic phoneme model's where it is, and Apple isn't run.)
+            speech.wantSecond = quran && !speech.recognize && SecondEar.enabled && !(ArabicEar.secondEnabled && ArabicEar.shared.ready)
         }
         // Tilawa still loading (the first time it is downloaded, about 33 MB): listening starts
         // once it is ready, not on Apple's recogniser meanwhile, which then gave way to it unseen.
@@ -692,7 +693,10 @@ struct ContentView: View {
         // Tilawa is loaded as a text opens (a du'a's text with it), to be ready when the reader starts.
         if ArabicEar.enabled && t.marks == nil { ArabicEar.shared.prepare() }
         else if TilawaEar.duaEnabled && t.marks == nil { TilawaEar.shared.prepare(t) }
-        else if TilawaEar.enabled && TilawaEar.quranRefs(t) != nil { TilawaEar.shared.prepare() }
+        else if TilawaEar.enabled && TilawaEar.quranRefs(t) != nil {
+            TilawaEar.shared.prepare()
+            if SecondEar.enabled && ArabicEar.secondEnabled { ArabicEar.shared.prepare() }
+        }
         withAnimation(.easeInOut(duration: 0.25)) { reading = true }
     }
 

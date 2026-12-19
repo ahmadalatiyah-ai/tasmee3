@@ -417,10 +417,10 @@ final class TilawaFeed {
 
     /// The Qur'an: word `w` of the text, passed a moment ago, was read as another word (Apple's
     /// recogniser heard it so: `SecondEar`). Returns whether the reader was taken back to it.
-    func wrong(word w: Int) -> Bool {
+    func wrong(word w: Int, by: String = "آبل سمعها كلمة أخرى") -> Bool {
         guard !holdDoubts, w >= 0, w < groupAt.count else { return false }
         let i = groupAt[w]
-        guard stopBack(i, "آبل سمعها كلمة أخرى") else { return false }
+        guard stopBack(i, by) else { return false }
         for (id, d) in doubts where d.at >= i { doubts[id] = nil; spent.insert(id) }
         return true
     }

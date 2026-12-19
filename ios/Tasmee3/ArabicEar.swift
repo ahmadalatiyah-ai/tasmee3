@@ -18,6 +18,9 @@ final class ArabicEar {
     /// Read in the settings (on by default where the model is).
     nonisolated static var enabled: Bool { shipped && (UserDefaults.standard.object(forKey: "arabicEar") as? Bool ?? true) }
 
+    /// The Qur'an's second opinion is this model's, not Apple's (`PhonemeSecond`; on by default where the model is).
+    nonisolated static var secondEnabled: Bool { shipped && (UserDefaults.standard.object(forKey: "arabicSecond") as? Bool ?? true) }
+
     private(set) var ready = false
     private var loading = false
     /// Used on `queue` only.
@@ -25,6 +28,7 @@ final class ArabicEar {
     private let queue = DispatchQueue(label: "arabic-ear", qos: .userInitiated)
 
     private var feed: PhonemeFeed?
+    private var second: PhonemeSecond?
     private weak var reading: Session?
     private var timer: Timer?
     private var seen = 0
@@ -37,7 +41,7 @@ final class ArabicEar {
 
     /// Loads the model, in the background (about a second).
     func prepare() {
-        guard Self.enabled, !ready, !loading else { return }
+        guard Self.shipped, !ready, !loading else { return }
         loading = true
         LogFile.write("أصوات: تحميل المحرك")
         queue.async {
@@ -77,15 +81,36 @@ final class ArabicEar {
         }
     }
 
+    /// The Qur'an, while Tilawa follows `reading`: `onWrong` for a word heard as another word.
+    func startSecond(_ reading: Session, onWrong: @escaping (Int) -> Bool) {
+        let e = PhonemeSecond(words: reading.words)
+        e.pos = { [weak reading] in reading?.pos ?? 0 }
+        e.held = { [weak reading] in reading.map { $0.pos < $0.words.count && $0.words[$0.pos].state == .bad } ?? false }
+        e.onWrong = onWrong
+        #if DEBUG
+        PhonemeFeed.debug = true
+        #endif
+        second = e; seen = 0
+        queue.async { self.model?.reset() }
+        lock.lock(); active = true; converter = nil; lock.unlock()
+        LogFile.write("أصوات: رأي ثانٍ من الموضع \(reading.pos)")
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { _ in
+            Task { @MainActor in ArabicEar.shared.tick() }
+        }
+    }
+
     private func tick() {
+        if let e = second { e.tick(); flushLog(e.log) }
         guard let f = feed else { return }
         f.tick()
         flushLog(f)
     }
 
-    private func flushLog(_ f: PhonemeFeed) {
-        for line in f.log.dropFirst(seen) { LogFile.write("أصوات: \(line)") }
-        seen = f.log.count
+    private func flushLog(_ f: PhonemeFeed) { flushLog(f.log) }
+    private func flushLog(_ log: [String]) {
+        for line in log.dropFirst(seen) { LogFile.write("أصوات: \(line)") }
+        seen = log.count
     }
 
     /// From the microphone's thread.
@@ -111,10 +136,11 @@ final class ArabicEar {
         queue.async {
             guard let s = try? self.model?.push(samples), !s.isEmpty else { return }
             DispatchQueue.main.async {
-                guard let f = self.feed else { return }
                 #if DEBUG
-                LogFile.write("أصوات: سُمع \(s)")
+                if self.feed != nil || self.second != nil { LogFile.write("أصوات: سُمع \(s)") }
                 #endif
+                if let e = self.second { e.hear(s); self.flushLog(e.log) }
+                guard let f = self.feed else { return }
                 f.hear(s)
                 self.flushLog(f)
             }
@@ -125,7 +151,7 @@ final class ArabicEar {
         lock.lock(); active = false; lock.unlock()
         timer?.invalidate(); timer = nil
         if let f = feed { f.finish(); flushLog(f) }
-        feed = nil
+        feed = nil; second = nil
         reading?.exactInput = false
         reading = nil
     }

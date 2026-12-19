@@ -38,10 +38,23 @@ final class PhonemeFeed {
     static let quiet = 1.2
     static let taskWords = 150
 
-    init(words: [Word]) {
+    /// The Qur'an, as a second opinion (`PhonemeSecond`): its text marks what is said into the next
+    /// letter, a «و» or «ي» that is said counts as a sound, and a word is another word only when
+    /// other sounds were heard in its place (the model drops sounds on a reciter's long vowels).
+    /// Measured on the Mac, 19 Dec 2026: 16 of the user's 19 swaps, 10 false in 2884 words.
+    let quran: Bool
+
+    init(words: [Word], quran: Bool = false) {
         self.words = words
-        sounds = words.indices.map { Self.sounds(words[$0].txt, next: $0 + 1 < words.count ? words[$0 + 1].txt : nil) }
+        self.quran = quran
+        sounds = words.indices.map {
+            Self.sounds(words[$0].txt, next: $0 + 1 < words.count ? words[$0 + 1].txt : nil, quran: quran,
+                        stop: $0 + 1 == words.count || words[$0 + 1].seg != words[$0].seg)
+        }
     }
+
+    /// What was heard and not yet judged is let go (the reader was taken elsewhere).
+    func reset() { buf = []; lastWritten = nil }
 
     // MARK: the text's words as they sound
 
@@ -52,8 +65,9 @@ final class PhonemeFeed {
     private static let swallow = Set("يرملون")
 
     /// The letters of what the model writes, and of the text, that are told apart here.
-    static func fold(_ c: Character) -> Character? {
+    static func fold(_ c: Character, quran: Bool = false) -> Character? {
         switch c {
+        case "و", "ي": return quran ? c : nil
         case "ظ": return "ض"
         case "ں": return "ن"
         case "ة": return "ه"
@@ -70,10 +84,14 @@ final class PhonemeFeed {
         return near.contains([a.c, b]) ? 0.5 : 1
     }
 
-    static func sounds(_ txt: String, next: String?) -> [Sound] {
+    /// `stop`: the word ends its line (in the Qur'an, an ayah: a «ةٍ» is read «ه» there).
+    static func sounds(_ txt: String, next: String?, quran: Bool = false, stop: Bool = false) -> [Sound] {
         var letters: [(Character, Bool)] = []      // the letter, and whether a tanwin is on it
         var vowel: [Int: UInt32] = [:]             // the short vowel on a letter
+        var marked = Set<Int>(), doubled = Set<Int>()
         for u in txt.unicodeScalars {
+            if (0x064B...0x0652).contains(u.value), !letters.isEmpty { marked.insert(letters.count - 1) }
+            if u.value == 0x0651, !letters.isEmpty { doubled.insert(letters.count - 1) }
             if tanwin.contains(u.value) { if !letters.isEmpty { letters[letters.count - 1].1 = true }; continue }
             if (0x064E...0x0650).contains(u.value), !letters.isEmpty { vowel[letters.count - 1] = u.value }
             if (0x0621...0x064A).contains(u.value) || u.value == 0x0671 { letters.append((Character(u), false)) }
@@ -81,7 +99,8 @@ final class PhonemeFeed {
         // The article before a sun letter: its «ل» is not said.
         var k = 0
         if letters.count > 3, "وفبكل".contains(letters[0].0), letters[1].0 == "ا" || letters[1].0 == "ٱ" { k = 1 }
-        if letters.count > k + 2, letters[k].0 == "ا" || letters[k].0 == "ٱ", letters[k + 1].0 == "ل", sun.contains(letters[k + 2].0), letters[k + 2].0 != "ل" {
+        // (The Qur'an's text marks it, as it does every letter said into the next: below.)
+        if !quran, letters.count > k + 2, letters[k].0 == "ا" || letters[k].0 == "ٱ", letters[k + 1].0 == "ل", sun.contains(letters[k + 2].0), letters[k + 2].0 != "ل" {
             letters.remove(at: k + 1)
             vowel = Dictionary(uniqueKeysWithValues: vowel.compactMap { $0.key == k + 1 ? nil : ($0.key > k + 1 ? $0.key - 1 : $0.key, $0.value) })
         }
@@ -89,8 +108,17 @@ final class PhonemeFeed {
         for (i, (c, tan)) in letters.enumerated() {
             if c == "ة" {
                 // «ة»: «ت» read on, «ه» or nothing at a stop.
-                out.append(Sound(c: "ت", alt: tan ? nil : "ه", may: !tan && i == letters.count - 1))
+                let atStop = quran && stop
+                out.append(Sound(c: "ت", alt: tan && !atStop ? nil : "ه", may: (!tan || atStop) && i == letters.count - 1))
+            } else if quran, c == "و" || c == "ي" {
+                // Said: with a vowel of its own, or doubled. After a fatha («يَوْم») it may be written.
+                if vowel[i] != nil || doubled.contains(i) { out.append(Sound(c: c)) }
+                else if i > 0, vowel[i - 1] == 0x064E, !(i + 1 < letters.count && "اى".contains(letters[i + 1].0)) { out.append(Sound(c: c, may: true)) }
             } else if let f = fold(c) {
+                // A bare letter before a doubled one is said into it («عَاهَدتُّم», «الرَّحْمَٰن»).
+                if quran, !marked.contains(i), i + 1 < letters.count, doubled.contains(i + 1), letters[i + 1].0 != c {
+                    out.append(Sound(c: f, may: true)); continue
+                }
                 // (Twice is one sound, doubled, unless a long vowel is between, «الظُّنُون»: the model
                 // writes that vowel, and not the «ي» of «اللَّيْل».)
                 if let l = out.last, l.c == f, !l.may, i > 0 {
@@ -103,6 +131,12 @@ final class PhonemeFeed {
                 out.append(Sound(c: f))
             }
             if tan { out.append(Sound(c: "ن", may: true)) }
+        }
+        if quran, let l = out.last, let li = letters.indices.last, let ns = next?.unicodeScalars {
+            // The same between two words («مِن رَّبِّهِمْ»).
+            if !l.may, !marked.contains(li), fold(letters[li].0) != nil, ns.prefix(4).contains(where: { $0.value == 0x0651 }) { out[out.count - 1].may = true }
+            // A «ن» before «ب» is said «م».
+            if l.c == "ن", ns.first(where: { (0x0621...0x064A).contains($0.value) })?.value == 0x0628 { out[out.count - 1].alt = "م" }
         }
         // A last «ن» before a letter that swallows it.
         if let l = out.last, l.c == "ن", !l.may, let n = next?.unicodeScalars.first(where: { (0x0621...0x064A).contains($0.value) }), swallow.contains(Character(n)) {
@@ -132,7 +166,7 @@ final class PhonemeFeed {
             // (A letter written twice running is one sound, doubled. With a vowel between, as
             // «الفضلَ والفضيلة» has, they are two.)
             defer { lastWritten = c }
-            guard let f = Self.fold(c), c != lastWritten else { continue }
+            guard let f = Self.fold(c, quran: quran), c != lastWritten else { continue }
             buf.append(f); any = true
         }
         if any { lastSound = now }
@@ -169,7 +203,7 @@ final class PhonemeFeed {
         case ...1: return false
         case 2...3: return err >= 1.5
         case 4: return err >= 2
-        default: return err >= Double(weight) / 2
+        default: return err >= Double(weight) * (quran ? 0.33 : 0.5)
         }
     }
 
@@ -209,7 +243,7 @@ final class PhonemeFeed {
         // (A last sound that may go unsaid, a tanwin's «ن», is the word's all the same.)
         while top < n, ref[top].may, d[top + 1][m] <= d[top][m] { top += 1 }
         guard top > nb else { return [] }
-        var err = [Int: Double](), end = [Int: Int](), start = [Int: Int](), okAt = [Bool](repeating: false, count: n)
+        var other = [Int: Double](), err = [Int: Double](), end = [Int: Int](), start = [Int: Int](), okAt = [Bool](repeating: false, count: n)
         var i = top, j = m
         var pending = 0.0      // sounds heard that are none of the text's, since the last one that is
         while i > nb {
@@ -217,10 +251,10 @@ final class PhonemeFeed {
             switch bk[i][j] {
             case 1:
                 let c = Self.differ(ref[i - 1], buf[j - 1])
-                err[w, default: 0] += c
+                err[w, default: 0] += c; other[w, default: 0] += c
                 okAt[i - 1] = c < 1
                 // (Sounds added inside a word are that word's; between two words, nobody's.)
-                if pending > 0, i < top, own[i] == w { err[w, default: 0] += pending }
+                if pending > 0, i < top, own[i] == w { err[w, default: 0] += pending; other[w, default: 0] += pending }
                 pending = 0
                 if end[w] == nil { end[w] = j }
                 start[w] = j - 1
@@ -239,7 +273,7 @@ final class PhonemeFeed {
             let hits = okAt[(last + 1)..<top].filter { $0 }.count
             let e = end[w] ?? carried
             carried = e
-            out.append(Judged(word: w, right: !tooFar(err[w] ?? 0, weight(w)), done: flush || hits >= Self.after, heardStart: start[w], heardEnd: e))
+            out.append(Judged(word: w, right: !(tooFar(err[w] ?? 0, weight(w)) && (!quran || (other[w] ?? 0) >= 1)), done: flush || hits >= Self.after, heardStart: start[w], heardEnd: e))
         }
         return out
     }

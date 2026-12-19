@@ -125,7 +125,14 @@ final class TilawaEar: ObservableObject {
         self.onWords = onWords; self.onTaskStart = onTaskStart
         reading.exactInput = true
         secondEar = nil
-        if item.marks != nil, SecondEar.enabled {
+        if item.marks != nil, SecondEar.enabled, ArabicEar.secondEnabled, ArabicEar.shared.ready {
+            // (On trial: the Arabic phoneme model's, where this build has it, not Apple's.)
+            ArabicEar.shared.startSecond(reading) { [weak self] i in
+                guard let self, let f = self.feed, f.wrong(word: i, by: "محرك الأصوات سمعها كلمة أخرى") else { return false }
+                LogFile.write("رأي ثانٍ (أصوات): «\(reading.words[i].txt)»")
+                return true
+            }
+        } else if item.marks != nil, SecondEar.enabled {
             let e = SecondEar(words: reading.words)
             e.pos = { [weak reading] in reading?.pos ?? 0 }
             e.held = { [weak reading] in
