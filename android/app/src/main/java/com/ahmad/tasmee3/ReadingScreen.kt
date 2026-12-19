@@ -1,5 +1,20 @@
 package com.ahmad.tasmee3
 
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import com.ahmad.tasmee3.core.Session
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -111,7 +126,10 @@ fun ReadingScreen(model: AppModel, item: TextItem) {
         onDispose { view.keepScreenOn = false }
     }
 
-    Column(Modifier.fillMaxSize().background(Theme.bg).readable().statusBarsPadding().navigationBarsPadding()) {
+    var tools by remember { mutableStateOf(false) }
+    var barHeight by remember { mutableIntStateOf(0) }
+    Box(Modifier.fillMaxSize().background(Theme.bg).readable().statusBarsPadding().navigationBarsPadding()) {
+    Column(Modifier.fillMaxSize()) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             RoundButton(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") { model.leave() }
             TitleText(item.title, 18f, Modifier.weight(1f), FontWeight.Bold, ui = true)
@@ -136,37 +154,45 @@ fun ReadingScreen(model: AppModel, item: TextItem) {
             model.scopeLabel?.let { Text(it, color = Theme.weakInk, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
             Text("${arNum(s.pos)}/${arNum(s.words.size)}", color = Theme.sub, fontSize = 13.sp)
         }
-        TextArea(model, item, weak, Modifier.weight(1f)) { reporting = it }
-        Spacer(Modifier.fillMaxWidth().height(1.dp).background(Theme.hairline))
-        Column(Modifier.padding(top = 10.dp, bottom = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
-            Column(Modifier.padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                val status = if (!model.speech.listening && model.speech.status.isNotEmpty()) model.speech.status else s.message
-                Text(status, color = Theme.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.height(22.dp))
-                // Always reserve this line so the text above doesn't move while reading.
-                Text(if (s.heardNow.isEmpty()) " " else "سُمع: ${s.heardNow}", color = Theme.tealSoft.copy(alpha = 0.8f),
-                    fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.height(20.dp))
-            }
+        TextArea(model, item, weak, Modifier.weight(1f), barHeight) { reporting = it }
+    }
+    // Everything the hand needs in one floating bar, so the text has the screen; it runs on under it.
+    Surface(Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 8.dp).fillMaxWidth()
+        .onGloballyPositioned { barHeight = it.size.height },
+        shape = RoundedCornerShape(30.dp), color = Theme.card.copy(alpha = 0.96f), shadowElevation = 8.dp, border = BorderStroke(1.dp, Theme.line)) {
+        Column(Modifier.padding(vertical = 8.dp).animateContentSize(), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+            val listening = model.speech.listening
+            // (While it listens, the call to press the mic has nothing to say.)
+            val status = if (!listening && model.speech.status.isNotEmpty()) model.speech.status
+                else if (listening && s.message == Session.START) "أستمع إليك…" else s.message
+            if (status != Session.START) Text(status, color = Theme.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 16.dp))
+            if (s.heardNow.isNotEmpty()) Text("سُمع: ${s.heardNow}", color = Theme.tealSoft.copy(alpha = 0.8f),
+                fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 16.dp))
             // In sight once the mic stops, so it isn't missed in the menu.
-            if (!model.speech.listening && s.pos > 0 && s.words.isNotEmpty()) {
-                Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(40.dp).clip(RoundedCornerShape(50)).background(Theme.tealBg)
+            if (!listening && s.pos > 0 && s.words.isNotEmpty()) {
+                Row(Modifier.padding(horizontal = 12.dp).fillMaxWidth().height(40.dp).clip(RoundedCornerShape(50)).background(Theme.tealBg)
                     .clickable(role = Role.Button) { model.show(Screen.RESULT) }, Arrangement.Center, Alignment.CenterVertically) {
                     Text("مراجعة القراءة", color = Theme.teal, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
                     if (s.errs > 0) Text("أخطاء ${arNum(s.errs)}", color = Theme.red, fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(50)).background(Theme.redBg).padding(horizontal = 7.dp, vertical = 2.dp))
                 }
             }
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp), Arrangement.spacedBy(5.dp)) {
-                Box(Modifier.tourTarget(model, "chip.peek")) { Chip(if (model.peek) "إخفاء الكل" else "إظهار الكل", model.peek, 12, painterResource(R.drawable.ic_eye)) { model.peek = !model.peek } }
+            // The less used ones, behind «أدوات»; open until the tour has shown them.
+            if (tools || (!set.tourReadingDone && model.hadith == null)) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp), Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.tourTarget(model, "chip.hint")) { Chip("تلميح", model.hint, 12) { model.hint = !model.hint } }
                 Chip("اكشف الجملة", false, 12) { model.revealSentence() }
                 if (model.hadith == null) Box(Modifier.tourTarget(model, "chip.range")) { Chip("النطاق", model.range != null, 12) { ranging = true } }
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 SideButton("إعادة", rememberVectorPainter(Icons.Filled.Refresh)) { model.startOver() }
-                Box(Modifier.tourTarget(model, "mic")) { MicButton(model.speech) }
-                Box(Modifier.tourTarget(model, "reveal")) { SideButton("اكشف الكلمة", painterResource(R.drawable.ic_eye)) { model.revealWord() } }
+                SideButton(if (model.peek) "إخفاء الكل" else "إظهار الكل", painterResource(R.drawable.ic_eye), Modifier.tourTarget(model, "chip.peek"), on = model.peek) { model.peek = !model.peek }
+                Box(Modifier.tourTarget(model, "mic")) { MicButton(model.speech, size = 64) }
+                SideButton("اكشف الكلمة", painterResource(R.drawable.ic_eye), Modifier.tourTarget(model, "reveal")) { model.revealWord() }
+                SideButton("أدوات", rememberVectorPainter(if (tools) Icons.Filled.KeyboardArrowDown else Icons.Filled.MoreVert), on = tools) { tools = !tools }
             }
         }
+    }
     }
     if (ranging) RangeSheet(model, item) { ranging = false }
     if (suggesting) SuggestSheet(model.outbox) { suggesting = false }
@@ -200,7 +226,9 @@ private fun Badge(text: String, color: Color, ground: Color) = Text(text, color 
 private class CursorSpot { var id = -1; var top = 0f; var bottom = 0f }
 
 @Composable
-private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, modifier: Modifier, onReport: (Word) -> Unit) {
+private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, modifier: Modifier, under: Int, onReport: (Word) -> Unit) {
+    // A far place is come to softly: the text fades, moves, and shows again.
+    val fade = remember { Animatable(1f) }
     var held by remember { mutableIntStateOf(-1) }
     val s = model.live.now
     val set = model.settings
@@ -239,21 +267,33 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, modifier: 
     LaunchedEffect(cursor, height, rows) {
         if (height == 0) return@LaunchedEffect
         delay(60)
-        if (spot.id != cursor) {
-            val seg = rows.indexOfFirst { g -> g.any { cursor in it } }
-            if (seg < 0) return@LaunchedEffect
-            if (list.layoutInfo.visibleItemsInfo.none { it.index == seg }) list.scrollToItem(seg)
-            delay(60)
-            if (spot.id != cursor) return@LaunchedEffect
+        var far = false
+        try {
+            if (spot.id != cursor) {
+                val seg = rows.indexOfFirst { g -> g.any { cursor in it } }
+                if (seg < 0) return@LaunchedEffect
+                if (list.layoutInfo.visibleItemsInfo.none { it.index == seg }) {
+                    far = true
+                    fade.animateTo(0f, tween(120))
+                    list.scrollToItem(seg)
+                }
+                delay(60)
+                if (spot.id != cursor) return@LaunchedEffect
+            }
+            // (Under the floating bar is not in sight.)
+            if (spot.top - top >= 0 && spot.bottom - top <= (height - under) * 0.8f) return@LaunchedEffect
+            val by = spot.top - top - height * 0.25f
+            if (far) list.scrollBy(by) else list.animateScrollBy(by, tween(350))
+        } finally {
+            if (far) withContext(NonCancellable) { fade.animateTo(1f, tween(250)) }
         }
-        if (spot.top - top >= 0 && spot.bottom - top <= height * 0.8f) return@LaunchedEffect
-        list.animateScrollBy(spot.top - top - height * 0.25f, tween(350))
     }
+    val below = with(LocalDensity.current) { under.toDp() } + 16.dp
 
     LazyColumn(
         modifier.fillMaxWidth().onGloballyPositioned { top = it.positionInRoot().y; height = it.size.height }
-            .pinchToSize(set),
-        state = list, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
+            .pinchToSize(set).graphicsLayer { alpha = fade.value },
+        state = list, contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = below), verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         // Above the first segment, inside its row, so that a row's number stays its segment's.
         itemsIndexed(rows, key = { _, g -> g.first().first }) { n, group ->
@@ -262,9 +302,14 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, modifier: 
             val first = now.words.getOrNull(group.first().first)?.seg ?: -1
             item.heads?.getOrNull(first)?.takeIf { it.isNotEmpty() }?.let { SurahHead(it) }
             item.notes?.getOrNull(first)?.takeIf { it.isNotEmpty() }?.let { LineNote(it) }
-            // The basmala at the head of a surah (al-Fatiha's is its first ayah, numbered): in the middle, framed, still read.
+            // The basmala at the head of a surah (al-Fatiha's is its first ayah, numbered): one piece of calligraphy, still read.
             val basmala = group.size == 1 && item.marks?.getOrNull(first) == 0
-            BasmalaFrame(basmala, set.fontSize.toFloat()) {
+            if (basmala) group.first().let { r ->
+                Basmala(now.words.subList(r.first, minOf(r.last + 1, now.words.size)), cursor in r, set.fontSize.toFloat(),
+                    if (cursor in r) Modifier.onGloballyPositioned {
+                        spot.id = cursor; spot.top = it.positionInRoot().y; spot.bottom = spot.top + it.size.height
+                    } else Modifier)
+            } else run {
             WordFlow((if (basmala) Modifier else Modifier.fillMaxWidth()).then(if (model.peek && !joined && !basmala && cursor in group.first()) Modifier.drawBehind {
                 val x = 10.dp.toPx()
                 val y = 3.dp.toPx()
@@ -315,54 +360,51 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, modifier: 
     }
 }
 
-/** The basmala in the middle, framed and adorned in gold, when [on]; otherwise [content] as it is. */
+/** The basmala at the head of a surah as one piece of calligraphy (﷽ of Amiri), tinted by how its words were read. */
 @Composable
-private fun BasmalaFrame(on: Boolean, size: Float, content: @Composable () -> Unit) {
-    if (!on) { content(); return }
-    Box(Modifier.fillMaxWidth(), Alignment.Center) {
-        Row(Modifier.clip(RoundedCornerShape(18.dp)).background(Theme.gold.copy(alpha = 0.07f))
-            .border(1.4.dp, Theme.gold.copy(alpha = 0.7f), RoundedCornerShape(18.dp))
-            .padding(4.dp).border(0.8.dp, Theme.gold.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
-            .padding(horizontal = 12.dp, vertical = 4.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            val o = with(androidx.compose.ui.platform.LocalDensity.current) { (size * 0.6f).dp.toSp() }
-            Text("۞", color = Theme.gold, fontSize = o)
-            Box(Modifier.weight(1f, fill = false)) { content() }
-            Text("۞", color = Theme.gold, fontSize = o)
-        }
+private fun Basmala(words: List<Word>, at: Boolean, size: Float, modifier: Modifier) {
+    val color = when {
+        words.any { it.wrong || it.state == WState.BAD } -> Theme.red
+        words.any { it.state == WState.MISSED } -> Theme.orange
+        at -> Theme.teal
+        else -> Theme.ink
     }
+    Text("\uFDFD", modifier.fillMaxWidth().semantics { contentDescription = "بسم الله الرحمن الرحيم" }, color,
+        with(LocalDensity.current) { (size * 0.9f).dp.toSp() }, fontFamily = Theme.basmala, textAlign = TextAlign.Center, maxLines = 1)
 }
 
 @Composable
-private fun SideButton(text: String, icon: Painter, onClick: () -> Unit) {
-    Column(Modifier.width(96.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(vertical = 8.dp),
+private fun RowScope.SideButton(text: String, icon: Painter, modifier: Modifier = Modifier, on: Boolean = false, onClick: () -> Unit) {
+    val color = if (on) Theme.teal else Theme.soft
+    Column(modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp),
         Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
-        Icon(icon, null, tint = Theme.soft, modifier = Modifier.size(22.dp))
-        Text(text, color = Theme.soft, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Icon(icon, null, tint = color, modifier = Modifier.size(22.dp))
+        Text(text, color = color, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
 /** Starts and stops listening (asking for the microphone the first time); pulses while it listens. */
 @Composable
-fun MicButton(speech: SpeechEngine, enabled: Boolean = true) {
+fun MicButton(speech: SpeechEngine, enabled: Boolean = true, size: Int = 76) {
     val context = LocalContext.current
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) speech.start() else speech.permissionDenied()
     }
-    Box(Modifier.size(84.dp), Alignment.Center) {
+    Box(Modifier.size((size + 8).dp), Alignment.Center) {
         if (speech.listening) {
             val t by rememberInfiniteTransition(label = "pulse").animateFloat(0f, 1f,
                 infiniteRepeatable(tween(1600, easing = LinearOutSlowInEasing), RepeatMode.Restart), label = "pulse")
-            Box(Modifier.size(76.dp).scale(1f + 0.5f * t).alpha(0.5f * (1 - t)).background(Theme.teal, CircleShape))
+            Box(Modifier.size(size.dp).scale(1f + 0.5f * t).alpha(0.5f * (1 - t)).background(Theme.teal, CircleShape))
         }
         Box(
-            Modifier.size(76.dp).clip(CircleShape).background(if (speech.listening) Theme.teal else Theme.ink).clickable(enabled) {
+            Modifier.size(size.dp).clip(CircleShape).background(if (speech.listening) Theme.teal else Theme.ink).clickable(enabled) {
                 val ok = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
                 if (speech.listening || ok) speech.toggle() else ask.launch(Manifest.permission.RECORD_AUDIO)
             },
             Alignment.Center,
         ) {
             Icon(painterResource(if (speech.listening) R.drawable.ic_stop else R.drawable.ic_mic),
-                if (speech.listening) "أوقف" else "ابدأ القراءة", tint = Theme.bg, modifier = Modifier.size(32.dp))
+                if (speech.listening) "أوقف" else "ابدأ القراءة", tint = Theme.bg, modifier = Modifier.size((size * 0.42f).dp))
         }
     }
 }
