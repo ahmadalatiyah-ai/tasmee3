@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 /**
  * What the control panel sets for the apps without a new version (published/config, written by
- * admin/admin.js): {v, at, notice: {text, until}?, sections: [Section]?, occasions: [Occasion]?}. The same as
+ * admin/admin.js): {v, at, notice: {text, until}?, sections: [Section]?, occasions: [Occasion]?, doors?, userTexts: Boolean?}. The same as
  * ios/Tasmee3/Config.swift.
  */
 /** [hijri]: days the Hijri date is moved from Umm al-Qura, set each month once the crescent is sighted. */
@@ -13,7 +13,9 @@ class Config(val v: Int, val notice: Notice?, val sections: List<Sections.Sectio
     /** The occasions of the year; null is the list the app shipped with. */
     val occasions: List<Occasion>? = null,
     /** How the panel arranged the narrations' doors; null is the app's own (hadithGroups.json). */
-    val doors: Doors? = null) {
+    val doors: Doors? = null,
+    /** «نصوصي», where a reader adds texts of their own: off only when the panel says so. */
+    val userTexts: Boolean = true) {
     /** [until]: milliseconds since 1970, shown until then; null, until it is taken down. */
     data class Notice(val text: String, val until: Long?)
 
@@ -30,7 +32,8 @@ class Config(val v: Int, val notice: Notice?, val sections: List<Sections.Sectio
                 if (o.has("sections") && !o.isNull("sections")) Sections.parse(json) else null,
                 o.optInt("hijri", 0),
                 o.optJSONArray("occasions")?.let { Occasions.parse(it) },
-                runCatching { Doors.parse(o.optJSONObject("doors")) }.getOrNull())
+                runCatching { Doors.parse(o.optJSONObject("doors")) }.getOrNull(),
+                o.optBoolean("userTexts", true))
         }.getOrNull()
     }
 }
