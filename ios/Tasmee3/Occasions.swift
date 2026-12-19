@@ -27,7 +27,7 @@ enum Occasions {
 
     /// The day's occasion, if the reader wants them shown.
     static func today(_ now: Date = Date()) -> Occasion? {
-        guard themes else { return nil }
+        guard themes, Config.on("occasions") else { return nil }
         let h = Amal.hijri(now)
         return all.first { $0.kind != "amal" && $0.m == h.m && $0.d == h.d }
     }

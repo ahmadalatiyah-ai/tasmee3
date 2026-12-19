@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// What the control panel sets for the apps without a new version (published/config, written by
-/// admin/admin.js): {v, at, notice: {text, until}?, sections: [Section]?, hijri?, occasions?, doors: {groups, moved}?, userTexts?}. Kept on the phone, so
+/// admin/admin.js): {v, at, notice: {text, until}?, sections: [Section]?, hijri?, occasions?, doors: {groups, moved}?, userTexts?, off?, defaults?}. Kept on the phone, so
 /// it holds offline. The same as android/…/core/Config.kt.
 enum Config {
     struct Notice: Codable, Equatable {
@@ -21,6 +21,8 @@ enum Config {
         var userTexts: Bool? = nil
         /// The doors of the narrations as the panel arranged them.
         var doors: Doors? = nil
+        /// Features the panel switched off: "quiz", "hadith", "amal", "occasions".
+        var off: [String]? = nil
     }
     struct Doors: Decodable {
         struct Group: Decodable { let name: String; let cats: [String] }
@@ -35,6 +37,25 @@ enum Config {
     static var current: File? {
         guard let s = UserDefaults.standard.string(forKey: key) else { return nil }
         return try? JSONDecoder().decode(File.self, from: Data(s.utf8))
+    }
+
+    static func on(_ feature: String) -> Bool { !(current?.off ?? []).contains(feature) }
+
+    /// The panel's `defaults` stand for a setting the reader has not chosen; his own choice wins.
+    /// Anything unknown or out of range is left out. Call at start and when the config changes.
+    static func registerDefaults() {
+        UserDefaults.standard.register(defaults: defaults(UserDefaults.standard.string(forKey: key) ?? ""))
+    }
+
+    static func defaults(_ json: String) -> [String: Any] {
+        guard let d = (try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])?["defaults"] as? [String: Any] else { return [:] }
+        var out: [String: Any] = [:]
+        // A JSON true is an NSNumber too, so a switch sent as the size is refused by its range.
+        if let n = d["fontSize"] as? Double, Pref.fontRange.contains(n) { out[Pref.fontSize] = n }
+        if let b = d["showTashkeel"] as? Bool { out[Pref.tashkeel] = b }
+        if let s = d["appearance"] as? String, Look(rawValue: s) != nil { out[Look.key] = s }
+        if let s = d["textFont"] as? String, ["amiri", "scheherazade"].contains(s) { out[Pref.textFont] = s }
+        return out
     }
 
     /// The panel's message, while it lasts and unless the reader closed this one.

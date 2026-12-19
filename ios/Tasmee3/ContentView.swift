@@ -332,11 +332,13 @@ struct ContentView: View {
                     inHadith = false
                 }
             }
-            tab("الروايات", "quote.bubble", on: inHadith, tour: "tab.hadith") {
-                if inHadith { hadithQuery = ""; hadithCat = "الكل" }
-                inHadith = true
+            if Config.on("hadith") {
+                tab("الروايات", "quote.bubble", on: inHadith, tour: "tab.hadith") {
+                    if inHadith { hadithQuery = ""; hadithCat = "الكل" }
+                    inHadith = true
+                }
             }
-            tab("اختبرني", "questionmark.circle", tour: "tab.quiz") { speech.stop(); quiz = QuizStart(hadith: inHadith ? .test : nil, quran: !inHadith && inQuran) }
+            if Config.on("quiz") { tab("اختبرني", "questionmark.circle", tour: "tab.quiz") { speech.stop(); quiz = QuizStart(hadith: inHadith ? .test : nil, quran: !inHadith && inQuran) } }
             tab("الإعدادات", "gearshape", tour: "tab.settings") { showSettings = true }
         }
         .padding(.horizontal, 6).padding(.vertical, small ? 3 : 6)
@@ -509,7 +511,7 @@ struct ContentView: View {
                     // The text the tour points at, when the list's first one is further down.
                     .tourTarget(t.title == items.first?.1.title ? "row.alt" : nil)
                 }
-                if !amal.isEmpty {
+                if !amal.isEmpty && Config.on("amal") {
                     Button { showAmal = true } label: {
                         HStack(spacing: 10) {
                             VStack(alignment: .leading, spacing: 1) {
@@ -733,7 +735,7 @@ struct ContentView: View {
         Task { @MainActor in
             if await Catalog.update() { newList = true; showNewList() }
             if await Hadiths.update() { refresh += 1 }
-            if await Config.update() { Hadiths.reload(); notice = Config.notice(); refresh += 1; Notices.schedule(); greet() }
+            if await Config.update() { Config.registerDefaults(); Occasions.applyLook(); if !Config.on("hadith") { inHadith = false }; Hadiths.reload(); notice = Config.notice(); refresh += 1; Notices.schedule(); greet() }
         }
     }
 

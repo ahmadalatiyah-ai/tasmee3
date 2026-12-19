@@ -115,13 +115,15 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var config by mutableStateOf(Config.parse(prefs.getString("json", null)))
         private set
     /** Days from Umm al-Qura: the control panel's, unless the reader chose otherwise in the settings. */
+    init { settings.panel = config?.defaults ?: Config.Defaults() }
+    fun off(feature: String) = config?.off?.contains(feature) == true
     val hijriOffset get() = settings.hijriOffset(config)
     private val shippedOccasions = Reminders.shipped(app)
     val occasions get() = config?.occasions ?: shippedOccasions
     /** Looked at again each time the app comes back, so the day's card and look follow the date. */
     var today by mutableStateOf(java.time.LocalDate.now())
     /** The day of joy or sorrow it is, unless the reader turned their looks off. */
-    val occasionToday get() = if (!settings.occasionThemes) null else Amal.hijri(today, hijriOffset).let { h -> occasions.firstOrNull { it.kind != "amal" && it.m == h.m && it.d == h.d } }
+    val occasionToday get() = if (!settings.occasionThemes || off("occasions")) null else Amal.hijri(today, hijriOffset).let { h -> occasions.firstOrNull { it.kind != "amal" && it.m == h.m && it.d == h.d } }
     /** Where the controls the tour points at are on the screen. */
     val tourBounds = mutableStateMapOf<String, androidx.compose.ui.geometry.Rect>()
     /** Sets the notices again: after the settings, the dates or the list of occasions change. */
@@ -219,6 +221,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             if (json != null && new != null && new.v != config?.v) {
                 prefs.edit().putString("json", json).apply()
                 config = new
+                settings.panel = new.defaults
                 hadiths = withContext(Dispatchers.IO) { Hadiths.load(getApplication()) }.moved(new.doors?.moved.orEmpty())
                 notice = new.noticeNow(closed = prefs.getString("closed", null))
                 remind()
