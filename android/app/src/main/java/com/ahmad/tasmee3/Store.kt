@@ -127,6 +127,8 @@ class Settings(context: Context) {
     var openShown by Kept("auto", { k, def -> d.getString(k, def) ?: def }) { k, v -> putString(k, v) }
     /** The du'a text's font: "amiri" or "scheherazade". */
     var textFont by Kept("amiri", { k, def -> d.getString(k, def) ?: def }) { k, v -> putString(k, v) }
+    /** The Ma'sumin (or cities) whose texts are folded away under their heading on the home list, a line each. */
+    var folded by Kept("", { k, def -> d.getString(k, def) ?: def }) { k, v -> putString(k, v) }
     var amalDone by Kept("", { k, def -> d.getString(k, def) ?: def }) { k, v -> putString(k, v) }
     /** The Qur'an's font: "khatt" (DigitalKhatt, the default), "hafs" (the Complex's Madinah
      *  font) or "amiri". Older values ("madina", "taha") fall back to the default. */
