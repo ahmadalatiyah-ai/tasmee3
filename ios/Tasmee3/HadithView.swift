@@ -60,6 +60,7 @@ struct HadithView: View {
     @AppStorage("hadithSeen") private var seen = false
     @State private var plan = HadithStore.plan
     @State private var planning = false
+    @State private var showDoors = false
     @State private var sharing: SharedPicture?
 
     var body: some View {
@@ -131,9 +132,11 @@ struct HadithView: View {
         var out = [Self.everything]
         if plan != nil { out.append(Self.mine) }
         if all.contains(where: { Progress.done($0.title) }) || cat == Self.learnt { out.append(Self.learnt) }
-        for h in all where !out.contains(h.cat) { out.append(h.cat) }
         return out
     }
+
+    /// A door of the books is chosen (not «الكل», the plan or what was learnt).
+    private var inDoor: Bool { !cats.contains(cat) }
 
     private var shown: [Hadith] {
         let q = AR.stripDiacritics(query).trimmingCharacters(in: .whitespaces)
@@ -190,12 +193,26 @@ struct HadithView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(cats, id: \.self) { c in PlanSheet.chip(c, on: cat == c) { cat = c } }
+                    // The doors are many and will be more: one chip opens them all, and carries the name of the one chosen.
+                    Button { showDoors = true } label: {
+                        HStack(spacing: 6) {
+                            Text(inDoor ? cat : "الأبواب").font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                            Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
+                        }
+                        .foregroundColor(inDoor ? Theme.bg : Theme.soft)
+                        .padding(.horizontal, 15).frame(height: 38)
+                        .background(Capsule().fill(inDoor ? Theme.ink : Theme.card).overlay(Capsule().stroke(inDoor ? Color.clear : Theme.line)))
+                    }
+                    .id("doors")
+                    .accessibilityLabel(inDoor ? "الباب: \(cat)" : "الأبواب")
+                    .accessibilityHint("يفتح قائمة الأبواب")
                 }
                 .padding(.horizontal, 20)
             }
-            .onChange(of: cat) { c in withAnimation { bar.scrollTo(c) } }
+            .onChange(of: cat) { c in withAnimation { bar.scrollTo(cats.contains(c) ? c : "doors") } }
         }
         .padding(.vertical, 12)
+        .sheet(isPresented: $showDoors) { DoorsSheet(all: all, current: cat) { cat = $0 } }
     }
 
     private func heading(_ t: String) -> some View {
@@ -409,5 +426,80 @@ struct PlanSheet: View {
                 .background(Capsule().fill(on ? Theme.ink : Theme.card).overlay(Capsule().stroke(on ? Color.clear : Theme.line)))
         }
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// Every door of the narrations, in a few groups, with a search: opened from the «الأبواب» chip.
+private struct DoorsSheet: View {
+    let all: [Hadith]
+    let current: String
+    let onPick: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+
+    private struct Groups: Decodable { struct G: Decodable { let name: String; let cats: [String] }; let groups: [G] }
+    private static let groups: [Groups.G] = Bundle.main.url(forResource: "hadithGroups", withExtension: "json")
+        .flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode(Groups.self, from: $0) }?.groups ?? []
+
+    /// The groups with the doors that have narrations, and «أخرى» for a door no group names.
+    private var sections: [(String, [(String, Int)])] {
+        var count: [String: Int] = [:], order: [String] = []
+        for h in all { if count[h.cat] == nil { order.append(h.cat) }; count[h.cat, default: 0] += 1 }
+        let q = AR.stripDiacritics(query).trimmingCharacters(in: .whitespaces)
+        func keep(_ c: String) -> Bool { count[c] != nil && (q.isEmpty || AR.stripDiacritics(c).contains(q)) }
+        var out = Self.groups.map { ($0.name, $0.cats.filter(keep).map { ($0, count[$0] ?? 0) }) }
+        let named = Set(Self.groups.flatMap(\.cats))
+        out.append(("أخرى", order.filter { !named.contains($0) && keep($0) }.map { ($0, count[$0] ?? 0) }))
+        return out.filter { !$0.1.isEmpty }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("الأبواب").font(.system(size: 22, weight: .bold))
+                Spacer()
+                Button("تم") { dismiss() }.font(.system(size: 15, weight: .bold)).foregroundColor(Theme.bg)
+                    .padding(.horizontal, 18).frame(minHeight: 44).background(Capsule().fill(Theme.ink))
+            }
+            .padding(.horizontal, 20).padding(.top, 18)
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass").foregroundColor(Theme.sub)
+                TextField("ابحث عن باب", text: $query).font(.system(size: 16)).submitLabel(.search)
+            }
+            .padding(.horizontal, 14).frame(height: 46)
+            .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
+            .padding(.horizontal, 20).padding(.vertical, 12)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(sections, id: \.0) { name, doors in
+                        Text(name).font(.system(size: 14, weight: .bold)).foregroundColor(Theme.teal)
+                            .padding(.top, 16).padding(.bottom, 4)
+                            .accessibilityAddTraits(.isHeader)
+                        ForEach(doors, id: \.0) { door, n in
+                            Button { onPick(door); dismiss() } label: {
+                                HStack {
+                                    Text(door).font(.system(size: 16.5)).foregroundColor(Theme.ink)
+                                    Spacer()
+                                    Text(arNum(n)).font(.system(size: 13)).foregroundColor(Theme.sub)
+                                    Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundColor(Theme.teal)
+                                        .opacity(door == current ? 1 : 0)
+                                }
+                                .frame(minHeight: 48).contentShape(Rectangle())
+                            }
+                            .accessibilityLabel("\(door)، \(arNum(n)) رواية")
+                            .accessibilityAddTraits(door == current ? .isSelected : [])
+                            Rectangle().fill(Theme.hairline).frame(height: 1)
+                        }
+                    }
+                    if sections.isEmpty {
+                        Text("لا باب بهذا الاسم").font(.system(size: 15)).foregroundColor(Theme.sub)
+                            .frame(maxWidth: .infinity).padding(.top, 40)
+                    }
+                }
+                .padding(.horizontal, 20).padding(.bottom, 30)
+            }
+        }
+        .background(Theme.bg.ignoresSafeArea())
+        .foregroundColor(Theme.ink)
     }
 }

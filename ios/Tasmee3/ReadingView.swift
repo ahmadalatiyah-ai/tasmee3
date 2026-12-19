@@ -506,7 +506,7 @@ struct ReadingView: View {
             : ws.contains { $0.state == .missed } ? Theme.gold
             : at ? Theme.teal : Theme.ink
         return Text("\u{FDFD}")
-            .font(.custom("Amiri-Regular", size: fontSize * 1.6))
+            .font(.custom("Amiri-Regular", size: fontSize * 1.15))
             .foregroundColor(tint)
             .lineLimit(1).minimumScaleFactor(0.4)
             .frame(maxWidth: .infinity)
