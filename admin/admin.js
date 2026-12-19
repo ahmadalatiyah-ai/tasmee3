@@ -129,7 +129,13 @@ A.onAuthStateChanged(auth, async (u) => {
   $("app").replaceChildren(h("p.wait", {}, "جارٍ التحميل…"));
   try {
     S.head = (await F.getDoc(F.doc(db, "admins", u.uid))).exists();
-    if (!S.head && !(u.email && u.emailVerified && (await F.getDoc(F.doc(db, "helpers", u.email))).exists())) return drawDenied(u);
+    if (!S.head) {
+      const me = u.email && u.emailVerified ? await F.getDoc(F.doc(db, "helpers", u.email)) : null;
+      if (!me?.exists()) return drawDenied(u);
+      // The parts of the panel this helper was given; none named means all of them.
+      S.can = Array.isArray(me.data().can) ? me.data().can : null;
+      S.tab = PARTS.map(([k]) => k).find(may) ?? "texts";
+    }
   } catch (e) { return drawFailed(e); }
   let first = 0;
   const ready = () => { first += 1; if (first >= 5) { S.loaded = true; draw(); } };
@@ -139,7 +145,7 @@ A.onAuthStateChanged(auth, async (u) => {
   };
   watch(F.collection(db, "drafts"), (s) => { for (const c of s.docChanges()) c.type === "removed" ? S.drafts.delete(c.doc.id) : S.drafts.set(c.doc.id, { ...c.doc.data(), id: c.doc.id }); });
   watch(F.doc(db, "published", "current"), (s) => { S.live = s.exists() ? JSON.parse(s.data().json) : null; });
-  watch(F.doc(db, "published", "config"), (s) => { S.config = s.exists() ? JSON.parse(s.data().json) : { v: 0, notice: null, sections: null }; });
+  watch(F.doc(db, "published", "config"), (s) => { S.config = settled(s.exists() ? JSON.parse(s.data().json) : { v: 0, notice: null, sections: null }); });
   watch(F.doc(db, "published", "hadith"), (s) => { S.added = s.exists() ? JSON.parse(s.data().json) : { v: 0, items: [] }; });
   watch(F.query(F.collection(db, "reports"), F.orderBy("at", "desc"), F.limit(400)), (s) => { S.reports = s.docs.map((d) => ({ ...d.data(), id: d.id })); });
 });
@@ -167,6 +173,10 @@ function drawFailed(e) {
 
 const fresh = () => S.reports.filter((r) => !r.done).length;
 
+// The panel's parts a helper can be given: [tab, its name].
+const PARTS = [["texts", "النصوص"], ["reports", "البلاغات"], ["hadith", "أرشيف الروايات"], ["app", "إعدادات التطبيق"]];
+const may = (part) => S.head || !S.can || S.can.includes(part);
+
 function draw() {
   const n = fresh();
   document.title = (n ? `(${n}) ` : "") + "تسميع · لوحة التحكم";
@@ -176,7 +186,7 @@ function draw() {
   } }, label, count ? h("span.count", {}, num(count)) : null);
   $("app").replaceChildren(
     h("header", {}, h("span.brand", {}, "تسميع"),
-      h("nav", {}, tab("texts", "النصوص"), tab("reports", "البلاغات", n), tab("hadith", "أرشيف الروايات"), tab("app", "إعدادات التطبيق"), S.head ? tab("log", "السجل") : null, S.head ? tab("accounts", "الحسابات") : null, tab("history", "الإصدارات")),
+      h("nav", {}, ...PARTS.filter(([k]) => may(k)).map(([k, name]) => tab(k, name, k === "reports" ? n : 0)), S.head ? tab("log", "السجل") : null, S.head ? tab("accounts", "الحسابات") : null, tab("history", "الإصدارات")),
       h("button.bare.who", { onclick: async () => { if (await leaveForm()) { S.form = null; signOut(); } } }, "خروج")),
     h("main", { id: "main" }));
   refresh();
@@ -600,7 +610,17 @@ function drawReports() {
   const key = (r) => [r.text, r.seg, r.word].join("|");
   for (const r of S.reports) if (r.word && !r.done) same.set(key(r), (same.get(key(r)) ?? 0) + 1);
   const shown = S.reports.filter((r) => S.showDone || !r.done);
-  $("main").replaceChildren(
+  // Where readers stumble: the texts and the words most reported, of the latest 400 reports, settled or not.
+  const top = (of) => { const m = new Map(); for (const r of S.reports) { const k = of(r); if (k) m.set(k, (m.get(k) ?? 0) + 1); } return [...m].sort((a, b) => b[1] - a[1]).slice(0, 8); };
+  const table = (title, rows) => h("div", { style: "flex:1;min-width:14rem" }, h("h3", {}, title),
+    ...(rows.length ? rows.map(([k, n]) => h("div.row", { style: "padding:.2rem 0" }, h("span.grow", {}, k), h("span.hint", {}, num(n)))) : [h("p.hint", {}, "لا شيء بعد.")]));
+  const stats = h("details.card", { open: S.statsOpen, ontoggle: (e) => { S.statsOpen = e.target.open; } }, h("summary", {}, "أين يتعثر القرّاء؟"),
+    h("p.hint", {}, `من آخر ${num(S.reports.length)} بلاغاً، المعالَج منها وغير المعالَج.`),
+    h("div.row", { style: "flex-wrap:wrap;align-items:flex-start;gap:1.5rem" },
+      table("أكثر النصوص بلاغات", top((r) => r.text)),
+      table("أكثر الكلمات بلاغات", top((r) => r.word && r.text ? `${r.word} · ${r.text}` : null)),
+      table("أسباب البلاغ", top((r) => r.reason || r.kind))));
+  $("main").replaceChildren(stats,
     h("div.row", { style: "margin-bottom:1rem" }, h("span.grow", {}, `بلاغات جديدة: ${num(fresh())}`),
       h("button", { onclick: () => { S.showDone = !S.showDone; drawReports(); } }, S.showDone ? "إخفاء المنتهية" : "عرض المنتهية")),
     ...(shown.length ? shown.map((r) => {
@@ -859,11 +879,11 @@ function drawConfig() {
   const c = S.config;
   if (S.cfgSections === undefined || S.cfgV !== c.v) {
     // What is being changed here stays until it is published or dropped, unless someone else publishes first.
-    if (S.cfgV !== undefined && S.cfgV !== c.v && (S.cfgDirty || S.cfgOccDirty || S.cfgDoorsDirty)) toast("نشر غيرك إعدادات جديدة، فأُعيد عرض ما نُشر.");
+    if (S.cfgV !== undefined && S.cfgV !== c.v && (S.cfgDirty || S.cfgOccDirty || S.cfgDoorsDirty || S.cfgWordsDirty)) toast("نشر غيرك إعدادات جديدة، فأُعيد عرض ما نُشر.");
     S.cfgV = c.v; S.cfgDirty = false; S.cfgSections = c.sections ? structuredClone(c.sections) : null;
     S.cfgOccDirty = false; S.cfgOcc = c.occasions ? structuredClone(c.occasions) : null;
     S.cfgDoorsDirty = false; S.cfgDoors = null;
-    S.cfgText = undefined; S.cfgUntil = undefined; S.cfgFrom = undefined;
+    S.cfgText = undefined; S.cfgUntil = undefined; S.cfgFrom = undefined; S.cfgWords = { ...(c.words ?? {}) }; S.cfgWordsDirty = false;
   }
   if (S.cfgSections === null || S.cfgOcc === null || S.cfgDoors === null) {
     $("main").replaceChildren(h("p.wait", {}, "جارٍ التحميل…"));
@@ -1015,9 +1035,68 @@ function drawConfig() {
       saveConfig({ tour: Object.keys(t).length ? t : null }, "نشر نصوص الجولة");
     } }, "انشر نصوص الجولة")));
 
+  // The apps' own wording, each with what to say in its place.
+  const wq = h("input", { type: "search", placeholder: "ابحث عن عبارة في التطبيق", value: S.cfgWordQ ?? "", oninput: (e) => { S.cfgWordQ = e.target.value; fill(); } });
+  const wList = h("div"), wState = h("span.grow.hint");
+  const wMark = () => { const n = Object.keys(S.cfgWords).length; wState.textContent = (n ? `${num(n)} عبارة معدّلة` : "لا عبارة معدّلة") + (S.cfgWordsDirty ? " · تغييرات لم تُنشر بعد" : ""); };
+  const fill = () => {
+    const q = (S.cfgWordQ ?? "").trim(), all = S.words ?? [];
+    // What is changed comes first, then what the search finds.
+    const hit = all.filter(([w]) => (q ? w.includes(q) || (S.cfgWords[w] ?? "").includes(q) : w in S.cfgWords));
+    wList.replaceChildren(...hit.slice(0, 60).map(([w]) => h("div", { style: "padding:.45rem 0;border-top:1px solid var(--line)" },
+      h("div.hint", {}, w),
+      h("input", { value: S.cfgWords[w] ?? "", placeholder: "كما في التطبيق", maxlength: 400, "aria-label": "بدل: " + w, oninput: (e) => {
+        const v = e.target.value.trim();
+        if (v && v !== w) S.cfgWords[w] = v; else delete S.cfgWords[w];
+        S.cfgWordsDirty = true; wMark();
+      } }))),
+      hit.length > 60 ? h("p.hint", {}, `و${num(hit.length - 60)} غيرها؛ ضيّق البحث.`) : null,
+      !hit.length ? h("p.hint", {}, !S.words ? "جارٍ التحميل…" : q ? "لا عبارة بهذا اللفظ." : "ابحث عن العبارة التي تريد تغييرها.") : null);
+    wMark();
+  };
+  if (!S.words) fetch("words.json", { cache: "no-cache" }).then((r) => r.json()).then((a) => { S.words = a; fill(); }).catch(() => { S.words = []; fill(); });
+  fill();
+  const wordsCard = h("div.card", {}, h("h2", {}, "عبارات التطبيق"),
+    h("p.hint", {}, "كل ما يكتبه التطبيق من أزرار وعناوين ورسائل. ابحث عن العبارة واكتب بدلها ما تريد، واترك الخانة فارغة لتعود كما كانت. نصوص الأدعية والزيارات ليست هنا ولا تتغير من هنا."),
+    wq, wList,
+    h("div.row", { style: "margin-top:.8rem" }, wState,
+      h("button.go", { onclick: () => saveConfig({ words: Object.keys(S.cfgWords).length ? S.cfgWords : null }, "نشر عبارات التطبيق") }, "انشر العبارات")));
+
+  // A time for the next thing published from this page, and what waits for its time.
+  const whenIn = h("input", { type: "datetime-local", value: S.cfgWhen ?? "", style: "width:auto", oninput: (e) => { S.cfgWhen = e.target.value; } });
+  const laterCard = h("div.card", {}, h("h2", {}, "النشر المجدول"),
+    h("p.hint", {}, "حدّد موعداً هنا، ثم انشر أي شيء من هذه الصفحة (رسالة، مفتاح، عبارات…): يُحفظ ولا يبدأ في التطبيقين إلا في موعده. الموعد يُستعمل مرة واحدة ثم يُمسح."),
+    h("div.row", {}, h("label.hint", {}, "موعد النشر التالي: "), whenIn, h("button", { onclick: () => { S.cfgWhen = ""; whenIn.value = ""; } }, "امسح الموعد")),
+    ...(c.later ?? []).map((e, i) => h("div.row", { style: "padding:.45rem 0;border-top:1px solid var(--line)" },
+      h("span.grow", {}, e.what ?? "تغيير", h("span.hint", {}, " · " + when(e.from))),
+      h("button.bad", { onclick: () => saveLater(c.later.filter((_, k) => k !== i), "إلغاء تغيير مجدول: " + (e.what ?? "")) }, "ألغِه"))),
+    !(c.later ?? []).length ? h("p.hint", {}, "لا شيء ينتظر موعده.") : null);
+
+  // The home screen as these settings make it, now or at a chosen time.
+  const pv = h("div.phone"), pvWhen = h("input", { type: "datetime-local", style: "width:auto", oninput: () => drawPhone() });
+  const drawPhone = () => {
+    const at = pvWhen.value ? new Date(pvWhen.value).getTime() : Date.now(), v = settled(c, at), w = (t) => v.words?.[t] ?? t;
+    const off = (k) => (v.off ?? []).includes(k), nt = v.notice;
+    const showNotice = nt?.text && (!nt.until || at <= nt.until) && (!nt.from || at >= nt.from);
+    const secs = (v.sections ?? S.cfgSections ?? []).filter((x) => !x.hidden).map((x) => x.name);
+    const tabs = [["النصوص", true], ["القرآن الكريم", true], ["الروايات", !off("hadith")], ["اختبرني", !off("quiz")], ["الإعدادات", true]].filter(([, on]) => on).map(([t]) => w(t));
+    pv.replaceChildren(
+      h("div.ph-title", {}, w("تسميع")),
+      h("div.ph-search", {}, w("ابحث عن دعاء أو زيارة")),
+      h("div.ph-chips", {}, ...[w("الكل"), "★ " + w("المفضلة"), ...(v.userTexts === false ? [] : [w("نصوصي")]), ...secs].map((t) => h("span", {}, t))),
+      v.min?.ios || v.min?.android ? h("div.ph-card.teal", {}, w("يتوفر إصدار أحدث من التطبيق. حدّثه لتصلك الإصلاحات والمزايا الجديدة."), h("div.hint", {}, `لمن إصداره أقدم من ${[v.min.ios && "الآيفون " + v.min.ios, v.min.android && "أندرويد " + v.min.android].filter(Boolean).join("، ")}`)) : null,
+      showNotice ? h("div.ph-card.teal", {}, "📣 " + nt.text) : null,
+      h("div.ph-card", {}, h("b", {}, w("اليوم")), h("div", {}, w("دعاء اليوم")), h("div", {}, w("زيارة اليوم")), off("amal") ? null : h("div", {}, w("أعمال اليوم والليلة"))),
+      h("div.ph-tabs", {}, ...tabs.map((t) => h("span", {}, t))));
+  };
+  drawPhone();
+  const preview = h("div.card", {}, h("h2", {}, "معاينة الصفحة الرئيسية"),
+    h("p.hint", {}, "شكل تقريبي للصفحة الرئيسية بحسب ما نُشر: الأقسام والرسالة والمزايا والعبارات. اختر وقتاً لترى أثر ما جدولتَه. ما لم تنشره بعد لا يظهر هنا."),
+    h("div.row", {}, h("label.hint", {}, "كما ستكون في: "), pvWhen), pv);
+
   // Each card folds under its title, so the page is a short list; what is open stays open when the page is drawn again.
   S.cfgOpen ??= {};
-  const cards = [notice, hijri, features, defaults, minCard, hadithDay, tourCard, sections, occasionsCard(c), doorsCard(c)];
+  const cards = [preview, laterCard, notice, hijri, features, defaults, minCard, hadithDay, tourCard, wordsCard, sections, occasionsCard(c), doorsCard(c)];
   for (const card of cards) {
     const t = card.querySelector("h2"), k = t.textContent;
     card.classList.add("fold"); card.classList.toggle("shut", !S.cfgOpen[k]);
@@ -1031,18 +1110,48 @@ function drawConfig() {
 // The tour's steps and the app's own captions (ios/Tasmee3/Tour.swift), shown as the placeholder.
 const TOUR = [["chips", "الصفحة الرئيسية: الأقسام", "هذه أقسام النصوص: الأدعية والزيارات والمناجاة وغيرها. و«المفضلة» تجمع ما علّمته بالنجمة."], ["today", "الصفحة الرئيسية: بطاقة «اليوم»", "بطاقة «اليوم»: دعاء اليوم وزيارته، وأعمال هذا اليوم من الشهر الهجري."], ["row", "الصفحة الرئيسية: صف النص", "اضغط أي نص لتفتحه وتسمّعه من حفظك. وفي القائمة نجمة بجانب كل نص تضيفه إلى المفضلة، ومعها نسبة ما أتممته."], ["tab.quran", "الشريط: القرآن الكريم", "القرآن الكريم: سمّع السور أو الأجزاء."], ["tab.hadith", "الشريط: الروايات", "الروايات: احفظ روايات أهل البيت عليهم السلام وراجعها."], ["tab.quiz", "الشريط: اختبرني", "اختبرني: أسئلة من مواضع متفرقة مما تحفظ."], ["tab.settings", "الشريط: الإعدادات", "الإعدادات: حجم الخط والمظهر والإشعارات. ومنها تعيد هذه الجولة متى شئت."], ["mic", "القراءة: الميكروفون", "اضغط الميكروفون واقرأ من حفظك، فتظهر كل كلمة تنطقها صحيحة."], ["chip.peek", "القراءة: عرض النص", "هذا الزر يعرض النص كاملاً لتقرأه أو تراجعه قبل التسميع، ثم يخفيه."], ["chip.hint", "القراءة: تلميح", "«تلميح» يُظهر أول حرف من الكلمة التالية إذا نسيتها."], ["chip.range", "القراءة: النطاق", "«النطاق» لتسميع مقاطع محددة فقط، أو للبدء من موضع تختاره."], ["reveal", "القراءة: اكشف الكلمة", "«اكشف الكلمة» تُظهر الكلمة التالية إذا توقفت عندها."]];
 
-/** Publishes a change to published/config; the log says what. */
+/** [cfg] with every scheduled change (`later: [{from, set, what}]`) that is due at [at] laid over it, as the apps do. */
+function settled(cfg, at = Date.now()) {
+  const out = { ...cfg }, later = [...(cfg.later ?? [])].sort((a, b) => a.from - b.from);
+  for (const e of later) if (e.from <= at) for (const [k, v] of Object.entries(e.set ?? {})) { if (v === null) delete out[k]; else out[k] = v; }
+  out.later = later.filter((e) => e.from > at);
+  if (!out.later.length) delete out.later;
+  return out;
+}
+
+/** Publishes a change to published/config, now or at the time set in «النشر المجدول»; the log says what. */
 async function saveConfig(change, what) {
   try {
     await F.runTransaction(db, async (t) => {
       const ref = F.doc(db, "published", "config"), cur = await t.get(ref);
       const now = cur.exists() ? JSON.parse(cur.data().json) : { v: 0, notice: null, sections: null };
-      const next = { ...now, ...change, v: now.v + 1, at: Date.now() };
+      // What was scheduled and is now due becomes part of the config itself.
+      Object.assign(now, settled(now));
+      const at = S.cfgWhen ? new Date(S.cfgWhen).getTime() : 0;
+      const next = at > Date.now()
+        ? { ...now, later: [...(now.later ?? []), { from: at, set: change, what }], v: now.v + 1, at: Date.now() }
+        : { ...now, ...change, v: now.v + 1, at: Date.now() };
+      if (at > Date.now()) what = `${what} (مجدول: ${when(at)})`;
       t.set(ref, { json: JSON.stringify(next) });
       note(t, { what: "config", title: what, v: next.v, json: { fields: [[what, "", JSON.stringify(change).slice(0, 4000)]] } });
     });
     S.cfgDirty = false; S.cfgV = undefined;
-    toast("نُشر، ويظهر في التطبيقين عند فتحهما التالي");
+    toast(S.cfgWhen && new Date(S.cfgWhen).getTime() > Date.now() ? "حُفظ، ويبدأ في موعده" : "نُشر، ويظهر في التطبيقين عند فتحهما التالي");
+    S.cfgWhen = "";
+  } catch (e) { toast(explain(e)); }
+}
+
+/** Replaces what is scheduled (after one is cancelled). */
+async function saveLater(later, what) {
+  try {
+    await F.runTransaction(db, async (t) => {
+      const ref = F.doc(db, "published", "config"), now = JSON.parse((await t.get(ref)).data().json);
+      const next = { ...now, later, v: now.v + 1, at: Date.now() };
+      if (!later.length) delete next.later;
+      t.set(ref, { json: JSON.stringify(next) });
+      note(t, { what: "config", title: what, v: next.v, json: { fields: [[what, "", ""]] } });
+    });
+    toast("أُلغي");
   } catch (e) { toast(explain(e)); }
 }
 
@@ -1066,7 +1175,7 @@ function drawAccounts() {
     if (S.accounts === null) {
       S.accounts = undefined;
       stops.push(F.onSnapshot(F.collection(db, "helpers"),
-        (s) => { S.helpers = s.docs.map((d) => d.id); if (S.tab === "accounts" && S.accounts) drawAccounts(); }, (e) => toast(explain(e))));
+        (s) => { S.helpers = s.docs.map((d) => d.id); S.helperCan = Object.fromEntries(s.docs.map((d) => [d.id, d.data().can ?? null])); if (S.tab === "accounts" && S.accounts) drawAccounts(); }, (e) => toast(explain(e))));
       stops.push(F.onSnapshot(F.query(F.collection(db, "accounts"), F.orderBy("seen", "desc"), F.limit(MOST)),
         (s) => { S.accounts = s.docs.map((d) => ({ ...d.data(), id: d.id })); if (S.tab === "accounts") drawAccounts(); },
         (e) => { S.accounts = null; if (S.tab === "accounts") main.replaceChildren(h("p.empty.err", {}, explain(e))); }));
@@ -1076,7 +1185,15 @@ function drawAccounts() {
   if (!$("people")) main.replaceChildren(h("div.tiles", { id: "tiles" }), helpersCard(),
     h("input", { type: "search", placeholder: "ابحث بالبريد الإلكتروني", "aria-label": "بحث", value: S.whoQuery, oninput: (e) => { S.whoQuery = e.target.value; drawAccounts(); } }),
     h("div", { id: "people" }), h("p.hint", {}, "يظهر هنا من سجّل الدخول من الإصدار الأخير للتطبيق. من يستخدم التطبيق من دون حساب لا يُحسب."));
-  $("helpers").replaceChildren(...(S.helpers.length ? S.helpers.map((e) => h("div.row.helper", {}, h("bdi.grow", {}, e), h("button.bad", { onclick: () => dismiss(e) }, "سحب الصلاحية")))
+  $("helpers").replaceChildren(...(S.helpers.length ? S.helpers.map((e) => h("div.row.helper", { style: "flex-wrap:wrap" }, h("bdi.grow", {}, e),
+    ...PARTS.map(([k, name]) => h("label.hint", { style: "display:flex;gap:.3rem;align-items:center" },
+      h("input", { type: "checkbox", style: "width:auto;margin:0", checked: !S.helperCan?.[e] || S.helperCan[e].includes(k), onchange: async (ev) => {
+        const now = S.helperCan?.[e] ?? PARTS.map(([p]) => p);
+        const next = ev.target.checked ? [...new Set([...now, k])] : now.filter((p) => p !== k);
+        try { await F.updateDoc(F.doc(db, "helpers", e), { can: next }); toast("حُفظت صلاحيات المساعد"); }
+        catch (err) { ev.target.checked = !ev.target.checked; toast(explain(err)); }
+      } }), name)),
+    h("button.bad", { onclick: () => dismiss(e) }, "سحب الصلاحية")))
     : [h("p.hint", {}, "لم تُضف أحداً بعد.")]));
   const held = document.activeElement?.dataset?.who;
   $("tiles").replaceChildren(...Object.entries(GROUPS).map(([k, [label, about, has]]) => {
@@ -1105,7 +1222,7 @@ function helpersCard() {
   return h("form.card", { onsubmit: async (e) => { e.preventDefault(); if (await invite(input.value)) input.value = ""; }, noValidate: true },
     h("h2", {}, "المساعدون في لوحة التحكم"), h("div", { id: "helpers" }),
     h("div.row", { style: "margin-top:.8rem" }, h("div.grow", {}, input), h("button.main", { type: "submit" }, "إضافة مساعد")),
-    h("p.hint", {}, "يعدّل المساعد النصوص وينشرها ويعالج البلاغات. لا يرى الحسابات، ولا يضيف مساعدين."));
+    h("p.hint", {}, "اختر لكل مساعد ما يدخله من اللوحة: النصوص، البلاغات، أرشيف الروايات، إعدادات التطبيق. لا يرى أحد منهم الحسابات، ولا يضيف مساعدين."));
 }
 
 async function invite(typed) {

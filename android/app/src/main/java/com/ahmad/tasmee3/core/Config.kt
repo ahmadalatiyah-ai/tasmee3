@@ -25,7 +25,11 @@ class Config(val v: Int, val notice: Notice?, val sections: List<Sections.Sectio
     /** The narration the panel pinned for the day. */
     val hadithDay: HadithDay? = null,
     /** Tour captions the panel rewrote: step id → text. */
-    val tour: Map<String, String> = emptyMap()) {
+    val tour: Map<String, String> = emptyMap(),
+    /** The app's own wording replaced: what the app says → what the panel wants said. */
+    val words: Map<String, String> = emptyMap(),
+    /** When the first scheduled change still to come is due (ms): the stored config is to be parsed again then. */
+    val next: Long = Long.MAX_VALUE) {
     /** [until]: milliseconds since 1970; after it the daily rotation is back. */
     data class HadithDay(val title: String, val until: Long?)
     /** What a setting is for a reader who has not chosen it; null leaves the app's own. [look]: 0 auto, 1 light, 2 dark. */
@@ -70,12 +74,27 @@ class Config(val v: Int, val notice: Notice?, val sections: List<Sections.Sectio
             return titles[Math.floorMod(Math.floorDiv(now + zone.getOffset(now), 86_400_000L), titles.size.toLong()).toInt()]
         }
 
-        fun parse(json: String?): Config? = runCatching {
+        /**
+         * The config as it stands at [now]: each change the panel scheduled (`later: [{from, set}]`, `from` in ms)
+         * is laid over it once its time has come, in order; a null in `set` removes the key. The same as
+         * `merged` in ios/Tasmee3/Config.swift.
+         */
+        fun parse(json: String?, now: Long = System.currentTimeMillis()): Config? = runCatching {
             val o = JSONObject(json ?: return null)
+            var next = Long.MAX_VALUE
+            val later = o.optJSONArray("later")
+            (0 until (later?.length() ?: 0)).mapNotNull { later!!.optJSONObject(it) }
+                .filter { it.opt("from") is Number && it.optJSONObject("set") != null }
+                .sortedBy { it.getLong("from") }.forEach { e ->
+                    val from = e.getLong("from")
+                    if (from > now) { next = minOf(next, from); return@forEach }
+                    val set = e.getJSONObject("set")
+                    for (k in set.keys()) if (k != "v" && k != "later") { if (set.isNull(k)) o.remove(k) else o.put(k, set.get(k)) }
+                }
             val n = o.optJSONObject("notice")
             Config(o.getInt("v"),
                 n?.let { Notice(it.optString("text"), if (it.isNull("until") || !it.has("until")) null else it.getLong("until"), (it.opt("from") as? Number)?.toLong()) },
-                if (o.has("sections") && !o.isNull("sections")) Sections.parse(json) else null,
+                if (o.has("sections") && !o.isNull("sections")) Sections.parse(o.toString()) else null,
                 o.optInt("hijri", 0),
                 o.optJSONArray("occasions")?.let { Occasions.parse(it) },
                 runCatching { Doors.parse(o.optJSONObject("doors")) }.getOrNull(),
@@ -86,7 +105,9 @@ class Config(val v: Int, val notice: Notice?, val sections: List<Sections.Sectio
                 o.optJSONObject("min")?.optString("android")?.takeIf { it.isNotBlank() },
                 o.optJSONObject("min")?.optString("androidUrl")?.takeIf { it.startsWith("https://") },
                 o.optJSONObject("hadithDay")?.let { d -> d.optString("title").takeIf { it.isNotBlank() }?.let { HadithDay(it, (d.opt("until") as? Number)?.toLong()) } },
-                o.optJSONObject("tour")?.let { t -> t.keys().asSequence().associateWith { k -> t.optString(k) }.filterValues { it.isNotBlank() } }.orEmpty())
+                o.optJSONObject("tour")?.let { t -> t.keys().asSequence().associateWith { k -> t.optString(k) }.filterValues { it.isNotBlank() } }.orEmpty(),
+                o.optJSONObject("words")?.let { t -> t.keys().asSequence().associateWith { k -> t.optString(k) }.filterValues { it.isNotBlank() } }.orEmpty(),
+                next)
         }.getOrNull()
     }
 }
