@@ -13,7 +13,6 @@ struct ContentView: View {
     @State private var showAmal = false
     @State private var notice = Config.notice()
     @State private var occasion = Occasions.today()
-    @ObservedObject private var bar = BarState.shared
     @Namespace private var tabMark
     @State private var celebrating = false
     @State private var offerNotices = false
@@ -320,44 +319,49 @@ struct ContentView: View {
     /// Where the thumb reaches: the test, a new text, the settings. A floating glass bar that
     /// grows small while a list goes down, and whose mark slides to the tab chosen.
     private var bottomBar: some View {
-        let small = bar.compact
-        return HStack(spacing: 0) {
-            tab("النصوص", "book", on: !inHadith && !inQuran) {
+        // Only the bar watches its size: were this whole screen to, every change while a list
+        // scrolls would lay the list out again (it stuttered and showed blank).
+        BarShell { small in bar(small) }
+    }
+
+    private func bar(_ small: Bool) -> some View {
+        HStack(spacing: 0) {
+            tab(small, "النصوص", "book", on: !inHadith && !inQuran) {
                 if !inHadith || inQuran { query = ""; cat = "الكل"; sub = nil }
                 inHadith = false
             }
             if sections.contains(where: { $0.name == Self.quran }) {
-                tab(Self.quran, "book.closed", on: !inHadith && inQuran, tour: "tab.quran") {
+                tab(small, Self.quran, "book.closed", on: !inHadith && inQuran, tour: "tab.quran") {
                     query = ""; sub = nil; cat = Self.quran
                     inHadith = false
                 }
             }
             if Config.on("hadith") {
-                tab("الروايات", "quote.bubble", on: inHadith, tour: "tab.hadith") {
+                tab(small, "الروايات", "quote.bubble", on: inHadith, tour: "tab.hadith") {
                     if inHadith { hadithQuery = ""; hadithCat = "الكل" }
                     inHadith = true
                 }
             }
-            if Config.on("quiz") { tab("اختبرني", "questionmark.circle", tour: "tab.quiz") { speech.stop(); quiz = QuizStart(hadith: inHadith ? .test : nil, quran: !inHadith && inQuran) } }
-            tab("الإعدادات", "gearshape", tour: "tab.settings") { showSettings = true }
+            if Config.on("quiz") { tab(small, "اختبرني", "questionmark.circle", tour: "tab.quiz") { speech.stop(); quiz = QuizStart(hadith: inHadith ? .test : nil, quran: !inHadith && inQuran) } }
+            tab(small, "الإعدادات", "gearshape", tour: "tab.settings") { showSettings = true }
         }
         .padding(.horizontal, 6).padding(.vertical, small ? 3 : 6)
         .glass(Capsule())
         .padding(.horizontal, small ? 52 : 12).padding(.bottom, 4)
         .readable()
         .animation(.spring(response: 0.36, dampingFraction: 0.8), value: inHadith ? 2 : inQuran ? 1 : 0)
-        .onChange(of: inHadith) { _ in bar.compact = false }
-        .onChange(of: cat) { _ in bar.compact = false }
+        .onChange(of: inHadith) { _ in BarState.shared.compact = false }
+        .onChange(of: cat) { _ in BarState.shared.compact = false }
     }
 
-    private func tab(_ t: String, _ icon: String, on: Bool = false, tour: String? = nil, action: @escaping () -> Void) -> some View {
+    private func tab(_ small: Bool, _ t: String, _ icon: String, on: Bool = false, tour: String? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 2) {
-                Image(systemName: on ? icon + ".fill" : icon).font(.system(size: bar.compact ? 19 : 21)).frame(height: 26)
-                if !bar.compact { Text(t).font(.system(size: 11, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8) }
+                Image(systemName: on ? icon + ".fill" : icon).font(.system(size: small ? 19 : 21)).frame(height: 26)
+                if !small { Text(t).font(.system(size: 11, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8) }
             }
             .foregroundColor(on ? Theme.teal : Theme.soft)
-            .frame(maxWidth: .infinity, minHeight: bar.compact ? 44 : 50)
+            .frame(maxWidth: .infinity, minHeight: small ? 44 : 50)
             .background {
                 if on { Capsule().fill(Theme.teal.opacity(0.14)).matchedGeometryEffect(id: "tab", in: tabMark) }
             }

@@ -22,6 +22,13 @@ final class BarState: ObservableObject {
     @Published var compact = false
 }
 
+/// Draws the bottom bar, and is the only view that is drawn again when its size changes.
+struct BarShell<Content: View>: View {
+    @ObservedObject private var bar = BarState.shared
+    @ViewBuilder let content: (Bool) -> Content
+    var body: some View { content(bar.compact) }
+}
+
 private struct ScrollWatch: ViewModifier {
     /// Plain holder: the offset changes every frame and must not redraw the list.
     private final class Mark { var y: CGFloat? }
