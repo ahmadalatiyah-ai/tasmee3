@@ -8,7 +8,12 @@ enum Config {
         let text: String
         /// Milliseconds since 1970; shown until then. Nil: until it is taken down.
         var until: Double? = nil
+        /// Not shown before then.
+        var from: Double? = nil
     }
+    /// The oldest version still fit to use, and where a newer one is.
+    struct Min: Decodable { var ios: String? = nil; var iosUrl: String? = nil }
+    struct HadithDay: Decodable { let title: String; var until: Double? = nil }
     struct File: Decodable {
         let v: Int
         var notice: Notice? = nil
@@ -22,7 +27,13 @@ enum Config {
         /// The doors of the narrations as the panel arranged them.
         var doors: Doors? = nil
         /// Features the panel switched off: "quiz", "hadith", "amal", "occasions", "reports", "accounts".
+        /// A name alone is for both apps; "quiz@ios" is for this one only.
         var off: [String]? = nil
+        var min: Min? = nil
+        /// The narration the panel pinned as the day's.
+        var hadithDay: HadithDay? = nil
+        /// Captions of the tour by step id, in place of the app's own.
+        var tour: [String: String]? = nil
     }
     struct Doors: Decodable {
         struct Group: Decodable { let name: String; let cats: [String] }
@@ -39,7 +50,43 @@ enum Config {
         return try? JSONDecoder().decode(File.self, from: Data(s.utf8))
     }
 
-    static func on(_ feature: String) -> Bool { !(current?.off ?? []).contains(feature) }
+    static func on(_ feature: String) -> Bool {
+        let off = current?.off ?? []
+        return !off.contains(feature) && !off.contains(feature + "@ios")
+    }
+
+    /// True when version `mine` is below `min`: numbers between dots, a missing one is 0.
+    static func older(_ mine: String, than min: String) -> Bool {
+        let a = mine.split(separator: ".").map { Int($0) ?? 0 }, b = min.split(separator: ".").map { Int($0) ?? 0 }
+        for i in 0..<max(a.count, b.count) {
+            let x = i < a.count ? a[i] : 0, y = i < b.count ? b[i] : 0
+            if x != y { return x < y }
+        }
+        return false
+    }
+
+    /// Where to update from, when this version is older than the panel allows.
+    static var newer: (needed: Bool, url: URL?) {
+        guard let m = current?.min, let v = m.ios, !v.isEmpty, older(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "", than: v) else { return (false, nil) }
+        return (true, m.iosUrl.flatMap { $0.hasPrefix("https://") ? URL(string: $0) : nil })
+    }
+
+    /// The day's narration: the pinned one while it lasts, else one a day in turn.
+    static func hadithOfDay(_ all: [Hadith], now: Date = Date(), calendar: Calendar = .current) -> Hadith? {
+        if let p = current?.hadithDay, p.until.map({ now.timeIntervalSince1970 * 1000 <= $0 }) ?? true,
+           let h = all.first(where: { $0.title == p.title }) { return h }
+        guard !all.isEmpty else { return nil }
+        let day = Int((now.timeIntervalSince1970 + Double(calendar.timeZone.secondsFromGMT(for: now))) / 86400)
+        return all[day % all.count]
+    }
+
+    static func tour(_ steps: [TourStep]) -> [TourStep] {
+        guard let t = current?.tour else { return steps }
+        return steps.map { s in
+            let new = (t[s.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return new.isEmpty ? s : TourStep(id: s.id, text: new)
+        }
+    }
 
     /// The panel's `defaults` stand for a setting the reader has not chosen; his own choice wins.
     /// Anything unknown or out of range is left out. Call at start and when the config changes.
@@ -67,6 +114,7 @@ enum Config {
     static func notice(now: Date = Date()) -> Notice? {
         guard let n = current?.notice, !n.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         if let u = n.until, now.timeIntervalSince1970 * 1000 > u { return nil }
+        if let f = n.from, now.timeIntervalSince1970 * 1000 < f { return nil }
         if UserDefaults.standard.string(forKey: "noticeClosed") == n.text { return nil }
         return n
     }
@@ -80,6 +128,30 @@ enum Config {
         if new.v == current?.v { return false }
         UserDefaults.standard.set(json, forKey: key)
         return true
+    }
+}
+
+/// Shown while this version is older than the panel allows; it cannot be closed.
+struct UpdateCard: View {
+    let url: URL?
+    @Environment(\.openURL) private var open
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "arrow.down.circle.fill").font(.system(size: 17)).foregroundColor(Theme.gold).padding(.top, 1)
+                Text("يتوفر إصدار أحدث من التطبيق. حدّثه لتصلك الإصلاحات والمزايا الجديدة.").font(.system(size: 15)).foregroundColor(Theme.ink)
+                    .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+            }
+            if let url {
+                Button { open(url) } label: {
+                    Text("حدّث التطبيق").font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
+                        .frame(maxWidth: .infinity, minHeight: 44).background(RoundedRectangle(cornerRadius: 12).fill(Theme.teal))
+                }
+            }
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.tealBg))
+        .padding(.horizontal, 20)
     }
 }
 

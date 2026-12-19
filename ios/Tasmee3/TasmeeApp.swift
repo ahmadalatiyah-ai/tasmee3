@@ -9,6 +9,7 @@ struct TasmeeApp: App {
         Renames.migrate()
         Amal.migrate()
         Config.registerDefaults()
+        assert(Config.older("1.0", than: "1.0.1") && Config.older("1.9", than: "1.10") && !Config.older("2.0", than: "1.9") && !Config.older("1.0", than: "1.0") && !Config.older("1.0", than: "x"))
         // Kuwait, 20 Dec 2026: maghrib between 17:00 and 17:20 there (14:00–14:20 UTC).
         assert({ let t = Sun.maghrib(noon: 1797757200, lat: 29.33, lon: 47.98) ?? 0; return t > 1797775200 && t < 1797776400 }())
         assert(Config.defaults(#"{"defaults":{"fontSize":30,"showTashkeel":false,"appearance":"dark","textFont":"x","quranFont":"y","strict":true,"notifyMax":9}}"#).count == 4

@@ -167,6 +167,7 @@ fun HomeScreen(model: AppModel) {
             if (!searching && section != null && section.subs.size > 1) SubTabs(section, sub) { model.pickSub(it) }
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), model.homeList, contentPadding = PaddingValues(bottom = 130.dp)) {
                 val notice = model.notice
+                if (model.outdated && query.isEmpty() && cat == ALL) item("update") { UpdateCard(model.config?.updateUrl) }
                 if (notice != null && query.isEmpty() && cat == ALL) item("notice") { NoticeCard(notice.text) { model.closeNotice() } }
                 if (query.isEmpty() && cat == ALL) model.occasionToday?.let { o -> item("occasion") { OccasionCard(o) } }
                 if (todayKind != null) item("today") { TodayCard(model, todayKind) }
@@ -453,6 +454,18 @@ private fun QuranModes(byJuz: Boolean, onPick: (Boolean) -> Unit) {
 }
 
 /** The control panel's message at the top of the home screen; it can be closed. */
+@Composable
+private fun UpdateCard(url: String?) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp).fillMaxWidth()
+        .clip(RoundedCornerShape(16.dp)).background(Theme.tealBg).padding(14.dp), Arrangement.spacedBy(8.dp)) {
+        Text("يتوفر إصدار أحدث من التطبيق. حدّثه لتصلك الإصلاحات والمزايا الجديدة.", color = Theme.ink, fontSize = 15.sp, lineHeight = 22.sp)
+        if (url != null) androidx.compose.material3.TextButton({
+            runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+        }) { Text("حدّث التطبيق", color = Theme.teal, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+    }
+}
+
 @Composable
 private fun NoticeCard(text: String, onClose: () -> Unit) {
     Row(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp).fillMaxWidth()
