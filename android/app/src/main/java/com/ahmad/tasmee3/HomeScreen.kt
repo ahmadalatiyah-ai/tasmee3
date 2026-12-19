@@ -1,5 +1,17 @@
 package com.ahmad.tasmee3
 
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.animateContentSize
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -119,21 +131,39 @@ fun HomeScreen(model: AppModel) {
             }
         }
     }
+    // The row the tour points at.
+    val firstText = remember(rows) { rows.indexOfFirst { it.first is Sections.Row.Text } }
     val todayKind = if (searching || sub != null) null else if (cat == ALL) "all" else section?.today
     var deleting by remember { mutableStateOf<TextItem?>(null) }
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Column(Modifier.weight(1f).readable()) {
+    // The bar floats over the lists: small while a list is going down, whole again when it comes back up.
+    var compact by remember { mutableStateOf(false) }
+    val watch = remember {
+        object : NestedScrollConnection {
+            var run = 0f
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y == 0f) return Offset.Zero
+                if ((available.y < 0) != (run < 0)) run = 0f
+                run += available.y
+                if (run < -40f) compact = true else if (run > 40f) compact = false
+                return Offset.Zero
+            }
+        }
+    }
+    LaunchedEffect(model.inHadith, cat) { compact = false }
+    Box(Modifier.fillMaxSize().statusBarsPadding().nestedScroll(watch)) {
+        Column(Modifier.fillMaxSize().readable()) {
         Row(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Logo(38)
             Text(if (model.inHadith) "الروايات" else if (inQuran) QURAN else "تسميع", fontFamily = Theme.amiri, fontWeight = FontWeight.Bold, fontSize = 32.sp)
         }
         if (model.inHadith) HadithHome(model, Modifier.weight(1f)) else {
             SearchField(query, if (inQuran) "ابحث عن سورة أو جزء" else "ابحث عن دعاء أو زيارة", Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp)) { model.query = it }
-            if (inQuran) QuranModes(byJuz) { model.byJuz(it) } else Categories(cats, cat) { model.pick(it) }
+            if (inQuran) QuranModes(byJuz) { model.byJuz(it) } else Box(Modifier.tourTarget(model, "chips")) { Categories(cats, cat) { model.pick(it) } }
             if (!searching && section != null && section.subs.size > 1) SubTabs(section, sub) { model.pickSub(it) }
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), model.homeList, contentPadding = PaddingValues(bottom = 30.dp)) {
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), model.homeList, contentPadding = PaddingValues(bottom = 130.dp)) {
                 val notice = model.notice
                 if (notice != null && query.isEmpty() && cat == ALL) item("notice") { NoticeCard(notice.text) { model.closeNotice() } }
+                if (query.isEmpty() && cat == ALL) model.occasionToday?.let { o -> item("occasion") { OccasionCard(o) } }
                 if (todayKind != null) item("today") { TodayCard(model, todayKind) }
                 if (query.isEmpty()) item("continue") {
                     ContinueCard(model)
@@ -151,7 +181,7 @@ fun HomeScreen(model: AppModel) {
                             model.settings.folded = s.sorted().joinToString("\n")
                         } else Heading(r.text, r.small)
                         is Sections.Row.Text -> TextRow(model, r.item, fav = r.item.title in favs, showCat = searching || cat == FAVS || cat == MINE,
-                            short = !searching && cat != FAVS) { deleting = r.item }
+                            short = !searching && cat != FAVS, tour = i == firstText) { deleting = r.item }
                     }
                 }
                 if (shown.isEmpty() && texts.isNotEmpty()) item("none") {
@@ -160,7 +190,7 @@ fun HomeScreen(model: AppModel) {
             }
         }
         }
-        BottomBar(model)
+        BottomBar(model, compact, Modifier.align(Alignment.BottomCenter))
     }
     deleting?.let { t ->
         Confirm("هل تريد حذف «${t.title}»؟", "حذف", "لا يمكن استرجاعه بعد الحذف.", onYes = { model.delete(t) }, onDismiss = { deleting = null })
@@ -169,40 +199,50 @@ fun HomeScreen(model: AppModel) {
 
 /** Where the thumb reaches: the test, a new text, the settings. */
 @Composable
-private fun BottomBar(model: AppModel) {
-    Column(Modifier.fillMaxWidth().background(Theme.card)) {
-        HairLine()
-        Row(Modifier.navigationBarsPadding().readable().padding(vertical = 6.dp)) {
-            val inQuran = model.cat == QURAN
-            Tab("النصوص", R.drawable.ic_book, !model.inHadith && !inQuran) {
+private fun BottomBar(model: AppModel, compact: Boolean, modifier: Modifier) {
+    val inQuran = model.cat == QURAN
+    val count = if (model.sections.any { it.name == QURAN }) 5 else 4
+    val at = if (model.inHadith) count - 3 else if (inQuran) 1 else 0
+    val side by animateDpAsState(if (compact) 60.dp else 12.dp, spring(0.85f, Spring.StiffnessMediumLow), label = "bar")
+    Surface(modifier.navigationBarsPadding().readable().padding(start = side, end = side, bottom = 10.dp).fillMaxWidth(),
+        shape = CircleShape, color = Theme.card.copy(alpha = 0.96f), shadowElevation = 8.dp, border = BorderStroke(1.dp, Theme.line)) {
+        BoxWithConstraints(Modifier.padding(5.dp).animateContentSize()) {
+            val w = maxWidth / count
+            // The mark of the tab that is open slides to it.
+            val x by animateDpAsState(w * at, spring(0.8f, Spring.StiffnessMediumLow), label = "tab")
+            Box(Modifier.matchParentSize()) { Box(Modifier.offset(x = x).width(w).fillMaxHeight().background(Theme.tealBg, CircleShape)) }
+        Row {
+            Tab("النصوص", R.drawable.ic_book, !model.inHadith && !inQuran, compact) {
                 if (!model.inHadith || inQuran) { model.query = ""; model.pick(ALL) }
                 model.inHadith = false
             }
-            if (model.sections.any { it.name == QURAN }) Tab(QURAN, R.drawable.ic_quran, !model.inHadith && inQuran) {
+            if (model.sections.any { it.name == QURAN }) Tab(QURAN, R.drawable.ic_quran, !model.inHadith && inQuran, compact, Modifier.tourTarget(model, "tab.quran")) {
                 model.query = ""; model.pick(QURAN)
                 model.inHadith = false
             }
-            Tab("الروايات", R.drawable.ic_hadith, model.inHadith) {
+            Tab("الروايات", R.drawable.ic_hadith, model.inHadith, compact, Modifier.tourTarget(model, "tab.hadith")) {
                 if (model.inHadith) { model.hadithQuery = ""; model.pickHadith(ALL) }
                 model.inHadith = true
             }
-            Tab("اختبرني", R.drawable.ic_test, false) {
+            Tab("اختبرني", R.drawable.ic_test, false, compact, Modifier.tourTarget(model, "tab.quiz")) {
                 if (model.inHadith) model.openHadithQuiz(review = false) else if (model.texts.isNotEmpty()) model.openQuiz()
             }
-            Tab("الإعدادات", R.drawable.ic_settings, false) { model.show(Screen.SETTINGS) }
+            Tab("الإعدادات", R.drawable.ic_settings, false, compact, Modifier.tourTarget(model, "tab.settings")) { model.show(Screen.SETTINGS) }
+        }
         }
     }
 }
 
 @Composable
-private fun RowScope.Tab(text: String, icon: Int, on: Boolean, onClick: () -> Unit) {
+private fun RowScope.Tab(text: String, icon: Int, on: Boolean, compact: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val color = if (on) Theme.teal else Theme.sub
     Column(
-        Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = onClick).semantics { selected = on }.padding(vertical = 6.dp),
+        modifier.weight(1f).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { selected = on }.padding(vertical = if (compact) 10.dp else 6.dp),
         Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally,
     ) {
-        Icon(painterResource(icon), null, tint = color, modifier = Modifier.size(24.dp))
-        Text(text, color = color, fontSize = 11.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold)
+        // (Small, the bar has icons only: the icon then says which tab it is.)
+        Icon(painterResource(icon), if (compact) text else null, tint = color, modifier = Modifier.size(24.dp))
+        if (!compact) Text(text, color = color, fontSize = 11.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -237,16 +277,17 @@ fun Bar(part: Float, ground: Color, modifier: Modifier = Modifier, color: Color 
 }
 
 @Composable
-fun Categories(cats: List<String>, selected: String, onPick: (String) -> Unit) {
+fun Categories(cats: List<String>, selected: String, tail: @Composable () -> Unit = {}, onPick: (String) -> Unit) {
     val scroll = rememberScrollState()
     LaunchedEffect(selected) { if (selected == ALL) scroll.animateScrollTo(0) }
     Row(Modifier.horizontalScroll(scroll).padding(horizontal = 20.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
         for (c in cats) Chip(c, on = c == selected, icon = if (c == FAVS) painterResource(R.drawable.ic_star_on) else null) { onPick(c) }
+        tail()
     }
 }
 
 @Composable
-fun Chip(text: String, on: Boolean, horizontal: Int = 15, icon: Painter? = null, onClick: () -> Unit) {
+fun Chip(text: String, on: Boolean, horizontal: Int = 15, icon: Painter? = null, iconAfter: Boolean = false, onClick: () -> Unit) {
     Box(
         Modifier.height(38.dp).clip(CircleShape).background(if (on) Theme.ink else Theme.card)
             .border(1.dp, if (on) Color.Transparent else Theme.line, CircleShape)
@@ -256,21 +297,22 @@ fun Chip(text: String, on: Boolean, horizontal: Int = 15, icon: Painter? = null,
     ) {
         val color = if (on) Theme.bg else Theme.soft
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (icon != null) Icon(icon, null, tint = color, modifier = Modifier.size(16.dp))
+            if (icon != null && !iconAfter) Icon(icon, null, tint = color, modifier = Modifier.size(16.dp))
             TitleText(text, 13.5f, weight = FontWeight.SemiBold, ui = true, color = color)
+            if (icon != null && iconAfter) Icon(icon, null, tint = color, modifier = Modifier.size(16.dp))
         }
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TextRow(model: AppModel, t: TextItem, fav: Boolean, showCat: Boolean, short: Boolean, onDelete: () -> Unit) {
+private fun TextRow(model: AppModel, t: TextItem, fav: Boolean, showCat: Boolean, short: Boolean, tour: Boolean = false, onDelete: () -> Unit) {
     val mine = model.isMine(t)
     var menu by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf(false) }
     val total = model.wordCounts[t.title] ?: 0
     val p = model.progress.pos(t.title)
-    Column(Modifier.combinedClickable(onLongClick = if (mine) ({ menu = true }) else null) { model.open(t) }.padding(horizontal = 20.dp)) {
+    Column(Modifier.tourTarget(model, if (tour) "row" else null).combinedClickable(onLongClick = if (mine) ({ menu = true }) else null) { model.open(t) }.padding(horizontal = 20.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 66.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 // Under its Ma'sum's heading a title doesn't repeat his name.
@@ -351,12 +393,13 @@ private fun TodayCard(model: AppModel, kind: String) {
     var showAmal by remember { mutableStateOf(false) }
     if (showAmal) AmalSheet(model) { showAmal = false }
     if (items.isEmpty() && amal.isEmpty) return
-    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 12.dp).fillMaxWidth()
+    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 12.dp).fillMaxWidth().tourTarget(model, "today")
         .clip(RoundedCornerShape(18.dp)).background(Theme.card).border(1.dp, Theme.line, RoundedCornerShape(18.dp))
         .padding(horizontal = 16.dp, vertical = 12.dp)) {
         Text("اليوم " + Today.names().first, color = Theme.teal, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 4.dp))
         for ((label, t) in items) {
-            Row(Modifier.fillMaxWidth().clickable { model.open(t) }.padding(vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            // Lit by the tour in place of the list's first row, when that is below the screen.
+            Row(Modifier.fillMaxWidth().tourTarget(model, if (t == items.first().second) "row.alt" else null).clickable { model.open(t) }.padding(vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(label, color = Theme.sub, fontSize = 12.sp)
                     TitleText(t.title, 19f)

@@ -27,8 +27,8 @@ struct TasmeeApp: App {
                 if opening { Opening { opening = false } }
             }
             .environment(\.layoutDirection, .rightToLeft)
-            .onAppear { Look.saved.apply() }
-            .onChange(of: phase) { now in if now == .active { Outbox.shared.flush() } }
+            .onAppear { Occasions.applyLook() }
+            .onChange(of: phase) { now in if now == .active { Outbox.shared.flush(); Occasions.applyLook(); Notices.schedule() } }
         }
     }
 }

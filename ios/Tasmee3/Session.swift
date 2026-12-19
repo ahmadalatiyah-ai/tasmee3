@@ -107,7 +107,9 @@ final class Session: ObservableObject {
     @Published var pos = 0
     @Published var errs = 0
     @Published var rp: Int? = nil          // replay pointer (re-reading earlier words)
-    @Published var message = "اضغط الميكروفون وابدأ القراءة"
+    /// What the line under the text says while nothing is being read.
+    static let idle = "اضغط الميكروفون وابدأ القراءة"
+    @Published var message = Session.idle
     @Published var finished = false
     @Published var heardNow = ""            // raw text the recogniser last returned
     var log: [String] = []
@@ -254,7 +256,7 @@ final class Session: ObservableObject {
         errAt.removeAll(); errPos = -1; heardAtErr.removeAll()
         pos = 0; errs = 0; rp = nil; consumed = 0; finished = false; badAt = nil; recentAt = -1
         fresh = 0; freshPos = 0
-        message = "اضغط الميكروفون وابدأ القراءة"
+        message = Session.idle
         heardNow = ""
         onReset?()
     }
@@ -534,7 +536,7 @@ final class Session: ObservableObject {
         logEvent("بقيت حمراء ومضى القارئ: \(red.map { words[$0].txt }.joined(separator: " "))")
         // (What was heard so far is spent: the words heard wrong at the red word aren't for this one.)
         pos = p; freshPos = p; rp = nil; badAt = nil; consumed = lastList.count; fresh = consumed
-        message = "اضغط الميكروفون وابدأ القراءة"
+        message = Session.idle
         skipTrailingOptional(); checkFinish()
     }
 
@@ -967,7 +969,7 @@ final class Session: ObservableObject {
             errs = errsBeforeBad; errAt.remove(errPos)
             rp = nil; badAt = nil
             consumed = b + 1
-            message = "اضغط الميكروفون وابدأ القراءة"
+            message = Session.idle
             skipTrailingOptional(); checkFinish()
         } else if pos > 0, pos < words.count, words[pos].state == .bad, let b = badAt,
                   b > 0, b - 1 < list.count, words[pos - 1].state == .shown,
@@ -979,7 +981,7 @@ final class Session: ObservableObject {
             pos += 1
             rp = nil; badAt = nil
             consumed = b
-            message = "اضغط الميكروفون وابدأ القراءة"
+            message = Session.idle
             skipTrailingOptional(); checkFinish()
         } else if pos < words.count, words[pos].state == .bad, let b = badAt, b <= list.count {
             let stop = final ? list.count : list.count - 1
@@ -1000,7 +1002,7 @@ final class Session: ObservableObject {
                     pos += 1
                     rp = nil; badAt = nil
                     consumed = i + 1
-                    message = "اضغط الميكروفون وابدأ القراءة"
+                    message = Session.idle
                     skipTrailingOptional(); checkFinish()
                     break
                 }

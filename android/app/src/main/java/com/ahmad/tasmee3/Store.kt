@@ -153,6 +153,23 @@ class Settings(context: Context) {
     /** The narrations' opening page was passed once. */
     var hadithSeen by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }
 
+    // The notices and the occasions (the same names as the iPhone's).
+    var notifyOn by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }
+    var notifyOccasions by Kept(true, d::getBoolean) { k, v -> putBoolean(k, v) }
+    var notifyAmal by Kept(true, d::getBoolean) { k, v -> putBoolean(k, v) }
+    var notifyDaily by Kept(true, d::getBoolean) { k, v -> putBoolean(k, v) }
+    /** Minutes after midnight. */
+    var notifyDailyTime by Kept(480, d::getInt) { k, v -> putInt(k, v) }
+    var notifyMax by Kept(2, d::getInt) { k, v -> putInt(k, v) }
+    var occasionThemes by Kept(true, d::getBoolean) { k, v -> putBoolean(k, v) }
+    var tourHomeDone by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }
+    var tourReadingDone by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }
+    /** The Hijri day whose lights were shown, so they show once. */
+    var celebrated by Kept("", { k, def -> d.getString(k, def) ?: def }) { k, v -> putString(k, v) }
+
+    /** Days from Umm al-Qura: the control panel's, unless the reader chose otherwise. */
+    fun hijriOffset(config: com.ahmad.tasmee3.core.Config?) = hijriMode.let { if (it == "auto") config?.hijri ?: 0 else it.toIntOrNull() ?: 0 }
+
     private inner class Kept<T>(
         private val default: T,
         private val get: (String, T) -> T,

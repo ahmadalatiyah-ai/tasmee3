@@ -114,7 +114,17 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var config by mutableStateOf(Config.parse(prefs.getString("json", null)))
         private set
     /** Days from Umm al-Qura: the control panel's, unless the reader chose otherwise in the settings. */
-    val hijriOffset get() = settings.hijriMode.let { if (it == "auto") config?.hijri ?: 0 else it.toIntOrNull() ?: 0 }
+    val hijriOffset get() = settings.hijriOffset(config)
+    private val shippedOccasions = Reminders.shipped(app)
+    val occasions get() = config?.occasions ?: shippedOccasions
+    /** Looked at again each time the app comes back, so the day's card and look follow the date. */
+    var today by mutableStateOf(java.time.LocalDate.now())
+    /** The day of joy or sorrow it is, unless the reader turned their looks off. */
+    val occasionToday get() = if (!settings.occasionThemes) null else Amal.hijri(today, hijriOffset).let { h -> occasions.firstOrNull { it.kind != "amal" && it.m == h.m && it.d == h.d } }
+    /** Where the controls the tour points at are on the screen. */
+    val tourBounds = mutableStateMapOf<String, androidx.compose.ui.geometry.Rect>()
+    /** Sets the notices again: after the settings, the dates or the list of occasions change. */
+    fun remind() { viewModelScope.launch(Dispatchers.IO) { Reminders.schedule(getApplication()) } }
     var notice by mutableStateOf(config?.noticeNow(closed = prefs.getString("closed", null)))
         private set
     fun closeNotice() { notice?.let { prefs.edit().putString("closed", it.text).apply() }; notice = null }
@@ -130,7 +140,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val homeList = LazyListState()
 
     /** The narrations, beside the texts on the first screen. */
-    var hadiths by mutableStateOf(Hadiths.load(app))
+    private val shippedDoors = com.ahmad.tasmee3.core.Doors.groups(org.json.JSONObject(app.assets.open("hadithGroups.json").bufferedReader().use { it.readText() }).optJSONArray("groups")).orEmpty()
+    /** The narrations' doors in groups: the panel's, or the app's own. */
+    val doorGroups get() = config?.doors?.groups ?: shippedDoors
+    var hadiths by mutableStateOf(Hadiths.load(app).moved(config?.doors?.moved.orEmpty()))
         private set
     var inHadith by mutableStateOf(false)
     val hadithList = LazyListState()
@@ -199,13 +212,15 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun checkCatalog() {
         viewModelScope.launch {
             if (withContext(Dispatchers.IO) { catalog.update() }) { newList = true; showNewList() }
-            if (withContext(Dispatchers.IO) { Hadiths.update(getApplication()) }) hadiths = withContext(Dispatchers.IO) { Hadiths.load(getApplication()) }
+            if (withContext(Dispatchers.IO) { Hadiths.update(getApplication()) }) hadiths = withContext(Dispatchers.IO) { Hadiths.load(getApplication()) }.moved(config?.doors?.moved.orEmpty())
             val json = withContext(Dispatchers.IO) { Cloud.text("published/config", "json") }
             val new = Config.parse(json)
             if (json != null && new != null && new.v != config?.v) {
                 prefs.edit().putString("json", json).apply()
                 config = new
+                hadiths = withContext(Dispatchers.IO) { Hadiths.load(getApplication()) }.moved(new.doors?.moved.orEmpty())
                 notice = new.noticeNow(closed = prefs.getString("closed", null))
+                remind()
             }
         }
     }
@@ -235,7 +250,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun close() {
-        if (over == Screen.SETTINGS) applySettings()
+        if (over == Screen.SETTINGS) { applySettings(); remind() }
         if (over == Screen.RESULT) voice.stopPlaying()
         if (over == Screen.QUIZ) { speech.stop(); quiz?.clearVoices(); quiz = null; account.sync() }
         over = null

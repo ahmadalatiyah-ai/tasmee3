@@ -1,5 +1,14 @@
 package com.ahmad.tasmee3
 
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.semantics.heading
+import com.ahmad.tasmee3.core.Doors
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -64,6 +73,10 @@ class Hadith(val title: String, val cat: String, val by: String, val text: Strin
 
 /** [top]: why to learn forty, shown above the list with its own source. */
 class Hadiths(val top: Hadith, val all: List<Hadith>) {
+    /** With the narrations the panel put under another door ([doors]: title → door). */
+    fun moved(doors: Map<String, String>) = if (doors.isEmpty()) this else
+        Hadiths(top, all.map { h -> doors[h.title]?.takeIf { it.isNotBlank() }?.let { Hadith(h.title, it, h.by, h.text, h.src) } ?: h })
+
     companion object {
         fun parse(json: String): Hadiths {
             fun one(o: JSONObject) = Hadith(o.optString("title"), o.optString("cat"), o.getString("by"), o.getString("text"), o.getString("src"))
@@ -134,7 +147,8 @@ private fun Welcome(model: AppModel, modifier: Modifier, onPlan: () -> Unit) {
             Text("اختر أربعين رواية تحفظها واحدة بعد أخرى. ويذكّرك التطبيق بمراجعة ما حفظته كلما فتحت هذا القسم.",
                 color = Theme.soft, fontSize = 15.sp, lineHeight = 27.sp)
         }
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+        // (Clear of the floating bar.)
+        Column(Modifier.navigationBarsPadding().padding(bottom = 84.dp).padding(horizontal = 20.dp, vertical = 8.dp)) {
             BigButton("ابدأ حفظ أربعين حديثاً", Look.FILLED, Modifier.fillMaxWidth(), onClick = onPlan)
             TextButton({ model.settings.hadithSeen = true }, Modifier.fillMaxWidth()) {
                 Text("تصفّح الروايات أولاً", color = Theme.soft, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -150,13 +164,19 @@ private fun HadithList(model: AppModel, modifier: Modifier, planned: List<Hadith
     val plan = model.progress.hadith.plan
     val cat = model.hadithCat
     val query = AR.stripDiacritics(model.hadithQuery).trim()
-    val cats = listOfNotNull(ALL, if (plan != null) PLAN else null, if (known.isNotEmpty() || cat == LEARNT) LEARNT else null) + all.map { it.cat }.distinct()
+    val cats = listOfNotNull(ALL, if (plan != null) PLAN else null, if (known.isNotEmpty() || cat == LEARNT) LEARNT else null)
+    // The doors are many and will be more: one chip opens them all, and carries the name of the one chosen.
+    val inDoor = cat !in cats
+    var doors by remember { mutableStateOf(false) }
     val shown = when (cat) { ALL -> all; PLAN -> planned; LEARNT -> known; else -> all.filter { it.cat == cat } }
         .filter { query.isEmpty() || query in AR.stripDiacritics("${it.title} ${it.by} ${it.text} ${it.src}") }
     Column(modifier) {
         SearchField(model.hadithQuery, "ابحث في الروايات", Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp)) { model.hadithQuery = it }
-        Categories(cats, cat) { model.pickHadith(it) }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), model.hadithList, PaddingValues(start = 20.dp, end = 20.dp, bottom = 30.dp),
+        Categories(cats, cat, tail = {
+            Chip(if (inDoor) cat else "الأبواب", inDoor, icon = rememberVectorPainter(Icons.Filled.KeyboardArrowDown), iconAfter = true) { doors = true }
+        }) { model.pickHadith(it) }
+        if (doors) DoorsSheet(model, all, cat) { doors = false }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), model.hadithList, PaddingValues(start = 20.dp, end = 20.dp, bottom = 130.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (cat == ALL && query.isEmpty()) {
                 item("top") { TopCard(model.hadiths.top, plan != null, planned.size - left.size, planned.size, onPlan) }
@@ -299,6 +319,49 @@ private fun TickRow(on: Boolean, title: String, sub: String, text: Boolean, onCl
         Column(Modifier.weight(1f)) {
             if (text) Text(title, fontFamily = Theme.amiri, fontSize = 19.sp, lineHeight = 34.sp) else Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Text(sub, color = Theme.sub, fontSize = 12.5.sp, lineHeight = 17.sp)
+        }
+    }
+}
+
+/** Every door of the narrations, in a few groups, with a search: opened from the «الأبواب» chip. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DoorsSheet(model: AppModel, all: List<Hadith>, current: String, onDismiss: () -> Unit) {
+    var query by remember { mutableStateOf("") }
+    // (In the order the doors first come in the list.)
+    val counts = remember(all) { all.groupingBy { it.cat }.eachCount() }
+    val groups = model.doorGroups
+    val sections = remember(counts, query, groups) {
+        val q = AR.stripDiacritics(query).trim()
+        Doors.arrange(groups, counts.keys.filter { q.isEmpty() || q in AR.stripDiacritics(it) })
+    }
+    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Theme.sheet, contentColor = Theme.ink) {
+        Column(Modifier.navigationBarsPadding()) {
+            Text("الأبواب", color = Theme.ink, fontSize = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp).semantics { heading() })
+            SearchField(query, "ابحث عن باب", Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) { query = it }
+            LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
+                for (g in sections) {
+                    item("g·" + g.name) {
+                        Text(g.name, color = Theme.teal, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() })
+                    }
+                    items(g.cats, key = { g.name + "·" + it }) { door ->
+                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .clickable(role = Role.Button) { model.pickHadith(door); onDismiss() }.semantics { selected = door == current },
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(door, color = Theme.ink, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                            Text(arNum(counts[door] ?: 0), color = Theme.sub, fontSize = 13.sp)
+                            Icon(Icons.Filled.Check, null, tint = if (door == current) Theme.teal else Color.Transparent,
+                                modifier = Modifier.padding(start = 10.dp).size(18.dp))
+                        }
+                        HairLine()
+                    }
+                }
+                if (sections.isEmpty()) item("none") {
+                    Text("لا باب بهذا الاسم", color = Theme.sub, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 40.dp, bottom = 40.dp))
+                }
+            }
         }
     }
 }

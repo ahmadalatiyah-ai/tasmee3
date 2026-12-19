@@ -52,7 +52,7 @@ import kotlin.math.sin
 // The app's mark, its opening, and titles with honorifics; as in ios/Tasmee3/Look.swift.
 
 /** Eight-pointed star: two squares, one turned 45°. */
-private fun star(center: Offset, outer: Float): Path = Path().apply {
+fun star(center: Offset, outer: Float): Path = Path().apply {
     val inner = outer * cos(PI / 4) / cos(PI / 8)
     for (i in 0 until 16) {
         val a = i * PI / 8
