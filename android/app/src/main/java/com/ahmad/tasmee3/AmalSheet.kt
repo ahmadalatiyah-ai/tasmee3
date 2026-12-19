@@ -51,6 +51,9 @@ import androidx.compose.foundation.border
 import com.ahmad.tasmee3.core.Amal
 import com.ahmad.tasmee3.core.AmalItem
 import com.ahmad.tasmee3.core.TextItem
+import com.ahmad.tasmee3.core.Today
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import com.ahmad.tasmee3.core.arNum
 
 /** The a'mal of a day and its night, with a tick for each one done. */
@@ -71,7 +74,7 @@ fun AmalSheet(model: AppModel, onDismiss: () -> Unit) {
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Row(Modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClickLabel = "اختر شهراً ويوماً") { picking = !picking }
                         .padding(horizontal = 6.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
-                        Text("${a.day.text} ${arNum(a.day.y)}", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        Text("${Today.days[java.time.LocalDate.now().plusDays(shift.toLong()).dayOfWeek.value % 7]} ${a.day.text} ${arNum(a.day.y)}", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                         Icon(Icons.Filled.DateRange, null, tint = Theme.teal, modifier = Modifier.size(17.dp))
                     }
                     Text(if (shift == 0) "اليوم" else "العودة إلى اليوم", color = if (shift == 0) Theme.sub else Theme.teal,
@@ -80,6 +83,7 @@ fun AmalSheet(model: AppModel, onDismiss: () -> Unit) {
                 }
                 RoundButton(Icons.AutoMirrored.Filled.KeyboardArrowRight, "اليوم التالي") { shift += 1 }
             }
+            if (!picking) AmalProgress(a, set.amalDone)
             if (picking) AmalCalendar(model, a.day) { h -> shift = Amal.shift(h, model.hijriOffset); picking = false }
             else LazyColumn(Modifier.fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -89,7 +93,7 @@ fun AmalSheet(model: AppModel, onDismiss: () -> Unit) {
                 group("أعمال السحر في $month", a.sahar, a.day.key + "|sahar", model, onDismiss)
                 group("أعمال $month العامة", a.monthItems, a.day.key + "|month", model, onDismiss)
                 item {
-                    Text("من «حقيبة المؤمن»، مقابَلةً بـ«مفاتيح الجنان». التاريخ يتبع رؤية الهلال كما تُضبط في التطبيق، ويمكنك تعديله من الإعدادات.",
+                    Text("التاريخ يتبع رؤية الهلال كما تُضبط في التطبيق، ويمكنك تعديله من الإعدادات.",
                         color = Theme.sub, fontSize = 12.sp)
                 }
             }
@@ -109,6 +113,21 @@ private fun androidx.compose.foundation.lazy.LazyListScope.group(title: String, 
                 }
             }
         }
+    }
+}
+
+/** How much of what this day shows is ticked. */
+@Composable
+private fun AmalProgress(a: Amal.Day, doneList: String) {
+    val keys = listOf(a.nightItems to a.night.key + "|night", a.dayItems to a.day.key + "|day", a.sahar to a.day.key + "|sahar", a.monthItems to a.day.key + "|month")
+        .flatMap { (items, k) -> items.indices.map { "$k|$it" } }
+    if (keys.isEmpty()) return
+    val done = doneList.split("\n").toSet()
+    val n = keys.count { it in done }
+    Row(Modifier.fillMaxWidth().padding(bottom = 12.dp).clearAndSetSemantics { contentDescription = "أُنجز ${arNum(n)} من ${arNum(keys.size)}" },
+        Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        Bar(n.toFloat() / keys.size, Theme.raised, Modifier.weight(1f))
+        Text("${arNum(n * 100 / keys.size)}٪", color = Theme.teal, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -159,17 +178,24 @@ private fun AmalCalendar(model: AppModel, start: Amal.HDate, onPick: (Amal.HDate
     var y by remember { mutableIntStateOf(start.y) }
     var m by remember { mutableIntStateOf(start.m) }
     val today = Amal.hijri(java.time.LocalDate.now(), model.hijriOffset)
-    val cells = (1..12).map { -it } + listOf(0) + (1..Amal.length(y, m)).toList()
+    // The first of the month under its day of the week (0 is Sunday).
+    val lead = java.time.LocalDate.now().plusDays(Amal.shift(Amal.HDate(y, m, 1), model.hijriOffset).toLong()).dayOfWeek.value % 7
+    // Months below zero, a gap at 0, the days of the week from 100, the empty places from 200, then the days.
+    val cells = (1..12).map { -it } + listOf(0) + (100..106) + (200 until 200 + lead) + (1..Amal.length(y, m)).toList()
     Column(Modifier.fillMaxWidth().padding(bottom = 20.dp), Arrangement.spacedBy(14.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             RoundButton(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "السنة السابقة") { y -= 1 }
             Text("${arNum(y)} هـ", fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             RoundButton(Icons.AutoMirrored.Filled.KeyboardArrowRight, "السنة التالية") { y += 1 }
         }
-        LazyVerticalGrid(GridCells.Fixed(6), Modifier.fillMaxWidth().heightIn(max = 520.dp),
+        // 21 columns: three months or seven days across.
+        LazyVerticalGrid(GridCells.Fixed(21), Modifier.fillMaxWidth().heightIn(max = 520.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(cells, span = { c -> androidx.compose.foundation.lazy.grid.GridItemSpan(if (c < 0) 2 else if (c == 0) 6 else 1) }) { c ->
+            items(cells, span = { c -> androidx.compose.foundation.lazy.grid.GridItemSpan(if (c < 0) 7 else if (c == 0) 21 else 3) }) { c ->
                 when {
+                    c >= 200 -> Spacer(Modifier.height(1.dp))
+                    c >= 100 -> Text(Today.days[c - 100], color = Theme.sub, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                        softWrap = false, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     c < 0 -> {
                         val k = -c; val on = k == m
                         Box(Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(11.dp)).background(if (on) Theme.teal else Theme.card)

@@ -7,8 +7,7 @@ import java.time.chrono.HijrahDate
 import java.time.temporal.ChronoField
 
 /**
- * One of the a'mal of the Hijri months (amal.json, from Haqibat al-Mu'min, checked against
- * Mafatih al-Jinan). Most are done, not recited: they get a tick. One whose text is in the app
+ * One of the a'mal of the Hijri months (amal.json). Most are done, not recited: they get a tick. One whose text is in the app
  * ([open]) opens there to be recited.
  */
 data class AmalItem(val m: Int, val n: Int, val k: String, val title: String, val lines: List<String>, val open: String?)
