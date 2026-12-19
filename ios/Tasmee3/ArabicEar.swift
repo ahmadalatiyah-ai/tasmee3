@@ -11,7 +11,7 @@ import Tilawa
 final class ArabicEar {
     static let shared = ArabicEar()
 
-    static let file = "zipformer_p_arabic_v2.int8.onnx"
+    nonisolated static let file = "zipformer_p_arabic_v2.int8.onnx"
     nonisolated static var folder: URL { Bundle.main.bundleURL.appendingPathComponent("ArabicModel") }
     /// The model is in this build (it isn't in the public repository).
     nonisolated static var shipped: Bool { FileManager.default.fileExists(atPath: folder.appendingPathComponent(file).path) }
@@ -129,7 +129,4 @@ final class ArabicEar {
         reading?.exactInput = false
         reading = nil
     }
-
-    /// Following a recital now.
-    var following: Bool { feed != nil }
 }

@@ -1,10 +1,9 @@
 import Foundation
 
-/// On trial, for du'a and ziyarat: the letters an Arabic phoneme model hears (ArabicEar), cut into
-/// words for `Session`, which judges them as it judges Apple's. The model writes consonants as they
-/// were said, with no spaces: each stretch that is a word of the text near the reader's place is
-/// given as that word, and a stretch that is none of them as the letters heard, a word `Session`
-/// knows for none of the text's.
+/// On trial, for du'a and ziyarat: the letters an Arabic phoneme model hears (ArabicEar), made into
+/// words for `Session`. The model writes consonants as they were said, with no spaces: they are
+/// lined up against the sounds of the text around the reader's place, and each word of the text is
+/// given as itself when its sounds were heard, or as a word that is none of the text's when not.
 final class PhonemeFeed {
     /// One sound of a word of the text as it may be heard: `may` when it can go unsaid (the «ن» of a
     /// tanwin, a «ة» read as «ه» at a stop).
@@ -16,8 +15,18 @@ final class PhonemeFeed {
     var expected: (() -> Int)?
     var onWords: (([String], Bool) -> Void)?
     var onTaskStart: (() -> Void)?
+    /// `Session` is stopped at a word heard wrong.
+    var held: (() -> Bool)?
+    /// Not in strict recitation: the reader, stopped at a red word, who reads on right is let go on
+    /// (`onGoOn`: the word they are at, and the words gone past that were read).
+    var lenient = false
+    var onGoOn: ((Int, Set<Int>) -> Void)?
+    /// The reader began at this word, not at the one waited for (`Session.begin`).
+    var onBegin: ((Int) -> Void)?
+
     private(set) var log: [String] = []
     static var debug = false
+    private func note(_ line: @autoclosure () -> String) { if Self.debug { log.append(line()) } }
 
     /// Heard and not yet given as a word.
     private var buf: [Character] = []
@@ -29,9 +38,7 @@ final class PhonemeFeed {
 
     init(words: [Word]) {
         self.words = words
-        var s: [[Sound]] = []
-        for (i, w) in words.enumerated() { s.append(Self.sounds(w.txt, next: i + 1 < words.count ? words[i + 1].txt : nil)) }
-        sounds = s
+        sounds = words.indices.map { Self.sounds(words[$0].txt, next: $0 + 1 < words.count ? words[$0 + 1].txt : nil) }
     }
 
     // MARK: the text's words as they sound
@@ -77,7 +84,7 @@ final class PhonemeFeed {
         for (i, (c, tan)) in letters.enumerated() {
             if c == "ة" {
                 // «ة»: «ت» read on, «ه» or nothing at a stop.
-                if !tan { out.append(Sound(c: "ت", alt: "ه", may: i == letters.count - 1)) } else { out.append(Sound(c: "ت")) }
+                out.append(Sound(c: "ت", alt: tan ? nil : "ه", may: !tan && i == letters.count - 1))
             } else if let f = fold(c) {
                 if let l = out.last, l.c == f, !l.may { continue }
                 out.append(Sound(c: f))
@@ -115,12 +122,6 @@ final class PhonemeFeed {
 
     func finish() { drain(flush: true) }
 
-    /// `Session` is stopped at a word heard wrong.
-    var held: (() -> Bool)?
-    /// Not in strict recitation: the reader, stopped at a red word, who reads on right is let go on
-    /// (`onGoOn`: the word they are at, and the words gone past that were read).
-    var lenient = false
-    var onGoOn: ((Int, Set<Int>) -> Void)?
     /// What stands for a word that is none of the text's.
     static let wrong = Session.unheard
     /// Words left unread, the red one among them, that the reader may go on past.
@@ -185,7 +186,7 @@ final class PhonemeFeed {
         var err = [Int: Double](), end = [Int: Int](), start = [Int: Int](), okAt = [Bool](repeating: false, count: n)
         var i = top, j = m
         var pending = 0.0      // sounds heard that are none of the text's, since the last one that is
-        while i > nb, !(j == 0 && i <= nb) {
+        while i > nb {
             let w = own[i - 1]
             switch bk[i][j] {
             case 1:
@@ -208,13 +209,23 @@ final class PhonemeFeed {
         var out: [Judged] = []
         var carried = 0
         for w in list {
-            guard let last = own.lastIndex(of: w), last < top || (flush && last < top) else { break }
+            guard let last = own.lastIndex(of: w), last < top else { break }
             let hits = okAt[(last + 1)..<top].filter { $0 }.count
             let e = end[w] ?? carried
             carried = e
             out.append(Judged(word: w, right: !tooFar(err[w] ?? 0, weight(w)), done: flush || hits >= Self.after, heardStart: start[w], heardEnd: e))
         }
         return out
+    }
+
+    /// One more heard sound `h` laid against `ref`: `d[i]` is the least difference between what was
+    /// heard so far and the first `i` sounds of `ref` (a sound heard and not in the text costs one).
+    private static func step(_ d: inout [Double], _ ref: [Sound], _ h: Character) {
+        let prev = d
+        d[0] = prev[0] + 1
+        for i in 1...ref.count {
+            d[i] = min(prev[i - 1] + differ(ref[i - 1], h), prev[i] + 1, d[i - 1] + (ref[i - 1].may ? 0 : 1))
+        }
     }
 
     /// `heard` is, nearly sound for sound, a stretch of the text before word `p`.
@@ -224,19 +235,11 @@ final class PhonemeFeed {
         guard ref.count >= heard.count else { return false }
         // (All of `heard`, against any stretch of `ref`.)
         var d = [Double](repeating: 0, count: ref.count + 1)
-        for h in heard {
-            var prev = d
-            swap(&prev, &d)
-            d[0] = prev[0] + 1
-            for i in 1...ref.count {
-                d[i] = min(prev[i - 1] + Self.differ(ref[i - 1], h), prev[i] + 1, d[i - 1] + (ref[i - 1].may ? 0 : 1))
-            }
-        }
+        for h in heard { Self.step(&d, ref, h) }
         return (d.min() ?? 99) <= Double(heard.count) * 0.25
     }
 
-    /// The reader began at this word, not at the one waited for (`Session.begin`).
-    var onBegin: ((Int) -> Void)?
+    /// Words given right so far, and whether a beginning elsewhere was looked for.
     private var given = 0
     private var triedBegin = false
     static let beginSounds = 14
@@ -256,14 +259,7 @@ final class PhonemeFeed {
             // (All of `head` against the beginning of `ref`.)
             var d = [Double](repeating: 0, count: ref.count + 1)
             for i in 1...ref.count { d[i] = d[i - 1] + (ref[i - 1].may ? 0 : 1) }
-            for h in head {
-                var prev = d
-                swap(&prev, &d)
-                d[0] = prev[0] + 1
-                for i in 1...ref.count {
-                    d[i] = min(prev[i - 1] + Self.differ(ref[i - 1], h), prev[i] + 1, d[i - 1] + (ref[i - 1].may ? 0 : 1))
-                }
-            }
+            for h in head { Self.step(&d, ref, h) }
             let c = d[(head.count - 2)...].min() ?? 99
             if c < best.cost { second = best.cost; best = (c, q) } else if c < second { second = c }
         }
@@ -282,7 +278,7 @@ final class PhonemeFeed {
             let got = line(from: p, flush: flush)
             guard let first = got.first, first.word == p, first.done else { return }
             if first.right {
-                if Self.debug { log.append("«\(words[p].txt)» ← \(String(buf[0..<first.heardEnd]))") }
+                note("«\(words[p].txt)» ← \(String(buf[0..<first.heardEnd]))")
                 buf.removeFirst(first.heardEnd)
                 given += 1
                 give(words[p].n)
@@ -293,7 +289,7 @@ final class PhonemeFeed {
             let next = got.dropFirst().first { $0.right && $0.heardStart != nil && weight($0.word) >= 2 }
             let cut = next?.heardStart ?? (flush ? buf.count : 0)
             if cut >= 4, readAgain(Array(buf[0..<cut]), before: p) {
-                if Self.debug { log.append("أُعيدت قراءته: \(String(buf[0..<cut]))") }
+                note("أُعيدت قراءته: \(String(buf[0..<cut]))")
                 buf.removeFirst(cut)
                 continue
             }
@@ -304,35 +300,40 @@ final class PhonemeFeed {
                 triedBegin = true
                 if let q = elsewhere(after: p) {
                     onBegin?(q)
-                    if expected?() == q { if Self.debug { log.append("بدأ القارئ من «\(words[q].txt)» (\(q))") }; continue }
+                    if expected?() == q { note("بدأ القارئ من «\(words[q].txt)» (\(q))"); continue }
                 }
             }
             if !stopped {
-                if Self.debug { log.append("«\(words[p].txt)» ✗ سُمع \(String(buf.prefix(12)))") }
+                note("«\(words[p].txt)» ✗ سُمع \(String(buf.prefix(12)))")
                 give(Self.wrong)
                 guard held?() == true else { buf.removeFirst(min(buf.count, max(1, first.heardEnd))); continue }
                 if !lenient { buf = []; return }
                 continue
             }
-            // Stopped at `p`, the reader reads on: once two words after it are heard right, with
-            // few gone past unread, `Session` goes on to where they are.
             guard lenient else { if buf.count > 60 { buf.removeFirst(20) }; return }
-            let rest = got.dropFirst().prefix { $0.done }
-            guard let lastRight = rest.last(where: { $0.right }) else { return }
-            let upTo = rest.prefix { $0.word <= lastRight.word }
-            let read = Set(upTo.filter { $0.right }.map(\.word))
-            guard read.filter({ weight($0) >= 2 }).count >= 2, upTo.count - read.count + 1 <= Self.fill else { return }
-            onGoOn?(lastRight.word + 1, read)
-            guard let e = expected?(), e > p else { return }
-            if Self.debug { log.append("مضى القارئ إلى \(e)") }
-            buf.removeFirst(min(buf.count, lastRight.heardEnd))
+            guard goOn(past: p, got) else { return }
         }
+    }
+
+    /// Stopped at `p`, the reader reads on: once two words after it are heard right, with few gone
+    /// past unread, `Session` goes on to where they are. Whether it did.
+    private func goOn(past p: Int, _ got: [Judged]) -> Bool {
+        let rest = got.dropFirst().prefix { $0.done }
+        guard let lastRight = rest.last(where: { $0.right }) else { return false }
+        let upTo = rest.prefix { $0.word <= lastRight.word }
+        let read = Set(upTo.filter { $0.right }.map(\.word))
+        guard read.filter({ weight($0) >= 2 }).count >= 2, upTo.count - read.count + 1 <= Self.fill else { return false }
+        onGoOn?(lastRight.word + 1, read)
+        guard let e = expected?(), e > p else { return false }
+        note("مضى القارئ إلى \(e)")
+        buf.removeFirst(min(buf.count, lastRight.heardEnd))
+        return true
     }
 
     private func give(_ w: String) {
         if heard.isEmpty { onTaskStart?() }
         heard.append(w)
-        if Self.debug { log.append("→ \(w)") }
+        note("→ \(w)")
         onWords?(heard, false)
         if heard.count >= Self.taskWords { heard = [] }
     }

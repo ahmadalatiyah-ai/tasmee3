@@ -123,7 +123,8 @@ public final class ArabicPhonemes {
     private var offset = 0
     private var made = 0
     private var frames: [[Float]] = []
-    private var last = -1
+    /// The unit heard last: one that goes on is written once.
+    private var last: Int
 
     /// `folder` holds `model.json` and the model named in `file`.
     public init(folder: URL, file: String, threads: Int = 2) throws {
@@ -162,6 +163,7 @@ public final class ArabicPhonemes {
             for f in frames[0..<spec.frames] { x += f }
             frames.removeFirst(spec.step)
             var heard: [Int] = []
+            var pending: [(Int, Data)] = []
             try x.withUnsafeBytes { xb in
                 var feeds = [Tensor(name: spec.input, type: "float32", dims: [1, Int64(spec.frames), Int64(spec.bins)], bytes: xb)]
                 for (s, b) in zip(spec.states, states) { feeds.append(Tensor(name: s.name, type: s.type, dims: s.dims, bytes: UnsafeRawBufferPointer(b))) }
@@ -183,7 +185,6 @@ public final class ArabicPhonemes {
                 }
             }
             for (i, d) in pending { d.copyBytes(to: states[i]) }
-            pending = []
             for u in heard {
                 if u != last, u != spec.blank, u < spec.units.count { out += spec.units[u] }
                 last = u
@@ -191,5 +192,4 @@ public final class ArabicPhonemes {
         }
         return out
     }
-    private var pending: [(Int, Data)] = []
 }
