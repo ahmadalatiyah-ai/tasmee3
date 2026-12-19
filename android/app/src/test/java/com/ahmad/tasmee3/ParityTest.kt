@@ -48,7 +48,7 @@ class ParityTest {
                 steps++
             }
             val code = mapOf(WState.HIDDEN to 'h', WState.SHOWN to 's', WState.BAD to 'b', WState.SKIPPED to 'k', WState.MISSED to 'm')
-            assertEquals("states $n", c.getString("states"), s.words.map { code.getValue(it.state) }.joinToString(""))
+            assertEquals("states $n", c.getString("states"), s.words.map { if (it.state == WState.SHOWN && it.wrong) 'r' else code.getValue(it.state) }.joinToString(""))
             assertEquals("norms $n", c.getString("norms"), s.words.joinToString(" ") { it.n })
             assertEquals("gids $n", c.getJSONArray("gids").map { it }, s.words.map { it.gid })
             assertEquals("errAt $n", c.getJSONArray("errAt").map { it }, s.errAt.sorted())

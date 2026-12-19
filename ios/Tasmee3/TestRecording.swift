@@ -68,7 +68,7 @@ final class TestRecording {
         i["marked"] = s.words.map { w -> String in
             switch w.state {
             case .hidden: return "-"
-            case .shown: return w.revealed ? "revealed" : "ok"
+            case .shown: return w.revealed ? "revealed" : w.wrong ? "wrong" : "ok"
             case .bad: return "bad"
             case .skipped: return "skipped"
             case .missed: return "missed"

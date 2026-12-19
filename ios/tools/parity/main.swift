@@ -90,7 +90,7 @@ for _ in 0..<count {
     let code: [WState: String] = [.hidden: "h", .shown: "s", .bad: "b", .skipped: "k", .missed: "m"]
     let out: [String: Any] = [
         "title": t.title, "from": a, "to": b, "autoSkip": s.autoSkip, "strict": s.strict, "ops": ops, "trace": trace,
-        "states": s.words.map { code[$0.state]! }.joined(), "errAt": s.errAt.sorted(), "weak": s.weakIDs,
+        "states": s.words.map { $0.state == .shown && $0.wrong ? "r" : code[$0.state]! }.joined(), "errAt": s.errAt.sorted(), "weak": s.weakIDs,
         "weakSegs": s.weakSegs, "accuracy": s.accuracy ?? -1, "message": s.message, "log": s.log,
         "gids": s.words.map(\.gid), "norms": s.words.map(\.n).joined(separator: " "), "finished": s.finished,
     ]
