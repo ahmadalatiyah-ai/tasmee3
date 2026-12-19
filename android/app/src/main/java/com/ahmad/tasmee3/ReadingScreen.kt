@@ -156,15 +156,15 @@ fun ReadingScreen(model: AppModel, item: TextItem) {
                 }
             }
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp), Arrangement.spacedBy(5.dp)) {
-                Chip(if (model.peek) "إخفاء الكل" else "إظهار الكل", model.peek, 12, painterResource(R.drawable.ic_eye)) { model.peek = !model.peek }
-                Chip("تلميح", model.hint, 12) { model.hint = !model.hint }
+                Box(Modifier.tourTarget(model, "chip.peek")) { Chip(if (model.peek) "إخفاء الكل" else "إظهار الكل", model.peek, 12, painterResource(R.drawable.ic_eye)) { model.peek = !model.peek } }
+                Box(Modifier.tourTarget(model, "chip.hint")) { Chip("تلميح", model.hint, 12) { model.hint = !model.hint } }
                 Chip("اكشف الجملة", false, 12) { model.revealSentence() }
-                if (model.hadith == null) Chip("النطاق", model.range != null, 12) { ranging = true }
+                if (model.hadith == null) Box(Modifier.tourTarget(model, "chip.range")) { Chip("النطاق", model.range != null, 12) { ranging = true } }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 SideButton("إعادة", rememberVectorPainter(Icons.Filled.Refresh)) { model.startOver() }
-                MicButton(model.speech)
-                SideButton("اكشف الكلمة", painterResource(R.drawable.ic_eye)) { model.revealWord() }
+                Box(Modifier.tourTarget(model, "mic")) { MicButton(model.speech) }
+                Box(Modifier.tourTarget(model, "reveal")) { SideButton("اكشف الكلمة", painterResource(R.drawable.ic_eye)) { model.revealWord() } }
             }
         }
     }

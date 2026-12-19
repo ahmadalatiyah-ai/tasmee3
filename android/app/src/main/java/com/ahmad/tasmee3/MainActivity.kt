@@ -34,7 +34,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            val light = when (model.settings.look) { 1 -> true; 2 -> false; else -> !isSystemInDarkTheme() }
+            // A day of sorrow is dark, whatever look was chosen.
+            val light = if (model.occasionToday?.kind == "sorrow") false else when (model.settings.look) { 1 -> true; 2 -> false; else -> !isSystemInDarkTheme() }
             LaunchedEffect(light, model.opening) {
                 Theme.light = light
                 val bars = if (light && !model.opening) SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT) else SystemBarStyle.dark(Color.TRANSPARENT)
@@ -77,6 +78,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+                    if (!model.opening) { Celebration(model); Tours(model) }
                     if (model.opening) Opening { model.opening = false }
                 }
             }
@@ -85,6 +87,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        model.today = java.time.LocalDate.now()
+        model.remind()
         model.outbox.flush()
         model.checkCatalog()
         model.account.sync()

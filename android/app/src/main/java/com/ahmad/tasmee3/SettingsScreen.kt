@@ -19,7 +19,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -117,6 +126,39 @@ fun SettingsScreen(model: AppModel) {
                     }
                 }
             }
+            Section("الإشعارات والمناسبات") {
+                val context = LocalContext.current
+                var refused by remember { mutableStateOf(set.notifyOn && !Reminders.allowed(context)) }
+                val turnOn = rememberNoticesSwitch(model) { refused = !it }
+                var timing by remember { mutableStateOf(false) }
+                Card {
+                    ToggleRow("الإشعارات", if (refused) "غير مسموحة لهذا التطبيق. اسمح بها من إعدادات الجهاز ثم شغّلها هنا" else "يذكّرك التطبيق من الجهاز نفسه، دون إنترنت", set.notifyOn && !refused) {
+                        if (it) turnOn() else { set.notifyOn = false; refused = false }
+                    }
+                    if (set.notifyOn && !refused) {
+                        HairLine()
+                        ToggleRow("مناسبات أهل البيت عليهم السلام", "صباح يوم المناسبة", set.notifyOccasions) { set.notifyOccasions = it }
+                        HairLine()
+                        ToggleRow("ليالي الأعمال", "عصر اليوم الذي قبل الليلة", set.notifyAmal) { set.notifyAmal = it }
+                        HairLine()
+                        ToggleRow("دعاء اليوم", "تذكير يومي في الوقت الذي تختاره", set.notifyDaily) { set.notifyDaily = it }
+                        if (set.notifyDaily) {
+                            HairLine()
+                            Row(Modifier.fillMaxWidth().clickable { timing = true }.padding(horizontal = 16.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("وقت التذكير", Modifier.weight(1f), fontSize = 15.sp)
+                                val t = set.notifyDailyTime
+                                Text("${arNum((t / 60 + 11) % 12 + 1)}:${arNum(t % 60).padStart(2, '٠')} ${if (t < 720) "ص" else "م"}", color = Theme.teal, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+                if (set.notifyOn && !refused) {
+                    Text("أكثر ما يصلك في اليوم", color = Theme.sub, fontSize = 12.5.sp)
+                    Segments(noticeCounts, set.notifyMax) { set.notifyMax = it }
+                }
+                Card { ToggleRow("مظاهر المناسبات", "بطاقة في الصفحة الرئيسية يوم المناسبة، ومظهر داكن في أيام الحزن", set.occasionThemes) { set.occasionThemes = it } }
+                if (timing) TimeDialog(set.notifyDailyTime, onPick = { set.notifyDailyTime = it }) { timing = false }
+            }
             Section("التاريخ الهجري") {
                 val h = Amal.hijri(java.time.LocalDate.now(), model.hijriOffset)
                 Text("اليوم ${h.text} ${arNum(h.y)}. «تلقائي» يتبع رؤية الهلال كما تُضبط في التطبيق كل شهر، والباقي بتقويم أم القرى",
@@ -137,6 +179,8 @@ fun SettingsScreen(model: AppModel) {
             }
             Section("مساعدة") {
                 Card {
+                    LinkRow("إعادة الجولة التعريفية", Theme.teal) { set.tourHomeDone = false; set.tourReadingDone = false; model.close() }
+                    HairLine()
                     Help("كيف أبدأ التسميع؟", "اختر نصاً، ثم اضغط الميكروفون واقرأ من حفظك. تظهر كل كلمة تنطقها صحيحة. وإذا نسيت كلمة فاضغط «تلميح» ليظهر أول حرف منها، أو «اكشف الكلمة».")
                     HairLine()
                     Help("ما معنى الألوان؟", "لون الكتابة العادي: قراءة صحيحة. الأحمر: خطأ. البرتقالي: كلمة لم يسمعها التطبيق فتجاوزها. الرمادي: نص اختياري بين [ ]. الأصفر: كلمات أخطأت فيها من قبل.")
@@ -192,6 +236,23 @@ fun SettingsScreen(model: AppModel) {
                 }
             }
         }
+    }
+}
+
+/** «وقت التذكير»: the phone's own clock, in the app's colours. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TimeDialog(minutes: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
+    val state = rememberTimePickerState(minutes / 60, minutes % 60, android.text.format.DateFormat.is24HourFormat(LocalContext.current))
+    MaterialTheme(if (Theme.light) lightColorScheme(primary = Theme.teal) else darkColorScheme(primary = Theme.teal)) {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            containerColor = Theme.sheet, titleContentColor = Theme.ink,
+            title = { Text("وقت التذكير", fontSize = 18.sp, fontWeight = FontWeight.Bold) },
+            text = { TimePicker(state) },
+            confirmButton = { TextButton({ onPick(state.hour * 60 + state.minute); onDismiss() }) { Text("تم", color = Theme.teal, fontWeight = FontWeight.Bold) } },
+            dismissButton = { TextButton(onDismiss) { Text("إلغاء", color = Theme.soft) } },
+        )
     }
 }
 

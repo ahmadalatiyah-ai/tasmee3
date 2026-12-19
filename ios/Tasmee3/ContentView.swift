@@ -12,6 +12,10 @@ struct ContentView: View {
     @State private var showAdd = false
     @State private var showAmal = false
     @State private var notice = Config.notice()
+    @State private var occasion = Occasions.today()
+    @State private var celebrating = false
+    @State private var offerNotices = false
+    @Environment(\.accessibilityReduceMotion) private var still
     @State private var deleting: TextItem?
     @State private var wordCounts: [String: Int] = [:]
     @State private var current: TextItem?
@@ -73,11 +77,20 @@ struct ContentView: View {
                 .background(Theme.bg.ignoresSafeArea())
                 .transition(.move(edge: .leading))
             }
+            if celebrating { Celebration { celebrating = false } }
         }
         .foregroundColor(Theme.ink)
+        .tour(Tour.home, key: Tour.homeKey,
+              active: !reading && !inHadith && !showSettings && quiz == nil && cat == "الكل" && UserDefaults.standard.string(forKey: "openText") == nil) {
+            offerNotices = !UserDefaults.standard.bool(forKey: Notices.onKey)
+        }
+        .sheet(isPresented: $offerNotices) {
+            NoticesOffer { offerNotices = false }.presentationDetents([.fraction(0.72), .large])
+        }
         .onAppear(perform: setup)
+        .onAppear(perform: greet)
         .onChange(of: phase) { now in 
-            if now == .active { checkCatalog() }
+            if now == .active { checkCatalog(); greet() }
             if now != .inactive { account.sync() }
         }
         .onChange(of: reading) { on in
@@ -91,7 +104,7 @@ struct ContentView: View {
             newList = true
             showNewList()
         }
-        .sheet(isPresented: $showSettings, onDismiss: applySettings) {
+        .sheet(isPresented: $showSettings, onDismiss: { applySettings(); Notices.schedule(); greet() }) {
             SettingsView(useHints: $useHints, onDevice: $onDevice, autoSkip: $autoSkip, strict: $strict, session: session)
         }
         .fullScreenCover(item: $quiz, onDismiss: {
@@ -210,16 +223,18 @@ struct ContentView: View {
             .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
             .padding(.horizontal, 20)
             .padding(.top, 12)
-            if inQuran { quranModes.padding(.top, 12) } else { catTabs }
+            if inQuran { quranModes.padding(.top, 12) } else { catTabs.tourTarget("chips") }
             if !searching, let s = section, s.subs.count > 1 { subTabs(s) }
 
             let rows = folding(shown)
+            let firstText = rows.first { if case .text = $0.row { return true }; return false }?.id
             ScrollView {
                 VStack(spacing: 0) {
                     if query.isEmpty, cat == "الكل", let n = notice {
                         NoticeCard(notice: n) { Config.close(n); withAnimation { notice = nil } }.padding(.bottom, 12)
                     }
-                    if let k = todayKind { todayCard(k).id(hijriMode).padding(.bottom, 12) }
+                    if query.isEmpty, cat == "الكل", let o = occasion { OccasionCard(occasion: o).padding(.bottom, 12) }
+                    if let k = todayKind { todayCard(k).id(hijriMode).padding(.bottom, 12).tourTarget("today") }
                     if query.isEmpty { continueCard.padding(.bottom, 12) }
                     if cat == "نصوصي" {
                         Text("اضغط مطوّلاً على نص لنقله إلى تصنيف آخر أو حذفه")
@@ -233,7 +248,7 @@ struct ContentView: View {
                             switch r.row {
                             case .head(let h, let small): heading(h, small: small)
                             case .group(let g): groupHeading(g, key: r.id)
-                            case .text(let t): row(t)
+                            case .text(let t): row(t).tourTarget(r.id == firstText ? "row" : nil)
                             }
                         }
                     }
@@ -291,24 +306,24 @@ struct ContentView: View {
                 inHadith = false
             }
             if sections.contains(where: { $0.name == Self.quran }) {
-                tab(Self.quran, "book.closed", on: !inHadith && inQuran) {
+                tab(Self.quran, "book.closed", on: !inHadith && inQuran, tour: "tab.quran") {
                     query = ""; sub = nil; cat = Self.quran
                     inHadith = false
                 }
             }
-            tab("الروايات", "quote.bubble", on: inHadith) {
+            tab("الروايات", "quote.bubble", on: inHadith, tour: "tab.hadith") {
                 if inHadith { hadithQuery = ""; hadithCat = "الكل" }
                 inHadith = true
             }
-            tab("اختبرني", "questionmark.circle") { speech.stop(); quiz = QuizStart(hadith: inHadith ? .test : nil) }
-            tab("الإعدادات", "gearshape") { showSettings = true }
+            tab("اختبرني", "questionmark.circle", tour: "tab.quiz") { speech.stop(); quiz = QuizStart(hadith: inHadith ? .test : nil) }
+            tab("الإعدادات", "gearshape", tour: "tab.settings") { showSettings = true }
         }
         .padding(.top, 8).padding(.bottom, 2)
         .readable()
         .background(Theme.card.ignoresSafeArea().overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) })
     }
 
-    private func tab(_ t: String, _ icon: String, on: Bool = false, action: @escaping () -> Void) -> some View {
+    private func tab(_ t: String, _ icon: String, on: Bool = false, tour: String? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 3) {
                 Image(systemName: on ? icon + ".fill" : icon).font(.system(size: 21)).frame(height: 26)
@@ -319,6 +334,7 @@ struct ContentView: View {
             .contentShape(Rectangle())
         }
         .accessibilityAddTraits(on ? .isSelected : [])
+        .tourTarget(tour)
     }
 
     private var catTabs: some View {
@@ -461,6 +477,8 @@ struct ContentView: View {
                         .padding(.vertical, 8)
                         .contentShape(Rectangle())
                     }
+                    // The text the tour points at, when the list's first one is further down.
+                    .tourTarget(t.title == items.first?.1.title ? "row.alt" : nil)
                 }
                 if !amal.isEmpty {
                     Button { showAmal = true } label: {
@@ -686,7 +704,7 @@ struct ContentView: View {
         Task { @MainActor in
             if await Catalog.update() { newList = true; showNewList() }
             if await Hadiths.update() { refresh += 1 }
-            if await Config.update() { notice = Config.notice(); refresh += 1 }
+            if await Config.update() { notice = Config.notice(); refresh += 1; Notices.schedule(); greet() }
         }
     }
 
@@ -732,6 +750,19 @@ struct ContentView: View {
         if TilawaEar.duaEnabled && t.marks == nil { TilawaEar.shared.prepare(t) }
         else if TilawaEar.enabled && TilawaEar.quranRefs(t) != nil { TilawaEar.shared.prepare() }
         withAnimation(.easeInOut(duration: 0.25)) { reading = true }
+    }
+
+    /// The day's occasion: its card, the look, and the lights once on a day of joy.
+    private func greet() {
+        occasion = Occasions.today()
+        Occasions.applyLook()
+        // Not over the tour of the first opening.
+        guard let o = occasion, o.kind == "joy", !still, UserDefaults.standard.bool(forKey: Tour.homeKey) else { return }
+        let key = Amal.hijri(Date()).key
+        if UserDefaults.standard.string(forKey: "celebrated") != key {
+            UserDefaults.standard.set(key, forKey: "celebrated")
+            celebrating = true
+        }
     }
 
     private func applySettings() {

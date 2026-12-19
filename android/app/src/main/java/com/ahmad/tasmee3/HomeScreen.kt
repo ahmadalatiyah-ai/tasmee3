@@ -119,6 +119,8 @@ fun HomeScreen(model: AppModel) {
             }
         }
     }
+    // The row the tour points at.
+    val firstText = remember(rows) { rows.indexOfFirst { it.first is Sections.Row.Text } }
     val todayKind = if (searching || sub != null) null else if (cat == ALL) "all" else section?.today
     var deleting by remember { mutableStateOf<TextItem?>(null) }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -129,11 +131,12 @@ fun HomeScreen(model: AppModel) {
         }
         if (model.inHadith) HadithHome(model, Modifier.weight(1f)) else {
             SearchField(query, if (inQuran) "ابحث عن سورة أو جزء" else "ابحث عن دعاء أو زيارة", Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp)) { model.query = it }
-            if (inQuran) QuranModes(byJuz) { model.byJuz(it) } else Categories(cats, cat) { model.pick(it) }
+            if (inQuran) QuranModes(byJuz) { model.byJuz(it) } else Box(Modifier.tourTarget(model, "chips")) { Categories(cats, cat) { model.pick(it) } }
             if (!searching && section != null && section.subs.size > 1) SubTabs(section, sub) { model.pickSub(it) }
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), model.homeList, contentPadding = PaddingValues(bottom = 30.dp)) {
                 val notice = model.notice
                 if (notice != null && query.isEmpty() && cat == ALL) item("notice") { NoticeCard(notice.text) { model.closeNotice() } }
+                if (query.isEmpty() && cat == ALL) model.occasionToday?.let { o -> item("occasion") { OccasionCard(o) } }
                 if (todayKind != null) item("today") { TodayCard(model, todayKind) }
                 if (query.isEmpty()) item("continue") {
                     ContinueCard(model)
@@ -151,7 +154,7 @@ fun HomeScreen(model: AppModel) {
                             model.settings.folded = s.sorted().joinToString("\n")
                         } else Heading(r.text, r.small)
                         is Sections.Row.Text -> TextRow(model, r.item, fav = r.item.title in favs, showCat = searching || cat == FAVS || cat == MINE,
-                            short = !searching && cat != FAVS) { deleting = r.item }
+                            short = !searching && cat != FAVS, tour = i == firstText) { deleting = r.item }
                     }
                 }
                 if (shown.isEmpty() && texts.isNotEmpty()) item("none") {
@@ -178,27 +181,27 @@ private fun BottomBar(model: AppModel) {
                 if (!model.inHadith || inQuran) { model.query = ""; model.pick(ALL) }
                 model.inHadith = false
             }
-            if (model.sections.any { it.name == QURAN }) Tab(QURAN, R.drawable.ic_quran, !model.inHadith && inQuran) {
+            if (model.sections.any { it.name == QURAN }) Tab(QURAN, R.drawable.ic_quran, !model.inHadith && inQuran, Modifier.tourTarget(model, "tab.quran")) {
                 model.query = ""; model.pick(QURAN)
                 model.inHadith = false
             }
-            Tab("الروايات", R.drawable.ic_hadith, model.inHadith) {
+            Tab("الروايات", R.drawable.ic_hadith, model.inHadith, Modifier.tourTarget(model, "tab.hadith")) {
                 if (model.inHadith) { model.hadithQuery = ""; model.pickHadith(ALL) }
                 model.inHadith = true
             }
-            Tab("اختبرني", R.drawable.ic_test, false) {
+            Tab("اختبرني", R.drawable.ic_test, false, Modifier.tourTarget(model, "tab.quiz")) {
                 if (model.inHadith) model.openHadithQuiz(review = false) else if (model.texts.isNotEmpty()) model.openQuiz()
             }
-            Tab("الإعدادات", R.drawable.ic_settings, false) { model.show(Screen.SETTINGS) }
+            Tab("الإعدادات", R.drawable.ic_settings, false, Modifier.tourTarget(model, "tab.settings")) { model.show(Screen.SETTINGS) }
         }
     }
 }
 
 @Composable
-private fun RowScope.Tab(text: String, icon: Int, on: Boolean, onClick: () -> Unit) {
+private fun RowScope.Tab(text: String, icon: Int, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val color = if (on) Theme.teal else Theme.sub
     Column(
-        Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = onClick).semantics { selected = on }.padding(vertical = 6.dp),
+        modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = onClick).semantics { selected = on }.padding(vertical = 6.dp),
         Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally,
     ) {
         Icon(painterResource(icon), null, tint = color, modifier = Modifier.size(24.dp))
@@ -264,13 +267,13 @@ fun Chip(text: String, on: Boolean, horizontal: Int = 15, icon: Painter? = null,
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TextRow(model: AppModel, t: TextItem, fav: Boolean, showCat: Boolean, short: Boolean, onDelete: () -> Unit) {
+private fun TextRow(model: AppModel, t: TextItem, fav: Boolean, showCat: Boolean, short: Boolean, tour: Boolean = false, onDelete: () -> Unit) {
     val mine = model.isMine(t)
     var menu by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf(false) }
     val total = model.wordCounts[t.title] ?: 0
     val p = model.progress.pos(t.title)
-    Column(Modifier.combinedClickable(onLongClick = if (mine) ({ menu = true }) else null) { model.open(t) }.padding(horizontal = 20.dp)) {
+    Column(Modifier.tourTarget(model, if (tour) "row" else null).combinedClickable(onLongClick = if (mine) ({ menu = true }) else null) { model.open(t) }.padding(horizontal = 20.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 66.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 // Under its Ma'sum's heading a title doesn't repeat his name.
@@ -351,12 +354,13 @@ private fun TodayCard(model: AppModel, kind: String) {
     var showAmal by remember { mutableStateOf(false) }
     if (showAmal) AmalSheet(model) { showAmal = false }
     if (items.isEmpty() && amal.isEmpty) return
-    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 12.dp).fillMaxWidth()
+    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 12.dp).fillMaxWidth().tourTarget(model, "today")
         .clip(RoundedCornerShape(18.dp)).background(Theme.card).border(1.dp, Theme.line, RoundedCornerShape(18.dp))
         .padding(horizontal = 16.dp, vertical = 12.dp)) {
         Text("اليوم " + Today.names().first, color = Theme.teal, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 4.dp))
         for ((label, t) in items) {
-            Row(Modifier.fillMaxWidth().clickable { model.open(t) }.padding(vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            // Lit by the tour in place of the list's first row, when that is below the screen.
+            Row(Modifier.fillMaxWidth().tourTarget(model, if (t == items.first().second) "row.alt" else null).clickable { model.open(t) }.padding(vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(label, color = Theme.sub, fontSize = 12.sp)
                     TitleText(t.title, 19f)

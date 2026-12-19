@@ -59,6 +59,16 @@ struct SettingsView: View {
     @State private var forgetting = false
     @State private var learned = Session.HeardMemory.count
     @State private var copied = false
+    @AppStorage(Notices.onKey) private var notify = false
+    @AppStorage(Notices.occasionsKey) private var notifyOccasions = true
+    @AppStorage(Notices.amalKey) private var notifyAmal = true
+    @AppStorage(Notices.dailyKey) private var notifyDaily = true
+    @AppStorage(Notices.dailyTimeKey) private var notifyTime = 8 * 60
+    @AppStorage(Notices.maxKey) private var notifyMax = 2
+    @AppStorage(Occasions.themesKey) private var themes = true
+    @AppStorage(Tour.homeKey) private var tourHome = true
+    @AppStorage(Tour.readingKey) private var tourReading = true
+    @State private var refused = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -84,7 +94,7 @@ struct SettingsView: View {
                     section("المظهر") {
                         HStack(spacing: 6) {
                             ForEach(Look.allCases, id: \.self) { l in
-                                segButton(l.label, on: look == l.rawValue) { look = l.rawValue; l.apply() }
+                                segButton(l.label, on: look == l.rawValue) { look = l.rawValue; Occasions.applyLook() }
                             }
                         }
                         .padding(6)
@@ -149,6 +159,45 @@ struct SettingsView: View {
                             toggle("صوت عند الخطأ", "نغمة قصيرة عندما تخطئ في كلمة. لا تُسمع إذا كان الجهاز صامتاً", $errorTone)
                             divider
                             toggle("تسجيل قراءتك للمراجعة", "يبقى التسجيل في جهازك، ويُمسح عند بدء تسميع جديد", $keepVoice)
+                        }
+                        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
+                    }
+
+                    section("الإشعارات والمناسبات") {
+                        VStack(spacing: 0) {
+                            toggle("الإشعارات", refused ? "غير مسموحة لهذا التطبيق. اسمح بها من إعدادات الجهاز ثم شغّلها هنا" : "يذكّرك التطبيق من الجهاز نفسه، دون إنترنت",
+                                   Binding(get: { notify }, set: { on in
+                                       if on { Notices.enable { refused = !$0 } } else { notify = false }
+                                   }))
+                            if notify {
+                                divider
+                                toggle("مناسبات أهل البيت عليهم السلام", "صباح يوم المناسبة", $notifyOccasions)
+                                divider
+                                toggle("ليالي الأعمال", "عصر اليوم الذي قبل الليلة", $notifyAmal)
+                                divider
+                                toggle("دعاء اليوم", "تذكير يومي في الوقت الذي تختاره", $notifyDaily)
+                                if notifyDaily {
+                                    DatePicker("وقت التذكير", selection: Binding(
+                                        get: { Calendar.current.startOfDay(for: Date()).addingTimeInterval(Double(notifyTime) * 60) },
+                                        set: { let k = Calendar.current.dateComponents([.hour, .minute], from: $0); notifyTime = (k.hour ?? 8) * 60 + (k.minute ?? 0) }),
+                                               displayedComponents: .hourAndMinute)
+                                        .font(.system(size: 15)).tint(Theme.teal)
+                                        .padding(.horizontal, 16).frame(minHeight: 56)
+                                }
+                                divider
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Text("أكثر ما يصلك في اليوم").font(.system(size: 15))
+                                    HStack(spacing: 6) {
+                                        ForEach(1...3, id: \.self) { n in
+                                            segButton(n == 1 ? "إشعار واحد" : n == 2 ? "إشعاران" : "ثلاثة", on: notifyMax == n) { notifyMax = n }
+                                        }
+                                    }
+                                    .padding(4).background(RoundedRectangle(cornerRadius: 14).fill(Theme.box))
+                                }
+                                .padding(16)
+                            }
+                            divider
+                            toggle("مظاهر المناسبات", "بطاقة في الصفحة الرئيسية يوم المناسبة، ومظهر داكن في أيام الحزن", $themes)
                         }
                         .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
                     }
@@ -219,6 +268,9 @@ struct SettingsView: View {
                         }
                         .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
                     }
+
+                    Button { tourHome = false; tourReading = false; dismiss() } label: { linkRow("إعادة الجولة التعريفية", "sparkle.magnifyingglass") }
+                        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
 
                     section("متقدم") {
                         VStack(spacing: 0) {

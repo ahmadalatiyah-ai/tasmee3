@@ -5,7 +5,7 @@
 // published/current   { json }: the list the apps read — {v, at, items:[{id,title,cat,hash,old}]}
 // history/{v}         { v, json }: a copy of each published list, to go back to
 // published/hadith    { json }: narrations added to the apps from the archive (archive.json) — {v, at, items:[{title,cat,by,text,src}]}
-// published/config    { json }: what the apps show without a new version — {v, at, notice: {text, until}|null, sections: [...]|null}
+// published/config    { json }: what the apps show without a new version — {v, at, notice: {text, until}|null, sections: [...]|null, hijri, occasions: [{m, d, kind, title, body}]|null}
 // reports/{id}        sent by the apps
 // log/{id}            { at, by, name, what, id?, title?, v?, json? }: every change made here and who made it
 // helpers/{email}     who the head let in: everything here but the accounts and the helpers
@@ -716,17 +716,65 @@ async function shippedSections() {
   return S.shipped;
 }
 
+/** The occasions the app came with (the same file the apps are built with). */
+async function shippedOccasions() {
+  if (!S.shippedOcc) {
+    const r = await fetch("../ios/Tasmee3/occasions.json", { cache: "no-cache" });
+    if (!r.ok) throw { say: "تعذّر تحميل قائمة المناسبات." };
+    S.shippedOcc = (await r.json()).items;
+  }
+  return S.shippedOcc;
+}
+
+const HMONTHS = ["محرم", "صفر", "ربيع الأول", "ربيع الآخر", "جمادى الأولى", "جمادى الآخرة", "رجب", "شعبان", "شهر رمضان", "شوال", "ذو القعدة", "ذو الحجة"];
+
+/** The occasions of the Hijri year: the card each shows on its day, and the notice it sends. */
+function occasionsCard(c) {
+  const list = S.cfgOcc;
+  const state = h("span.grow.hint");
+  const mark = () => { state.textContent = S.cfgOccDirty ? "تغييرات لم تُنشر بعد" : (c.occasions ? "المعروض هو ما نُشر" : "المعروض هو قائمة التطبيق الأصلية"); };
+  const touch = () => { S.cfgOccDirty = true; mark(); };
+  mark();
+  const rows = list.map((o, i) => h("div", { style: "padding:.6rem 0;border-top:1px solid var(--line)" },
+    h("div.row", { style: "flex-wrap:wrap;gap:.4rem" },
+      h("input", { type: "number", min: 1, max: 30, value: o.d, style: "width:4.2rem", "aria-label": "اليوم", oninput: (e) => { o.d = +e.target.value; touch(); } }),
+      h("select", { style: "width:auto", "aria-label": "الشهر", onchange: (e) => { o.m = +e.target.value; touch(); } },
+        ...HMONTHS.map((n, k) => h("option", { value: k + 1, selected: o.m === k + 1 }, n))),
+      h("select", { style: "width:auto", "aria-label": "النوع", onchange: (e) => { o.kind = e.target.value; touch(); } },
+        ...[["joy", "فرح (ولادة أو عيد)"], ["sorrow", "حزن (شهادة أو وفاة)"], ["amal", "ليلة أعمال (تذكير قبلها)"]].map(([v, n]) => h("option", { value: v, selected: o.kind === v }, n))),
+      h("span.grow"),
+      h("button.bad", { "aria-label": "احذف المناسبة", onclick: () => { list.splice(i, 1); S.cfgOccDirty = true; drawConfig(); } }, "حذف")),
+    h("input", { value: o.title, maxlength: 120, placeholder: "العنوان، مثل: ذكرى ولادة الإمام الحسين عليه السلام", style: "margin-top:.4rem", "aria-label": "العنوان", oninput: (e) => { o.title = e.target.value; touch(); } }),
+    h("textarea", { rows: 2, maxlength: 400, placeholder: "النص تحت العنوان، مثل: أسعد الله أيامكم…", style: "margin-top:.4rem", "aria-label": "النص", value: o.body ?? "", oninput: (e) => { o.body = e.target.value; touch(); } })));
+  return h("div.card", {}, h("h2", {}, "المناسبات والإشعارات"),
+    h("p.hint", {}, "لكل مناسبة تاريخها الهجري. الفرح والحزن: بطاقة في أعلى الصفحة الرئيسية يوم المناسبة، وإشعار في التاسعة صباحاً لمن فعّل الإشعارات. ليلة الأعمال: اكتب تاريخ الليلة نفسها، ويصل التذكير عصر اليوم الذي قبلها. العنوان والنص هما ما يظهر في الإشعار والبطاقة كما تكتبهما."),
+    h("div.row", {}, h("button", { onclick: () => { list.unshift({ m: 1, d: 1, kind: "joy", title: "", body: "" }); S.cfgOccDirty = true; drawConfig(); } }, "أضف مناسبة")),
+    ...rows,
+    h("div.row", { style: "margin-top:.8rem" }, state,
+      c.occasions ? h("button.bad", { onclick: () => saveConfig({ occasions: null }, "العودة إلى قائمة المناسبات الأصلية") }, "العودة إلى الأصل") : null,
+      h("button.go", { disabled: !S.cfgOccDirty && !!c.occasions, onclick: () => {
+        if (list.some((o) => !o.title.trim())) return toast("لكل مناسبة عنوان");
+        if (list.some((o) => !(o.d >= 1 && o.d <= 30))) return toast("اليوم بين ١ و٣٠");
+        const out = list.map((o) => ({ m: o.m, d: o.d, kind: o.kind, title: o.title.trim(), body: (o.body ?? "").trim() })).sort((a, b) => a.m - b.m || a.d - b.d);
+        saveConfig({ occasions: out }, "نشر قائمة المناسبات");
+      } }, "انشر المناسبات")));
+}
+
 function drawConfig() {
   const c = S.config;
   if (S.cfgSections === undefined || S.cfgV !== c.v) {
     // What is being changed here stays until it is published or dropped, unless someone else publishes first.
-    if (S.cfgV !== undefined && S.cfgV !== c.v && S.cfgDirty) toast("نشر غيرك إعدادات جديدة، فأُعيد عرض ما نُشر.");
+    if (S.cfgV !== undefined && S.cfgV !== c.v && (S.cfgDirty || S.cfgOccDirty)) toast("نشر غيرك إعدادات جديدة، فأُعيد عرض ما نُشر.");
     S.cfgV = c.v; S.cfgDirty = false; S.cfgSections = c.sections ? structuredClone(c.sections) : null;
+    S.cfgOccDirty = false; S.cfgOcc = c.occasions ? structuredClone(c.occasions) : null;
     S.cfgText = undefined; S.cfgUntil = undefined;
   }
-  if (S.cfgSections === null) {
+  if (S.cfgSections === null || S.cfgOcc === null) {
     $("main").replaceChildren(h("p.wait", {}, "جارٍ التحميل…"));
-    shippedSections().then((s) => { if (S.cfgSections === null) { S.cfgSections = structuredClone(s); S.cfgFromApp = true; } if (S.tab === "app") drawConfig(); })
+    Promise.all([shippedSections(), shippedOccasions()]).then(([s, o]) => {
+      if (S.cfgSections === null) { S.cfgSections = structuredClone(s); S.cfgFromApp = true; }
+      if (S.cfgOcc === null) S.cfgOcc = structuredClone(o);
+      if (S.tab === "app") drawConfig(); })
       .catch((e) => { if (S.tab === "app") $("main").replaceChildren(h("p.empty.err", {}, explain(e))); });
     return;
   }
@@ -777,7 +825,7 @@ function drawConfig() {
         if (list.some((s) => !s.name.trim())) return toast("لكل قسم اسم");
         saveConfig({ sections: list.map((s) => ({ ...s, name: s.name.trim() })) }, "نشر ترتيب الأقسام");
       } }, "انشر الأقسام")));
-  $("main").replaceChildren(h("p.hint", {}, c.v ? `الإصدار ${num(c.v)}${c.at ? " · " + when(c.at) : ""}` : "لم يُنشر شيء من هنا بعد."), notice, hijri, sections);
+  $("main").replaceChildren(h("p.hint", {}, c.v ? `الإصدار ${num(c.v)}${c.at ? " · " + when(c.at) : ""}` : "لم يُنشر شيء من هنا بعد."), notice, hijri, sections, occasionsCard(c));
 }
 
 /** Publishes a change to published/config; the log says what. */
