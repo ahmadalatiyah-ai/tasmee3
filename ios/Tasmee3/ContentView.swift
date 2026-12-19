@@ -58,7 +58,9 @@ struct ContentView: View {
             Theme.bg.ignoresSafeArea()
             // The lists stay underneath while reading, so coming back finds them where they were left.
             VStack(spacing: 0) {
-                Group {
+                // One container, so both lists share the one bar below and its mark can slide
+                // (a Group would give each list a bar of its own).
+                ZStack {
                     if inHadith {
                         HadithView(refresh: refresh, query: $hadithQuery, cat: $hadithCat,
                                    onTest: { speech.stop(); quiz = QuizStart(hadith: $0) },

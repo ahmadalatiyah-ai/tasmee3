@@ -874,6 +874,11 @@ private struct SurahPicker: View {
             HStack {
                 Text(chosen.isEmpty ? "اختر السور والأجزاء" : "المختار: \(arNum(chosen.count))").font(.system(size: 20, weight: .bold))
                 Spacer()
+                if !chosen.isEmpty {
+                    Button("مسح الكل") { chosen.removeAll() }
+                        .font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.red)
+                        .padding(.horizontal, 10).frame(minHeight: 44)
+                }
                 Button("تم") { onDone((ajza + surahs).filter(chosen.contains)); dismiss() }
                     .font(.system(size: 15, weight: .bold)).foregroundColor(Theme.bg)
                     .padding(.horizontal, 18).frame(minHeight: 44).background(Capsule().fill(Theme.ink))
