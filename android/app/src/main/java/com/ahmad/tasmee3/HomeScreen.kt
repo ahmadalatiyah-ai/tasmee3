@@ -84,9 +84,12 @@ fun HomeScreen(model: AppModel) {
     val texts = model.texts
     val sub = model.sub
     val sections = remember(texts) { model.sections }
-    val cats = remember(sections) {
-        listOf(ALL, FAVS) + (if (model.userTexts.isEmpty()) emptyList() else listOf(MINE)) + sections.map { it.name }.filter { it != QURAN }
+    val mineOn = model.mineOn
+    val cats = remember(sections, mineOn) {
+        listOf(ALL, FAVS) + (if (mineOn) listOf(MINE) else emptyList()) + sections.map { it.name }.filter { it != QURAN }
     }
+    // The panel took «نصوصي» away while it was open.
+    if (!mineOn && cat == MINE) LaunchedEffect(Unit) { model.pick(ALL) }
     // The Qur'an has its own place in the bottom bar, not among the sections above the list.
     val inQuran = cat == QURAN
     val section = sections.firstOrNull { it.name == cat }
@@ -168,8 +171,13 @@ fun HomeScreen(model: AppModel) {
                 if (query.isEmpty()) item("continue") {
                     ContinueCard(model)
                 }
-                if (cat == MINE) item("mine") {
-                    Text("اضغط مطوّلاً على نص لنقله إلى تصنيف آخر أو حذفه", color = Theme.sub, fontSize = 12.5.sp, modifier = Modifier.padding(horizontal = 20.dp))
+                if (cat == MINE && query.isEmpty()) item("mine") {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), Arrangement.spacedBy(10.dp)) {
+                        if (model.userTexts.isEmpty()) Text("لم تضف نصاً بعد. أضف دعاءً أو نصاً تحفظه وسمّعه كغيره.", color = Theme.sub, fontSize = 14.5.sp, lineHeight = 24.sp,
+                            modifier = Modifier.padding(top = 18.dp))
+                        BigButton("أضف نصاً", Look.FILLED, Modifier.fillMaxWidth()) { model.show(Screen.ADD) }
+                        if (model.userTexts.isNotEmpty()) Text("اضغط مطوّلاً على نص لنقله إلى تصنيف آخر أو حذفه", color = Theme.sub, fontSize = 12.5.sp)
+                    }
                 }
                 // A heading can repeat («العامة» under the du'as and the ziyarat).
                 items(rows.size, key = { i -> rows[i].let { (r, k) -> if (r is Sections.Row.Text) r.item.title else k ?: "h$i" } }) { i ->
@@ -184,7 +192,7 @@ fun HomeScreen(model: AppModel) {
                             short = !searching && cat != FAVS, tour = i == firstText) { deleting = r.item }
                     }
                 }
-                if (shown.isEmpty() && texts.isNotEmpty()) item("none") {
+                if (shown.isEmpty() && texts.isNotEmpty() && !(cat == MINE && query.isEmpty())) item("none") {
                     Box(Modifier.fillMaxWidth().padding(top = 40.dp), Alignment.Center) { Text(if (cat == FAVS && query.isEmpty()) "اضغط النجمة بجانب أي نص لتجده هنا" else "لا يوجد نص بهذا الاسم", color = Theme.sub) }
                 }
             }
@@ -347,8 +355,6 @@ private fun TextRow(model: AppModel, t: TextItem, fav: Boolean, showCat: Boolean
         PickList("انقل إلى", cats, cats.indexOf(t.cat), onPick = { model.move(t, cats[it]) }, onDismiss = { moving = false })
     }
 }
-
-private const val QURAN = "القرآن الكريم"
 
 /** The sub-sections of a section, smaller than the sections above them. */
 @Composable

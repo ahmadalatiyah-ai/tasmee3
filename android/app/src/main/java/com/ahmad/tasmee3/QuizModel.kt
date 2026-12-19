@@ -21,9 +21,35 @@ import kotlinx.coroutines.withContext
 enum class HadithTest { TEST, REVIEW }
 
 /** «اختبرني»: the start of a random passage is shown and the reader goes on from memory. */
-class QuizModel(private val app: AppModel, text: TextItem?, range: IntRange?, val hadith: HadithTest? = null) {
+/** [quran]: about the Qur'an, by ayah; the other texts have their own test, without it. */
+class QuizModel(private val app: AppModel, text: TextItem?, range: IntRange?, val hadith: HadithTest? = null, val quran: Boolean = false) {
     enum class Phase { SETUP, ASKING, RESULT }
     enum class Source { ONE, DONE, WEAK }
+    /** What a test about the Qur'an covers; kept by its place (Settings.quizScope), [NOW] aside. */
+    enum class Scope { AMMA, JUZ, SURAHS, NOW }
+
+    /** What this test may ask about. */
+    val texts = app.texts.filter { (it.cat == QURAN) == quran }
+    val surahs = if (quran) texts.filter { it.part == 0 } else emptyList()
+    /** The text being read, when the test was opened from it. */
+    val reading = text.takeIf { quran }
+    var scope by mutableStateOf(if (reading != null) Scope.NOW else Scope.entries[app.settings.quizScope.coerceIn(0, 2)])
+        private set
+    val chosen get() = app.settings.quizSurahs.split("\n").filter { it.isNotEmpty() }.toSet()
+
+    fun pick(s: Scope) {
+        scope = s
+        if (s != Scope.NOW) app.settings.quizScope = s.ordinal
+        nothing = false
+    }
+
+    fun pickJuz(n: Int) { app.settings.quizJuz = n; pick(Scope.JUZ) }
+
+    fun toggle(surah: String) {
+        val c = chosen
+        app.settings.quizSurahs = (if (surah in c) c - surah else c + surah).joinToString("\n")
+        pick(Scope.SURAHS)
+    }
 
     val live = LiveSession()
     private val speech get() = app.speech
@@ -47,10 +73,10 @@ class QuizModel(private val app: AppModel, text: TextItem?, range: IntRange?, va
     /** The current recognition task began before anything past the opening was read. */
     private var fromPrompt = false
 
-    val done = app.texts.filter { app.progress.done(it.title) }
+    val done = texts.filter { app.progress.done(it.title) }
     private var weak by mutableStateOf(emptyList<QuizPool>())
     val weakCount get() = weak.sumOf { it.starts.size }
-    var text by mutableStateOf(text ?: app.texts.firstOrNull { it.title == app.progress.last } ?: app.texts.firstOrNull())
+    var text by mutableStateOf(text ?: texts.firstOrNull { it.title == app.progress.last } ?: texts.firstOrNull())
         private set
     var range by mutableStateOf(range)
         private set
@@ -70,7 +96,7 @@ class QuizModel(private val app: AppModel, text: TextItem?, range: IntRange?, va
 
     init {
         if (hadith == HadithTest.REVIEW) begin(app.progress.hadith.due(known).take(20).map { HadithQuiz.card(it, HadithAsk.WHOLE, app.hadiths.all) })
-        else if (hadith == null) findWeak()
+        else if (hadith == null && !quran) findWeak()
     }
 
     val wrong get() = results.filter { !it.ok }
@@ -83,7 +109,7 @@ class QuizModel(private val app: AppModel, text: TextItem?, range: IntRange?, va
         }
 
     private fun findWeak() {
-        val hard = app.texts.map { it to app.progress.weak(it.title) }.filter { it.second.isNotEmpty() }
+        val hard = texts.map { it to app.progress.weak(it.title) }.filter { it.second.isNotEmpty() }
         app.viewModelScope.launch {
             weak = withContext(Dispatchers.Default) {
                 hard.map { QuizPool(it.first, Quiz.segments(it.first, it.second)) }.filter { it.starts.isNotEmpty() }
@@ -100,7 +126,13 @@ class QuizModel(private val app: AppModel, text: TextItem?, range: IntRange?, va
         pick(Source.ONE)
     }
 
-    private val pools get() = when (source) {
+    private val pools get() = if (quran) when (scope) {
+        Scope.NOW -> listOfNotNull(reading?.let { QuizPool(it, range) })
+        Scope.AMMA -> texts.filter { it.part == 30 }
+            .map { QuizPool(it, null) }
+        Scope.JUZ -> texts.filter { it.part == app.settings.quizJuz }.map { QuizPool(it, null) }
+        Scope.SURAHS -> chosen.let { c -> surahs.filter { it.title in c }.map { QuizPool(it, null) } }
+    } else when (source) {
         Source.ONE -> listOfNotNull(text?.let { QuizPool(it, range) })
         Source.DONE -> done.map { QuizPool(it, null) }
         Source.WEAK -> weak
@@ -117,7 +149,8 @@ class QuizModel(private val app: AppModel, text: TextItem?, range: IntRange?, va
         making = true
         nothing = false
         app.viewModelScope.launch {
-            val c = withContext(Dispatchers.Default) { Quiz.make(p, app.settings.quizCount, app.settings.quizLength) }
+            val (n, l) = app.settings.quizCount to app.settings.quizLength
+            val c = withContext(Dispatchers.Default) { if (quran) Quiz.makeQuran(p, n, l) else Quiz.make(p, n, l) }
             making = false
             if (c.isEmpty()) nothing = true else begin(c)
         }
@@ -133,7 +166,7 @@ class QuizModel(private val app: AppModel, text: TextItem?, range: IntRange?, va
 
     fun practiseWrong() = begin(wrong.map { it.card }.shuffled())
 
-    fun setup() { if (hadith == null) findWeak(); phase = Phase.SETUP }
+    fun setup() { if (hadith == null && !quran) findWeak(); phase = Phase.SETUP }
     fun finish() { speech.stop(); phase = Phase.RESULT }
 
     private fun show(i: Int) {

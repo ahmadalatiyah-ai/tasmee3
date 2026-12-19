@@ -3,8 +3,11 @@ package com.ahmad.tasmee3.core
 /**
  * One question of «اختبرني»: some segments in a row, of which the reader sees only the
  * first [prompt] words and recites the rest. [hadith]: set when it is about a narration.
+ * [ayah]: in a question about the Qur'an, the line of the ayah asked for (the ayah before it is the
+ * opening); [middle]: a very long ayah asked from its middle.
  */
-data class QuizCard(val item: TextItem, val segs: IntRange, val prompt: Int, val hadith: HadithQuestion? = null) {
+data class QuizCard(val item: TextItem, val segs: IntRange, val prompt: Int, val hadith: HadithQuestion? = null,
+    val ayah: Int? = null, val middle: Boolean = false) {
     val id get() = "${item.title}#${segs.first}"
 }
 
@@ -97,6 +100,42 @@ object Quiz {
         // Only when there isn't enough else to ask: openings that come more than once.
         for ((p, c) in unclear) take(p, c)
         return cards
+    }
+
+    /**
+     * Questions about the Qur'an, where each line is an ayah: the ayah before is shown (or the
+     * basmala line), and the reader recites [length] ayat from the start of the next. Random
+     * places, not overlapping, up to [count].
+     */
+    fun makeQuran(pools: List<QuizPool>, count: Int, length: Int, random: kotlin.random.Random = kotlin.random.Random): List<QuizCard> {
+        val places = pools.flatMapIndexed { p, pool -> pool.starts.filter { (pool.item.marks?.getOrNull(it) ?: 0) > 0 }.map { p to it } }.shuffled(random)
+        val used = mutableMapOf<Int, MutableSet<Int>>()
+        val cards = mutableListOf<QuizCard>()
+        for ((p, s) in places) {
+            if (cards.size == count) break
+            val c = quranCard(pools[p], s, length, random) ?: continue
+            val u = used.getOrPut(p) { mutableSetOf() }
+            if (c.segs.any { it in u }) continue
+            u.addAll(c.segs)
+            cards.add(c)
+        }
+        return cards
+    }
+
+    /** Fewer hidden words than this are not a question; an ayah this long may be asked from its middle. */
+    private const val LEAST = 4
+    private const val LONG = 40
+
+    private fun quranCard(pool: QuizPool, s: Int, length: Int, random: kotlin.random.Random): QuizCard? {
+        val item = pool.item
+        fun n(i: Int) = AR.wordCount(item.lines[i], item.shown != null)
+        if (n(s) >= LONG && random.nextBoolean()) return QuizCard(item, s..s, n(s) / 2, ayah = s, middle = true)
+        var end = minOf(s + length - 1, pool.last)
+        if (s > end) return null
+        fun hidden() = (s..end).sumOf { n(it) }
+        while (hidden() < LEAST && end < pool.last) end += 1
+        if (hidden() < LEAST) return null
+        return if (s == 0) QuizCard(item, s..end, 0, ayah = s) else QuizCard(item, s - 1..end, n(s - 1), ayah = s)
     }
 
     /**
