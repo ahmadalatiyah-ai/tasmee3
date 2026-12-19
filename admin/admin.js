@@ -960,7 +960,17 @@ function drawConfig() {
         if (font.value) d.textFont = font.value;
         saveConfig({ defaults: Object.keys(d).length ? d : null }, "نشر الإعدادات الافتراضية");
       } }, "انشر الإعدادات الافتراضية")));
-  $("main").replaceChildren(h("p.hint", {}, c.v ? `الإصدار ${num(c.v)}${c.at ? " · " + when(c.at) : ""}` : "لم يُنشر شيء من هنا بعد."), notice, hijri, features, defaults, sections, occasionsCard(c), doorsCard(c));
+  // Each card folds under its title, so the page is a short list; what is open stays open when the page is drawn again.
+  S.cfgOpen ??= {};
+  const cards = [notice, hijri, features, defaults, sections, occasionsCard(c), doorsCard(c)];
+  for (const card of cards) {
+    const t = card.querySelector("h2"), k = t.textContent;
+    card.classList.add("fold"); card.classList.toggle("shut", !S.cfgOpen[k]);
+    t.tabIndex = 0; t.setAttribute("role", "button"); t.setAttribute("aria-expanded", String(!!S.cfgOpen[k]));
+    t.onclick = () => { S.cfgOpen[k] = !S.cfgOpen[k]; card.classList.toggle("shut", !S.cfgOpen[k]); t.setAttribute("aria-expanded", String(!!S.cfgOpen[k])); };
+    t.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); t.onclick(); } };
+  }
+  $("main").replaceChildren(h("p.hint", {}, c.v ? `الإصدار ${num(c.v)}${c.at ? " · " + when(c.at) : ""}` : "لم يُنشر شيء من هنا بعد."), ...cards);
 }
 
 /** Publishes a change to published/config; the log says what. */

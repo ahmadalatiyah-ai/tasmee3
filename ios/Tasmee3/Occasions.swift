@@ -2,8 +2,8 @@ import SwiftUI
 import UserNotifications
 
 /// A day of the Hijri year the app marks (occasions.json, or the control panel's list in
-/// published/config): `joy` and `sorrow` show a card on the home screen and send a notice that
-/// morning; `amal` is a night of a'mal, reminded the afternoon before. As android Occasions.kt.
+/// published/config): `joy` and `sorrow` show a card on the home screen and send a notice from
+/// maghrib of the day before; `amal` is a night of a'mal, reminded the afternoon before. As android Occasions.kt.
 struct Occasion: Codable, Equatable {
     let m: Int, d: Int
     let kind: String
@@ -25,10 +25,11 @@ enum Occasions {
     static let themesKey = "occasionThemes"
     static var themes: Bool { UserDefaults.standard.object(forKey: themesKey) as? Bool ?? true }
 
-    /// The day's occasion, if the reader wants them shown.
+    /// The occasion now on, if the reader wants them shown: from maghrib of the day before to
+    /// maghrib of its day. The date the app shows still turns at midnight.
     static func today(_ now: Date = Date()) -> Occasion? {
         guard themes, Config.on("occasions") else { return nil }
-        let h = Amal.hijri(now)
+        let h = Amal.hijri(now < Sun.maghrib(now) ? now : now.addingTimeInterval(86400))
         return all.first { $0.kind != "amal" && $0.m == h.m && $0.d == h.d }
     }
 
@@ -70,12 +71,13 @@ enum Notices {
             guard let day = cal.date(byAdding: .day, value: i, to: start),
                   let next = cal.date(byAdding: .day, value: 1, to: day) else { continue }
             // Noon, so the Hijri date is the day's whatever the hour.
-            let h = Amal.hijri(day.addingTimeInterval(12 * 3600)), n = Amal.hijri(next.addingTimeInterval(12 * 3600))
+            let n = Amal.hijri(next.addingTimeInterval(12 * 3600))
             func at(_ minutes: Int) -> Date { cal.date(byAdding: .minute, value: minutes, to: day) ?? day }
             var list: [Planned] = []
             if prefs.occasions {
-                for o in all where o.kind != "amal" && o.m == h.m && o.d == h.d {
-                    list.append(Planned(at: at(9 * 60), title: o.title, body: o.body ?? ""))
+                // An occasion begins at maghrib of the day before, as its card and look do.
+                for o in all where o.kind != "amal" && o.m == n.m && o.d == n.d {
+                    list.append(Planned(at: Sun.maghrib(day, calendar: cal), title: o.title, body: o.body ?? ""))
                 }
             }
             if prefs.amal {

@@ -17,17 +17,25 @@ class OccasionsTest {
         assertTrue(all.all { it.m in 1..12 && it.d in 1..30 && it.kind in setOf("joy", "sorrow", "amal") && it.title.isNotBlank() })
     }
 
-    /** 13 Rajab 1448 is 22 December 2026 (a birth), and the night of the 15th begins on the evening of the 23rd. */
+    /** 13 Rajab 1448 is 22 December 2026 (a birth, announced at maghrib the evening before), and the night of the 15th begins on the evening of the 23rd. */
     @Test fun plan() {
         val now = LocalDateTime.of(2026, 12, 16, 0, 0)
         val birth = LocalDate.of(2026, 12, 22)
         val joy = all.first { it.m == 7 && it.d == 13 && it.kind == "joy" }
         // With room for one notice only, the occasion is the one kept.
         val one = Notices.plan(now, 10, all, Notices.Prefs(max = 1), 0)
-        assertEquals(listOf(joy.title), one.filter { it.at.toLocalDate() == birth }.map { it.title })
+        val eve = birth.minusDays(1)
+        assertEquals(listOf(joy.title), one.filter { it.at.toLocalDate() == eve }.map { it.title })
         assertEquals(10, one.size)
         val two = Notices.plan(now, 10, all, Notices.Prefs(), 0)
-        assertEquals(listOf(birth.atTime(8, 0), birth.atTime(9, 0)), two.filter { it.at.toLocalDate() == birth }.map { it.at })
+        assertEquals(listOf(eve.atTime(8, 0), eve.atTime(18, 0)), two.filter { it.at.toLocalDate() == eve }.map { it.at })
+        assertTrue(two.none { it.title == joy.title && it.at.toLocalDate() == birth })
+        // With the sun's maghrib for Kuwait: a little after five on the eve.
+        val kw = java.time.ZoneId.of("Asia/Kuwait")
+        val sun = Notices.plan(now, 10, all, Notices.Prefs(), 0) {
+            LocalDateTime.ofInstant(java.time.Instant.ofEpochSecond(com.ahmad.tasmee3.core.Sun.maghrib(it.atTime(12, 0).atZone(kw).toEpochSecond(), 29.33, 47.98)!!), kw) }
+        val at = sun.first { it.title == joy.title }.at
+        assertTrue(at.toLocalDate() == eve && at.toLocalTime() > java.time.LocalTime.of(17, 0) && at.toLocalTime() < java.time.LocalTime.of(17, 20))
         assertTrue(two.groupBy { it.at.toLocalDate() }.all { it.value.size <= 2 })
         // The night's a'mal are announced the afternoon before, not on the day itself.
         val night = two.filter { it.title.startsWith("الليلة ") && it.at.toLocalDate() in birth..birth.plusDays(2) }

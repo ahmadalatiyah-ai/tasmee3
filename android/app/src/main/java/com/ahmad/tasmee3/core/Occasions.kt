@@ -2,6 +2,7 @@ package com.ahmad.tasmee3.core
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.LocalDate
 import java.time.LocalDateTime
 
 /**
@@ -27,8 +28,12 @@ object Notices {
     data class Prefs(val occasions: Boolean = true, val amal: Boolean = true, val daily: Boolean = true, val dailyTime: Int = 480, val max: Int = 2)
     data class Planned(val at: LocalDateTime, val title: String, val body: String)
 
-    /** The coming notices, soonest first. On a full day the occasion comes before the night's a'mal, and the daily reminder last. */
-    fun plan(now: LocalDateTime, days: Int = 40, all: List<Occasion>, prefs: Prefs, offset: Int): List<Planned> {
+    /**
+     * The coming notices, soonest first. On a full day the occasion comes before the night's a'mal, and the daily reminder last.
+     * An occasion is announced when it begins: at [maghrib] of the day before it.
+     */
+    fun plan(now: LocalDateTime, days: Int = 40, all: List<Occasion>, prefs: Prefs, offset: Int,
+             maghrib: (LocalDate) -> LocalDateTime = { it.atTime(18, 0) }): List<Planned> {
         val out = mutableListOf<Planned>()
         for (i in 0 until days) {
             val day = now.toLocalDate().plusDays(i.toLong())
@@ -37,7 +42,7 @@ object Notices {
             val n = Amal.hijri(day.plusDays(1), offset)
             fun at(min: Int) = day.atTime(min / 60, min % 60)
             val list = mutableListOf<Planned>()
-            if (prefs.occasions) for (o in all) if (o.kind != "amal" && o.m == h.m && o.d == h.d) list += Planned(at(9 * 60), o.title, o.body)
+            if (prefs.occasions) for (o in all) if (o.kind != "amal" && o.m == n.m && o.d == n.d) list += Planned(maghrib(day), o.title, o.body)
             if (prefs.amal) for (o in all) if (o.kind == "amal" && o.m == n.m && o.d == n.d) list += Planned(at(16 * 60), "الليلة " + o.title, o.body)
             if (prefs.daily) list += Planned(at(prefs.dailyTime), "دعاء يوم ${Today.days[day.dayOfWeek.value % 7]}", "اقرأه اليوم من حفظك، ولو مقطعاً منه.")
             out += list.take(maxOf(0, prefs.max)).filter { it.at > now }
