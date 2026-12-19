@@ -3,7 +3,9 @@ import SwiftUI
 /// Short narrations to learn by heart, from hadith.json: kept word for word as in the books
 /// named in `src`. The Android app reads the same file.
 struct Hadith: Codable, Identifiable {
-    let title: String, cat: String, by: String, text: String, src: String
+    let title: String
+    var cat: String
+    let by: String, text: String, src: String
     var id: String { title }
     var item: TextItem { TextItem(cat: "الروايات", title: title, lines: [text]) }
 }
@@ -30,8 +32,14 @@ enum Hadiths {
     }
     private static func merged() -> [Hadith] {
         let mine = file?.items ?? [], have = Set(mine.map(\.title))
-        return mine + (saved()?.items ?? []).filter { !have.contains($0.title) }
+        let moved = Config.current?.doors?.moved ?? [:]
+        return (mine + (saved()?.items ?? []).filter { !have.contains($0.title) }).map { h in
+            guard let door = moved[h.title], !door.isEmpty else { return h }
+            var h = h; h.cat = door; return h
+        }
     }
+    /// After the panel's settings change: a narration may have been moved to another door.
+    static func reload() { all = merged() }
 
     /// Looks for narrations newly added from the panel and keeps them. True when they changed.
     @MainActor static func update() async -> Bool {
@@ -437,9 +445,14 @@ private struct DoorsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
 
-    private struct Groups: Decodable { struct G: Decodable { let name: String; let cats: [String] }; let groups: [G] }
-    private static let groups: [Groups.G] = Bundle.main.url(forResource: "hadithGroups", withExtension: "json")
+    private struct Groups: Decodable { let groups: [Config.Doors.Group] }
+    private static let shipped: [Config.Doors.Group] = Bundle.main.url(forResource: "hadithGroups", withExtension: "json")
         .flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode(Groups.self, from: $0) }?.groups ?? []
+    /// The panel's arrangement when it published one, else the app's own.
+    private static var groups: [Config.Doors.Group] {
+        if let g = Config.current?.doors?.groups, !g.isEmpty { return g }
+        return shipped
+    }
 
     /// The groups with the doors that have narrations, and «أخرى» for a door no group names.
     private var sections: [(String, [(String, Int)])] {
@@ -447,8 +460,9 @@ private struct DoorsSheet: View {
         for h in all { if count[h.cat] == nil { order.append(h.cat) }; count[h.cat, default: 0] += 1 }
         let q = AR.stripDiacritics(query).trimmingCharacters(in: .whitespaces)
         func keep(_ c: String) -> Bool { count[c] != nil && (q.isEmpty || AR.stripDiacritics(c).contains(q)) }
-        var out = Self.groups.map { ($0.name, $0.cats.filter(keep).map { ($0, count[$0] ?? 0) }) }
-        let named = Set(Self.groups.flatMap(\.cats))
+        let groups = Self.groups
+        var out = groups.map { ($0.name, $0.cats.filter(keep).map { ($0, count[$0] ?? 0) }) }
+        let named = Set(groups.flatMap(\.cats))
         out.append(("أخرى", order.filter { !named.contains($0) && keep($0) }.map { ($0, count[$0] ?? 0) }))
         return out.filter { !$0.1.isEmpty }
     }
@@ -501,5 +515,7 @@ private struct DoorsSheet: View {
         }
         .background(Theme.bg.ignoresSafeArea())
         .foregroundColor(Theme.ink)
+        // A sheet does not take the app's direction with it.
+        .environment(\.layoutDirection, .rightToLeft)
     }
 }

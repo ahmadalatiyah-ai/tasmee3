@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// What the control panel sets for the apps without a new version (published/config, written by
-/// admin/admin.js): {v, at, notice: {text, until}?, sections: [Section]?}. Kept on the phone, so
+/// admin/admin.js): {v, at, notice: {text, until}?, sections: [Section]?, hijri?, occasions?, doors: {groups, moved}?}. Kept on the phone, so
 /// it holds offline. The same as android/…/core/Config.kt.
 enum Config {
     struct Notice: Codable, Equatable {
@@ -17,6 +17,15 @@ enum Config {
         var hijri: Int? = nil
         /// The occasions of the year, in place of the app's own (occasions.json).
         var occasions: [Occasion]? = nil
+        /// The doors of the narrations as the panel arranged them.
+        var doors: Doors? = nil
+    }
+    struct Doors: Decodable {
+        struct Group: Decodable { let name: String; let cats: [String] }
+        /// In place of the app's own groups (hadithGroups.json).
+        var groups: [Group]? = nil
+        /// Narrations moved to another door: title → door.
+        var moved: [String: String]? = nil
     }
 
     private static let key = "config.json"

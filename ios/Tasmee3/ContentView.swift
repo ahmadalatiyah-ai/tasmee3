@@ -718,7 +718,7 @@ struct ContentView: View {
         Task { @MainActor in
             if await Catalog.update() { newList = true; showNewList() }
             if await Hadiths.update() { refresh += 1 }
-            if await Config.update() { notice = Config.notice(); refresh += 1; Notices.schedule(); greet() }
+            if await Config.update() { Hadiths.reload(); notice = Config.notice(); refresh += 1; Notices.schedule(); greet() }
         }
     }
 

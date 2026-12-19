@@ -760,18 +760,115 @@ function occasionsCard(c) {
       } }, "انشر المناسبات")));
 }
 
+/** The app's own narrations and door groups, read once. */
+async function shippedDoors() {
+  if (!S.shippedDoors) {
+    const [a, b] = await Promise.all(["hadith", "hadithGroups"].map((n) => fetch(`../ios/Tasmee3/${n}.json`, { cache: "no-cache" })));
+    if (!a.ok || !b.ok) throw { say: "تعذّر تحميل الروايات وأبوابها." };
+    S.shippedDoors = { items: (await a.json()).items, groups: (await b.json()).groups };
+  }
+  return S.shippedDoors;
+}
+
+/** Arabic without its marks, for searching. */
+const bare = (s) => s.normalize("NFD").replace(/[\u064B-\u065F\u0670\u0640]/g, "").replace(/[أإآٱ]/g, "ا");
+
+/**
+ * The doors of the narrations: which group each door sits in (the «الأبواب» sheet of the apps),
+ * and single narrations moved to another door. Published as config.doors = {groups, moved}.
+ */
+function doorsCard(c) {
+  const d = S.cfgDoors, shipped = S.shippedDoors;
+  const have = new Set(shipped.items.map((x) => x.title));
+  const all = shipped.items.concat((S.added?.items ?? []).filter((x) => !have.has(x.title)));
+  const doorOf = (x) => d.moved[x.title] || x.cat;
+  const count = {};
+  for (const x of all) count[doorOf(x)] = (count[doorOf(x)] ?? 0) + 1;
+  const named = new Set(d.groups.flatMap((g) => g.cats));
+  const loose = Object.keys(count).filter((k) => !named.has(k));
+  const state = h("span.grow.hint");
+  const mark = () => { state.textContent = S.cfgDoorsDirty ? "تغييرات لم تُنشر بعد" : (c.doors ? "المعروض هو ما نُشر" : "المعروض هو ترتيب التطبيق الأصلي"); };
+  const again = () => { S.cfgDoorsDirty = true; drawConfig(); };
+  mark();
+
+  /** Takes a door out of where it is and puts it in group `to` (-1: none). */
+  const place = (door, to) => {
+    for (const g of d.groups) g.cats = g.cats.filter((x) => x !== door);
+    if (to >= 0) d.groups[to].cats.push(door);
+    again();
+  };
+  const doorRow = (door, at) => h("div.row", { style: "padding:.25rem 0" },
+    h("span.grow", {}, door, h("span.hint", {}, ` · ${num(count[door] ?? 0)}`)),
+    h("select", { style: "width:auto", "aria-label": `مجموعة باب ${door}`, onchange: (e) => place(door, +e.target.value) },
+      ...d.groups.map((g, k) => h("option", { value: k, selected: k === at }, g.name || "(بلا اسم)")),
+      h("option", { value: -1, selected: at === -1 }, "أخرى")));
+  const groups = d.groups.map((g, i) => h("div", { style: "padding:.6rem 0;border-top:1px solid var(--line)" },
+    h("div.row", {},
+      h("input.grow", { value: g.name, maxlength: 60, placeholder: "اسم المجموعة", "aria-label": "اسم المجموعة", oninput: (e) => { g.name = e.target.value; S.cfgDoorsDirty = true; mark(); } }),
+      h("button", { disabled: i === 0, "aria-label": "ارفع المجموعة", onclick: () => { d.groups.splice(i - 1, 0, ...d.groups.splice(i, 1)); again(); } }, "↑"),
+      h("button.bad", { disabled: g.cats.length > 0, title: g.cats.length ? "انقل أبوابها أولاً" : "", onclick: () => { d.groups.splice(i, 1); again(); } }, "حذف")),
+    ...g.cats.map((door) => doorRow(door, i))));
+  const others = loose.length ? h("div", { style: "padding:.6rem 0;border-top:1px solid var(--line)" },
+    h("strong", {}, "أخرى"), h("span.hint", {}, " · أبواب بلا مجموعة، تظهر في آخر القائمة"), ...loose.map((door) => doorRow(door, -1))) : null;
+
+  // One narration to another door. The results are drawn in place, so typing is not interrupted.
+  const names = h("datalist", { id: "doorNames" }, ...Object.keys(count).map((k) => h("option", { value: k })));
+  const found = h("div");
+  const search = (q) => {
+    S.cfgDoorQ = q;
+    const b = bare(q.trim());
+    const hits = b.length < 2 ? [] : all.filter((x) => bare(x.text + " " + x.title).includes(b)).slice(0, 15);
+    found.replaceChildren(...hits.map((x) => {
+      const to = h("input", { value: doorOf(x), style: "width:14rem", "aria-label": "الباب" });
+      to.setAttribute("list", "doorNames"); // (read-only as a property)
+      return h("div", { style: "padding:.5rem 0;border-top:1px solid var(--line)" },
+        h("div.hint", {}, `${x.by} · ${x.src}`), h("div", {}, x.text.length > 160 ? x.text.slice(0, 160) + "…" : x.text),
+        h("div.row", { style: "margin-top:.3rem" }, h("span.hint", {}, "الباب:"), to,
+          h("button", { onclick: () => {
+            const v = to.value.trim();
+            if (!v) return toast("اكتب اسم الباب");
+            if (v === x.cat) delete d.moved[x.title]; else d.moved[x.title] = v;
+            again();
+          } }, "انقل")));
+    }), b.length >= 2 && !hits.length ? h("p.hint", {}, "لا رواية بهذا النص") : null);
+  };
+  search(S.cfgDoorQ ?? "");
+  const byTitle = Object.fromEntries(all.map((x) => [x.title, x]));
+  const moved = Object.entries(d.moved).map(([t, door]) => h("div.row", { style: "padding:.3rem 0" },
+    h("span.grow", {}, (byTitle[t]?.text ?? t).slice(0, 70) + "…", h("span.hint", {}, ` · من «${byTitle[t]?.cat ?? "؟"}» إلى «${door}»`)),
+    h("button", { onclick: () => { delete d.moved[t]; again(); } }, "أرجِعها")));
+
+  return h("div.card", {}, h("h2", {}, "أبواب الروايات"),
+    h("p.hint", {}, "زر «الأبواب» في صفحة الروايات يعرض الأبواب في هذه المجموعات وبهذا الترتيب. اختر لكل باب مجموعته، وغيّر أسماء المجموعات أو أضف مجموعة. نصوص الروايات لا تتغير."),
+    h("div.row", {}, h("button", { onclick: () => { d.groups.push({ name: "", cats: [] }); again(); } }, "أضف مجموعة")),
+    ...groups, others,
+    h("h2", { style: "margin-top:1.2rem" }, "نقل رواية واحدة إلى باب آخر"),
+    h("p.hint", {}, "ابحث عن الرواية بكلمة من نصها، ثم اختر باباً موجوداً أو اكتب اسم باب جديد. الباب الجديد يظهر تحت «أخرى» إلى أن تضعه في مجموعة."),
+    names, h("input", { type: "search", value: S.cfgDoorQ ?? "", placeholder: "ابحث في نصوص الروايات", "aria-label": "ابحث في نصوص الروايات", oninput: (e) => search(e.target.value) }),
+    found,
+    moved.length ? h("p.hint", { style: "margin-top:.8rem" }, `روايات منقولة: ${num(moved.length)}`) : null, ...moved,
+    h("div.row", { style: "margin-top:.8rem" }, state,
+      c.doors ? h("button.bad", { onclick: () => saveConfig({ doors: null }, "العودة إلى ترتيب الأبواب الأصلي") }, "العودة إلى الأصل") : null,
+      h("button.go", { disabled: !S.cfgDoorsDirty, onclick: () => {
+        if (d.groups.some((g) => !g.name.trim())) return toast("لكل مجموعة اسم");
+        saveConfig({ doors: { groups: d.groups.map((g) => ({ name: g.name.trim(), cats: g.cats })), moved: d.moved } }, "نشر أبواب الروايات");
+      } }, "انشر الأبواب")));
+}
+
 function drawConfig() {
   const c = S.config;
   if (S.cfgSections === undefined || S.cfgV !== c.v) {
     // What is being changed here stays until it is published or dropped, unless someone else publishes first.
-    if (S.cfgV !== undefined && S.cfgV !== c.v && (S.cfgDirty || S.cfgOccDirty)) toast("نشر غيرك إعدادات جديدة، فأُعيد عرض ما نُشر.");
+    if (S.cfgV !== undefined && S.cfgV !== c.v && (S.cfgDirty || S.cfgOccDirty || S.cfgDoorsDirty)) toast("نشر غيرك إعدادات جديدة، فأُعيد عرض ما نُشر.");
     S.cfgV = c.v; S.cfgDirty = false; S.cfgSections = c.sections ? structuredClone(c.sections) : null;
     S.cfgOccDirty = false; S.cfgOcc = c.occasions ? structuredClone(c.occasions) : null;
+    S.cfgDoorsDirty = false; S.cfgDoors = null;
     S.cfgText = undefined; S.cfgUntil = undefined;
   }
-  if (S.cfgSections === null || S.cfgOcc === null) {
+  if (S.cfgSections === null || S.cfgOcc === null || S.cfgDoors === null) {
     $("main").replaceChildren(h("p.wait", {}, "جارٍ التحميل…"));
-    Promise.all([shippedSections(), shippedOccasions()]).then(([s, o]) => {
+    Promise.all([shippedSections(), shippedOccasions(), shippedDoors()]).then(([s, o, dr]) => {
+      if (S.cfgDoors === null) S.cfgDoors = { groups: structuredClone(c.doors?.groups?.length ? c.doors.groups : dr.groups), moved: { ...(c.doors?.moved ?? {}) } };
       if (S.cfgSections === null) { S.cfgSections = structuredClone(s); S.cfgFromApp = true; }
       if (S.cfgOcc === null) S.cfgOcc = structuredClone(o);
       if (S.tab === "app") drawConfig(); })
@@ -825,7 +922,7 @@ function drawConfig() {
         if (list.some((s) => !s.name.trim())) return toast("لكل قسم اسم");
         saveConfig({ sections: list.map((s) => ({ ...s, name: s.name.trim() })) }, "نشر ترتيب الأقسام");
       } }, "انشر الأقسام")));
-  $("main").replaceChildren(h("p.hint", {}, c.v ? `الإصدار ${num(c.v)}${c.at ? " · " + when(c.at) : ""}` : "لم يُنشر شيء من هنا بعد."), notice, hijri, sections, occasionsCard(c));
+  $("main").replaceChildren(h("p.hint", {}, c.v ? `الإصدار ${num(c.v)}${c.at ? " · " + when(c.at) : ""}` : "لم يُنشر شيء من هنا بعد."), notice, hijri, sections, occasionsCard(c), doorsCard(c));
 }
 
 /** Publishes a change to published/config; the log says what. */
