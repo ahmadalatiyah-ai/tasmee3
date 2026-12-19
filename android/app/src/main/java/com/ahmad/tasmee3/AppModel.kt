@@ -112,7 +112,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     private val prefs = app.getSharedPreferences("config", Application.MODE_PRIVATE)
     /** What the control panel set (published/config), kept on the phone. */
-    var config by mutableStateOf(Config.parse(prefs.getString("json", null)))
+    var config by mutableStateOf(Config.parse(prefs.getString("json", null)).also { words = it?.words.orEmpty() })
         private set
     /** Days from Umm al-Qura: the control panel's, unless the reader chose otherwise in the settings. */
     init { settings.panel = config?.defaults ?: Config.Defaults() }
@@ -129,7 +129,16 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** The day whose occasion shows: it runs from maghrib of the eve to maghrib of the day. The date shown is not moved. */
     var occasionDay by mutableStateOf(com.ahmad.tasmee3.core.Sun.occasionDay(java.time.ZonedDateTime.now(), zones))
         private set
-    fun lookAtDay() { today = java.time.LocalDate.now(); occasionDay = com.ahmad.tasmee3.core.Sun.occasionDay(java.time.ZonedDateTime.now(), zones) }
+    fun lookAtDay() {
+        // A change the panel scheduled has come due since the config was read.
+        if (System.currentTimeMillis() >= (config?.next ?: Long.MAX_VALUE)) Config.parse(prefs.getString("json", null))?.let { new ->
+            config = new
+            words = new.words
+            settings.panel = new.defaults
+            hadiths = hadiths.moved(new.doors?.moved.orEmpty())
+            notice = new.noticeNow(closed = prefs.getString("closed", null))
+        }
+        today = java.time.LocalDate.now(); occasionDay = com.ahmad.tasmee3.core.Sun.occasionDay(java.time.ZonedDateTime.now(), zones) }
     /** The day of joy or sorrow it is, unless the reader turned their looks off. */
     val occasionToday get() = if (!settings.occasionThemes || off("occasions")) null else Amal.hijri(occasionDay, hijriOffset).let { h -> occasions.firstOrNull { it.kind != "amal" && it.m == h.m && it.d == h.d } }
     /** Where the controls the tour points at are on the screen. */
@@ -229,6 +238,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             if (json != null && new != null && new.v != config?.v) {
                 prefs.edit().putString("json", json).apply()
                 config = new
+                words = new.words
                 settings.panel = new.defaults
                 hadiths = withContext(Dispatchers.IO) { Hadiths.load(getApplication()) }.moved(new.doors?.moved.orEmpty())
                 notice = new.noticeNow(closed = prefs.getString("closed", null))

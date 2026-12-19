@@ -69,4 +69,20 @@ class SwitchesTest {
         assertEquals(mapOf("mic" to "قل"), c.tour)
         assertEquals("https://p", Config.parse("""{"v":1,"min":{"android":"1.2","androidUrl":"https://p"}}""")!!.updateUrl)
     }
+
+    @Test fun wordingOfThePanel() {
+        val w = Config.parse("""{"v":1,"words":{"الإعدادات":"الضبط","تم":"  "}}""")!!.words
+        assertEquals("الضبط", worded("الإعدادات", w))
+        assertEquals("تم", worded("تم", w))
+        assertEquals("غير مذكور", worded("غير مذكور", w))
+    }
+
+    @Test fun scheduledChangesApplyWhenDue() {
+        val json = """{"v":1,"hijri":0,"notice":{"text":"a"},"later":[{"from":900,"set":{"hijri":2}},{"from":100,"set":{"hijri":1,"notice":null,"v":9}}]}"""
+        val c = Config.parse(json, now = 500)!!
+        assertEquals(1, c.hijri); assertEquals(null, c.notice); assertEquals(1, c.v); assertEquals(900L, c.next)
+        val late = Config.parse(json, now = 900)!!
+        assertEquals(2, late.hijri); assertEquals(Long.MAX_VALUE, late.next)
+        assertEquals(0, Config.parse(json, now = 50)!!.hijri)
+    }
 }
