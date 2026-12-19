@@ -5,9 +5,10 @@ import glob, json, re
 
 AR = re.compile(r"[\u0600-\u06FF]")
 # A plain literal: no interpolation, no escapes.
+MARKS = re.compile(r"[\u064B-\u0652\u0670\u06E1]")
 LIT = re.compile(r'"((?:[^"\\$])+)"')
 # Not wording: the apps' own checks, and the engines' vocabulary.
-SKIP = ("Tests.swift", "Bench.swift", "TestRecording.swift", "Arabic.swift", "TilawaText.swift", "Voice.swift", "Session.swift", "SpeechEngine.swift")
+SKIP = ("Look.swift", "Look.kt", "Tests.swift", "Bench.swift", "TestRecording.swift", "Arabic.swift", "TilawaText.swift", "Voice.swift", "Session.swift", "SpeechEngine.swift")
 
 def strings(pattern, comment):
     out = {}
@@ -18,7 +19,8 @@ def strings(pattern, comment):
             if "assert(" in code or "print(" in code or "Log." in code: continue
             for s in LIT.findall(code):
                 s = s.strip()
-                if AR.search(s) and len(s) > 1: out.setdefault(s, path.split("/")[-1])
+                # Fully vowelled is a sample of a sacred text (the basmala, a line of a ziyara), not wording.
+                if AR.search(s) and len(s) > 1 and len(MARKS.findall(s)) * 4 < len(s): out.setdefault(s, path.split("/")[-1])
     return out
 
 words = strings("ios/Tasmee3/*.swift", "//")

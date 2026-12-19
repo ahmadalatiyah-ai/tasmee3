@@ -572,8 +572,8 @@ struct QuizView: View {
             if let q = c.hadith {
                 Text(q.ask.name).font(.system(size: 12.5)).foregroundColor(Theme.sub)
                 if q.ask != .who {
-                    Text(c.item.title).font(Theme.text(23, bold: true))
-                    Text(q.hadith.by).font(.system(size: 13.5, weight: .semibold)).foregroundColor(Theme.teal)
+                    Text(verbatim: c.item.title).font(Theme.text(23, bold: true))
+                    Text(verbatim: q.hadith.by).font(.system(size: 13.5, weight: .semibold)).foregroundColor(Theme.teal)
                 }
             } else {
                 Text(c.label ?? "\(c.item.title) · مقطع \(arNum(c.segs.lowerBound + 1))")
@@ -619,7 +619,7 @@ struct QuizView: View {
     private func who(_ q: HadithQuestion) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                Text(tashkeel ? q.hadith.text : AR.stripDiacritics(q.hadith.text))
+                Text(verbatim: tashkeel ? q.hadith.text : AR.stripDiacritics(q.hadith.text))
                     .font(Theme.text(fontSize)).lineSpacing(6)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.bottom, 10)
@@ -734,7 +734,7 @@ struct QuizView: View {
                 .frame(width: 28, height: 28)
                 .background(Circle().fill(r.ok ? Theme.tealBg : Theme.redBg))
             VStack(alignment: .leading, spacing: 0) {
-                Text(opening + " …").font(Theme.text(18)).lineLimit(1)
+                Text(verbatim: opening + " …").font(Theme.text(18)).lineLimit(1)
                 Text(r.card.hadith.map { "\($0.hadith.title) · \($0.ask.name)" } ?? "\(r.card.item.title) · مقطع \(arNum(r.card.segs.lowerBound + 1))")
                     .font(.system(size: 12)).foregroundColor(Theme.sub).lineLimit(1)
             }

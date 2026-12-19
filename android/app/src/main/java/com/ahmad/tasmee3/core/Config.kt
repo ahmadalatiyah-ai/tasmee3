@@ -29,7 +29,13 @@ class Config(val v: Int, val notice: Notice?, val sections: List<Sections.Sectio
     /** The app's own wording replaced: what the app says → what the panel wants said. */
     val words: Map<String, String> = emptyMap(),
     /** When the first scheduled change still to come is due (ms): the stored config is to be parsed again then. */
-    val next: Long = Long.MAX_VALUE) {
+    val next: Long = Long.MAX_VALUE,
+    /** A'mal the panel took out (by id) and those it added or rewrote. */
+    val amalOff: Set<String> = emptySet(), val amalSet: List<AmalItem> = emptyList(),
+    /** The «اليوم» card: its own rows hidden ("dua", "night", "ziyara"), and rows added. */
+    val todayHide: Set<String> = emptySet(), val todayExtra: List<Today.Extra> = emptyList(),
+    /** Theme colours by name, ARGB: dark to light; either may be null. */
+    val colors: Map<String, Pair<Long?, Long?>> = emptyMap()) {
     /** [until]: milliseconds since 1970; after it the daily rotation is back. */
     data class HadithDay(val title: String, val until: Long?)
     /** What a setting is for a reader who has not chosen it; null leaves the app's own. [look]: 0 auto, 1 light, 2 dark. */
@@ -53,6 +59,11 @@ class Config(val v: Int, val notice: Notice?, val sections: List<Sections.Sectio
         notice?.takeIf { it.text.isNotBlank() && (it.from == null || now >= it.from) && (it.until == null || now <= it.until) && it.text != closed }
 
     companion object {
+        /** "#RRGGBB" as opaque ARGB; anything else is null. */
+        fun shade(s: String?): Long? = s?.takeIf { it.length == 7 && it[0] == '#' }?.drop(1)?.toLongOrNull(16)?.let { 0xFF000000 or it }
+
+        private fun strings(a: JSONArray?) = (0 until (a?.length() ?: 0)).map { a!!.optString(it) }.toSet()
+
         /** True when version [mine] is below [min]: dotted numbers, a missing part is 0; anything else is never older. */
         fun older(mine: String, min: String): Boolean {
             fun parts(s: String): List<Int>? = s.trim().split(".").map { it.toIntOrNull()?.takeIf { n -> n >= 0 } ?: return null }
@@ -107,7 +118,13 @@ class Config(val v: Int, val notice: Notice?, val sections: List<Sections.Sectio
                 o.optJSONObject("hadithDay")?.let { d -> d.optString("title").takeIf { it.isNotBlank() }?.let { HadithDay(it, (d.opt("until") as? Number)?.toLong()) } },
                 o.optJSONObject("tour")?.let { t -> t.keys().asSequence().associateWith { k -> t.optString(k) }.filterValues { it.isNotBlank() } }.orEmpty(),
                 o.optJSONObject("words")?.let { t -> t.keys().asSequence().associateWith { k -> t.optString(k) }.filterValues { it.isNotBlank() } }.orEmpty(),
-                next)
+                next,
+                strings(o.optJSONObject("amal")?.optJSONArray("off")), Amal.parse(o.optJSONObject("amal")?.optJSONArray("set")),
+                strings(o.optJSONObject("today")?.optJSONArray("hide")),
+                o.optJSONObject("today")?.optJSONArray("extra")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+                    .filter { it.optString("label").isNotBlank() && it.optString("title").isNotBlank() }
+                    .mapNotNull { with(Amal) { runCatching { Today.Extra(it.optString("label"), it.optString("title"), it.whole("weekday"), it.whole("m"), it.whole("d")) }.getOrNull() } } }.orEmpty(),
+                o.optJSONObject("colors")?.let { c -> c.keys().asSequence().associateWith { k -> c.optJSONObject(k).let { shade(it?.optString("dark")) to shade(it?.optString("light")) } } }.orEmpty())
         }.getOrNull()
     }
 }

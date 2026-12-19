@@ -9,10 +9,24 @@ struct AmalItem: Decodable {
     let title: String
     var lines: [String]? = nil
     var open: String? = nil
+    /// What the panel names it by.
+    var id: String { "\(m)|\(n)|\(k)|\(title)" }
 }
 
 enum Amal {
-    static let all: [AmalItem] = {
+    /// The app's own, less what the panel took out (`amal.off`, by id), with what it added or rewrote (`amal.set`).
+    static var all: [AmalItem] {
+        guard let e = Config.current?.amal else { return shipped }
+        // The calendar asks hundreds of times a draw.
+        if let k = kept, k.stamp == Config.stamp { return k.items }
+        let off = Set(e.off ?? [])
+        let items = shipped.filter { !off.contains($0.id) } + (e.set ?? [])
+        kept = (Config.stamp, items)
+        return items
+    }
+    private static var kept: (stamp: Int, items: [AmalItem])?
+
+    static let shipped: [AmalItem] = {
         guard let url = Bundle.main.url(forResource: "amal", withExtension: "json"),
               let data = try? Data(contentsOf: url) else { return [] }
         struct File: Decodable { let items: [AmalItem] }
@@ -249,9 +263,9 @@ struct AmalView: View {
                 .accessibilityLabel(isDone ? "تمّ" : "لم يتمّ")
                 .accessibilityHint("علّمه إذا أدّيته")
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(it.title).font(.system(size: 16, weight: .semibold)).foregroundColor(isDone ? Theme.sub : Theme.ink)
+                    Text(verbatim: it.title).font(.system(size: 16, weight: .semibold)).foregroundColor(isDone ? Theme.sub : Theme.ink)
                     if !lines.isEmpty {
-                        Text(lines.joined(separator: "\n"))
+                        Text(verbatim: lines.joined(separator: "\n"))
                             .font(Theme.text(17)).foregroundColor(Theme.soft).lineSpacing(5)
                             .lineLimit(long && !expanded ? 3 : nil)
                             .frame(maxWidth: .infinity, alignment: .leading)

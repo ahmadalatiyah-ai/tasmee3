@@ -36,6 +36,18 @@ enum Config {
         var tour: [String: String]? = nil
         /// The app's own wording replaced: what the app says → what the panel wants said.
         var words: [String: String]? = nil
+        var amal: AmalEdit? = nil
+        var today: TodayEdit? = nil
+        /// Theme colours by name (`Theme`), as "#RRGGBB"; taken at the next start.
+        var colors: [String: Shade]? = nil
+    }
+    struct AmalEdit: Decodable { var off: [String]? = nil; var set: [AmalItem]? = nil }
+    struct Shade: Decodable { var light: String? = nil; var dark: String? = nil }
+    /// `hide`: "dua", "night", "ziyara". `extra`: a row more on a weekday (1 Sunday) or a Hijri date, or every day with neither.
+    struct TodayEdit: Decodable {
+        struct Row: Decodable { let label: String; let title: String; var weekday: Int? = nil; var m: Int? = nil; var d: Int? = nil }
+        var hide: [String]? = nil
+        var extra: [Row]? = nil
     }
     struct Doors: Decodable {
         struct Group: Decodable { let name: String; let cats: [String] }
@@ -69,6 +81,8 @@ enum Config {
     }
 
     private static var cache: (raw: String, next: Double, json: String, file: File?)?
+    /// Goes up each time the config in force changes, for what is built from it and kept.
+    private(set) static var stamp = 0
 
     /// The stored config with what is due laid over it. Decoded once, until it changes or a scheduled change comes due.
     private static func load() -> (json: String, file: File?)? {
@@ -78,6 +92,7 @@ enum Config {
         let m = merged(raw, now: now)
         let file = try? JSONDecoder().decode(File.self, from: Data(m.json.utf8))
         cache = (raw, m.next, m.json, file)
+        stamp += 1
         return (m.json, file)
     }
 
@@ -156,7 +171,7 @@ enum Config {
     static func close(_ n: Notice) { UserDefaults.standard.set(n.text, forKey: "noticeClosed") }
 
     /// Fetches the config; true when it changed.
-    static func update() async -> Bool {
+    @MainActor static func update() async -> Bool {
         guard let json = await Cloud.text("published/config", "json"),
               let new = try? JSONDecoder().decode(File.self, from: Data(json.utf8)) else { return false }
         if new.v == current?.v { return false }
@@ -220,6 +235,7 @@ private final class WordBundle: Bundle, @unchecked Sendable {
 
 extension Text {
     /// Chosen over SwiftUI's own for every `Text("…")` and `Text(string)` in the app, so the panel's wording
-    /// reaches them. A text of a du'a passes through untouched: only a whole label the panel listed is replaced.
+    /// reaches them. What is not the app's own wording (a word of a du'a or an ayah, a narration, a deed) is
+    /// drawn with `Text(verbatim:)` and never comes here.
     init(_ content: String) { self.init(verbatim: Config.words[content] ?? content) }
 }

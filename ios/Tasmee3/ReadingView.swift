@@ -87,7 +87,7 @@ struct WordView: View, Equatable {
     /// The real text is always laid out, only invisible while covered. The cover is drawn
     /// over it and never takes part in layout, so uncovering a word cannot move anything.
     private var wordBody: some View {
-        Text(shownText)
+        Text(verbatim: shownText)
             .font(word.shown.isEmpty ? Theme.text(textSize) : Theme.quran(textSize, font: quranFont))
             .underline(noColor && !stateName.isEmpty)
             .lineLimit(1)
@@ -111,7 +111,7 @@ struct WordView: View, Equatable {
                         .frame(height: (size * (letter ? 1.1 : 0.4)).rounded())
                         .overlay {
                             if letter {
-                                Text(String(AR.stripDiacritics(word.txt).prefix(1)))
+                                Text(verbatim: String(AR.stripDiacritics(word.txt).prefix(1)))
                                     .font(Theme.text(size * 0.75))
                                     .foregroundColor(Theme.sub)
                                     .fixedSize()
@@ -415,7 +415,7 @@ struct ReadingView: View {
                     // Segment ids are strings: an Int id would clash with the word ids that
                     // scrollTo looks for, and the view would jump to segment N, not word N.
                     if let h = hadith {
-                        Text(h.by).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.teal)
+                        Text(verbatim: h.by).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.teal)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     if joined && hadith == nil {
@@ -426,7 +426,7 @@ struct ReadingView: View {
                         }
                     }
                     if let h = hadith {
-                        Text(h.src).font(.system(size: 13)).foregroundColor(Theme.sub)
+                        Text(verbatim: h.src).font(.system(size: 13)).foregroundColor(Theme.sub)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }

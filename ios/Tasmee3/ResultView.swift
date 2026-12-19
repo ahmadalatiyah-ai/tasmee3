@@ -172,7 +172,7 @@ struct ResultView: View {
                         .frame(width: 36, height: 36)
                         .background(Circle().fill(on ? Theme.teal : Theme.tealBg))
                         .environment(\.layoutDirection, .leftToRight)
-                    Text(text).font(Theme.text(18)).foregroundColor(Theme.ink).lineLimit(1)
+                    Text(verbatim: text).font(Theme.text(18)).foregroundColor(Theme.ink).lineLimit(1)
                     Spacer(minLength: 0)
                 }
                 .contentShape(Rectangle())

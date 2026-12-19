@@ -103,7 +103,7 @@ private fun SegmentRow(title: String, value: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Theme.bg).clickable(onClick = onClick)
         .padding(horizontal = 14.dp).heightIn(min = 52.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Text(title, fontSize = 15.sp)
-        Text(value, Modifier.weight(1f), color = Theme.tealSoft, fontSize = 15.sp, textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Plain(value, Modifier.weight(1f), color = Theme.tealSoft, fontSize = 15.sp, textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Icon(Icons.Filled.ArrowDropDown, null, tint = Theme.sub, modifier = Modifier.size(20.dp))
     }
 }

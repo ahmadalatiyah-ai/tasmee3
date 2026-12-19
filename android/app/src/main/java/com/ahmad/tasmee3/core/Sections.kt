@@ -122,14 +122,24 @@ object Today {
     }
 
     /** What the card shows for a section: a label and a text each. */
-    fun items(kind: String, texts: List<TextItem>, now: Calendar = Calendar.getInstance()): List<Pair<String, TextItem>> {
+    /** A row the panel adds: on its [weekday] (1 Sunday) and Hijri [m]/[d]; one left null matches any. */
+    class Extra(val label: String, val title: String, val weekday: Int?, val m: Int?, val d: Int?)
+
+    /** [hide]: "dua", "night", "ziyara". [extra] goes on the «الكل» card, by today's weekday and Hijri date ([hm], [hd]). */
+    fun items(kind: String, texts: List<TextItem>, now: Calendar = Calendar.getInstance(),
+              hide: Set<String> = emptySet(), extra: List<Extra> = emptyList(), hm: Int = 0, hd: Int = 0): List<Pair<String, TextItem>> {
         val (day, night) = names(now)
         val out = mutableListOf<Pair<String, TextItem>>()
         if (kind == "duas" || kind == "all") {
-            find(day, "أدعية الأيام", texts)?.let { out += "دعاء اليوم" to it }
-            find(night, "أدعية الليالي", texts)?.let { out += "دعاء الليلة" to it }
+            if ("dua" !in hide) find(day, "أدعية الأيام", texts)?.let { out += "دعاء اليوم" to it }
+            if ("night" !in hide) find(night, "أدعية الليالي", texts)?.let { out += "دعاء الليلة" to it }
         }
-        if (kind == "ziyarat" || kind == "all") find(day, "زيارات أيام الأسبوع", texts)?.let { out += "زيارة اليوم" to it }
+        if ((kind == "ziyarat" || kind == "all") && "ziyara" !in hide) find(day, "زيارات أيام الأسبوع", texts)?.let { out += "زيارة اليوم" to it }
+        if (kind == "all") {
+            val w = now.get(Calendar.DAY_OF_WEEK)
+            for (r in extra) if ((r.weekday ?: w) == w && (r.m ?: hm) == hm && (r.d ?: hd) == hd)
+                texts.firstOrNull { it.title == r.title }?.let { out += r.label to it }
+        }
         return out
     }
 }
