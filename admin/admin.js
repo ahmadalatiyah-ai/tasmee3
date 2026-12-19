@@ -5,7 +5,7 @@
 // published/current   { json }: the list the apps read — {v, at, items:[{id,title,cat,hash,old}]}
 // history/{v}         { v, json }: a copy of each published list, to go back to
 // published/hadith    { json }: narrations added to the apps from the archive (archive.json) — {v, at, items:[{title,cat,by,text,src}]}
-// published/config    { json }: what the apps show without a new version — {v, at, notice: {text, until}|null, sections: [...]|null, hijri, occasions: [{m, d, kind, title, body}]|null, doors: {groups: [{name, cats}], moved: {title: door}}|null}
+// published/config    { json }: what the apps show without a new version — {v, at, notice: {text, until}|null, sections: [...]|null, hijri, occasions: [{m, d, kind, title, body}]|null, doors: {groups: [{name, cats}], moved: {title: door}}|null, userTexts: false to hide «نصوصي»}
 // reports/{id}        sent by the apps
 // log/{id}            { at, by, name, what, id?, title?, v?, json? }: every change made here and who made it
 // helpers/{email}     who the head let in: everything here but the accounts and the helpers
@@ -908,13 +908,20 @@ function drawConfig() {
       h("input", { type: "checkbox", checked: !s.hidden, style: "width:auto;margin:0", onchange: (e) => { if (e.target.checked) delete s.hidden; else s.hidden = true; S.cfgDirty = true; mark(); } }), "ظاهر"),
     h("button", { disabled: i === 0, "aria-label": "قدّم", onclick: () => move(i, -1) }, "▲"),
     h("button", { disabled: i === list.length - 1, "aria-label": "أخّر", onclick: () => move(i, 1) }, "▼"),
-    h("span.hint", { style: "width:100%" }, s.subs.map((u) => u.name).filter(Boolean).join(" · "))));
+    // The sub-sections (the small chips under the section), in their order.
+    s.subs.length > 1 || s.subs[0]?.name ? h("div", { style: "width:100%;padding-inline-start:1.2rem" }, ...s.subs.map((u, k) => h("div.row", { style: "padding:.15rem 0" },
+      h("input.grow", { value: u.name ?? "", "aria-label": "اسم القسم الفرعي", oninput: (e) => { u.name = e.target.value; S.cfgDirty = true; mark(); } }),
+      h("button", { disabled: k === 0, "aria-label": "قدّم القسم الفرعي", onclick: () => { s.subs.splice(k - 1, 0, ...s.subs.splice(k, 1)); S.cfgDirty = true; drawConfig(); } }, "▲"),
+      h("button", { disabled: k === s.subs.length - 1, "aria-label": "أخّر القسم الفرعي", onclick: () => { s.subs.splice(k + 1, 0, ...s.subs.splice(k, 1)); S.cfgDirty = true; drawConfig(); } }, "▼")))) : null));
   const state = h("span.grow.hint");
   const mark = () => { state.textContent = S.cfgDirty ? "تغييرات لم تُنشر بعد" : (c.sections ? "المعروض هو ما نُشر" : "المعروض هو ترتيب التطبيق الأصلي"); };
   mark();
   const sections = h("div.card", {}, h("h2", {}, "الأقسام في الصفحة الرئيسية"),
-    h("p.hint", {}, "رتّب الأقسام وسمّها وأخفِ ما تشاء. الأقسام الفرعية تبقى كما هي. يطبّقها التطبيقان عند فتحهما التالي."),
+    h("p.hint", {}, "رتّب الأقسام وسمّها وأخفِ ما تشاء، ورتّب الأقسام الفرعية تحت كل قسم وسمّها. يطبّقها التطبيقان عند فتحهما التالي."),
     ...rows,
+    h("div.row", { style: "padding:.6rem 0;border-top:1px solid var(--line)" },
+      h("span.grow", {}, "«نصوصي»", h("span.hint", {}, " · قسم يضيف فيه القارئ نصوصه ويسمّعها")),
+      h("button", { onclick: () => saveConfig({ userTexts: c.userTexts === false }, c.userTexts === false ? "إظهار «نصوصي»" : "إخفاء «نصوصي»") }, c.userTexts === false ? "مخفي · أظهِره" : "ظاهر · أخفِه")),
     h("div.row", { style: "margin-top:.8rem" }, state,
       c.sections ? h("button.bad", { onclick: () => saveConfig({ sections: null }, "العودة إلى أقسام التطبيق الأصلية") }, "العودة إلى الأصل") : null,
       S.cfgDirty ? h("button", { onclick: () => { S.cfgSections = undefined; S.cfgV = undefined; drawConfig(); } }, "تراجع") : null,

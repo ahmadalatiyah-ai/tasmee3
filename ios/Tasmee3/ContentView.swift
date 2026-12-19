@@ -143,7 +143,6 @@ struct ContentView: View {
                     if current?.title == d.title { current = nil; session.words = [] }
                     account.sync()
                     rebuild()
-                    if userTexts.isEmpty && cat == "نصوصي" { cat = "الكل" }
                 }
                 deleting = nil
             }
@@ -158,7 +157,8 @@ struct ContentView: View {
 
     private var cats: [String] {
         var seen = ["الكل", "المفضلة"]
-        if !userTexts.isEmpty { seen.append("نصوصي") }
+        // The reader's own texts, unless the panel hid them.
+        if Config.current?.userTexts != false { seen.append("نصوصي") }
         return seen + sections.map(\.name).filter { $0 != Self.quran }
     }
 
@@ -239,11 +239,24 @@ struct ContentView: View {
                     if query.isEmpty, cat == "الكل", let o = occasion { OccasionCard(occasion: o).padding(.bottom, 12) }
                     if let k = todayKind { todayCard(k).id(hijriMode).padding(.bottom, 12).tourTarget("today") }
                     if query.isEmpty { continueCard.padding(.bottom, 12) }
-                    if cat == "نصوصي" {
-                        Text("اضغط مطوّلاً على نص لنقله إلى تصنيف آخر أو حذفه")
-                            .font(.system(size: 12.5)).foregroundColor(Theme.sub)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 20).padding(.bottom, 4)
+                    if cat == "نصوصي", query.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            if userTexts.isEmpty {
+                                Text("لم تضف نصاً بعد. أضف دعاءً أو نصاً تحفظه وسمّعه كغيره.")
+                                    .font(.system(size: 14.5)).lineSpacing(4).foregroundColor(Theme.sub)
+                            }
+                            Button { showAdd = true } label: {
+                                Label("أضف نصاً", systemImage: "plus").font(.system(size: 15, weight: .bold))
+                                    .foregroundColor(Theme.bg).frame(maxWidth: .infinity, minHeight: 48)
+                                    .background(RoundedRectangle(cornerRadius: 14).fill(Theme.ink))
+                            }
+                            if !userTexts.isEmpty {
+                                Text("اضغط مطوّلاً على نص لنقله إلى تصنيف آخر أو حذفه")
+                                    .font(.system(size: 12.5)).foregroundColor(Theme.sub)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 20).padding(.bottom, 8)
                     }
                     LazyVStack(spacing: 0) {
                         // A heading can repeat («العامة» under the du'as and the ziyarat).
@@ -256,7 +269,7 @@ struct ContentView: View {
                         }
                     }
                     .padding(.horizontal, 20)
-                    if rows.isEmpty {
+                    if rows.isEmpty, !(cat == "نصوصي" && query.isEmpty) {
                         Text(cat == "المفضلة" && query.isEmpty ? "اضغط النجمة بجانب أي نص لتجده هنا" : "لا يوجد نص بهذا الاسم")
                             .foregroundColor(Theme.sub).padding(.top, 40)
                     }
@@ -321,7 +334,7 @@ struct ContentView: View {
                 if inHadith { hadithQuery = ""; hadithCat = "الكل" }
                 inHadith = true
             }
-            tab("اختبرني", "questionmark.circle", tour: "tab.quiz") { speech.stop(); quiz = QuizStart(hadith: inHadith ? .test : nil) }
+            tab("اختبرني", "questionmark.circle", tour: "tab.quiz") { speech.stop(); quiz = QuizStart(hadith: inHadith ? .test : nil, quran: !inHadith && inQuran) }
             tab("الإعدادات", "gearshape", tour: "tab.settings") { showSettings = true }
         }
         .padding(.horizontal, 6).padding(.vertical, small ? 3 : 6)
@@ -728,9 +741,8 @@ struct ContentView: View {
         // Opened again from what is saved, which may have come from another phone.
         current = nil; session.words = []
         loadCatalog()
-        if userTexts.isEmpty, cat == "نصوصي" { cat = "الكل" }
         refresh += 1
-        if cat != "نصوصي", !inQuran, !cats.contains(cat) { cat = "الكل" }
+        if !inQuran, !cats.contains(cat) { cat = "الكل" }
     }
 
     /// The list: your own texts first, then the app's (a text of yours hides one of the same name).

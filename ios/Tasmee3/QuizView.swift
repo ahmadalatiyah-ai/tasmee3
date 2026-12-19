@@ -34,6 +34,8 @@ struct QuizStart: Identifiable {
     var range: ClosedRange<Int>?
     /// About the narrations instead of the texts.
     var hadith: HadithTest?
+    /// About the Qur'an, opened from its tab.
+    var quran = false
 }
 
 enum HadithTest {
@@ -77,6 +79,13 @@ struct QuizView: View {
     @State private var leaving = false
     @State private var making = false
     @State private var nothing = false
+    /// The Qur'an: what to ask from — "now" (what is being read), "amma", "juz" or "surahs".
+    @State private var scope = "amma"
+    @AppStorage("quizScope") private var savedScope = "amma"
+    @AppStorage("quizJuz") private var juz = 1
+    /// The surahs chosen, a title on each line.
+    @AppStorage("quizSurahs") private var surahList = ""
+    @State private var pickingSurahs = false
     @AppStorage("quizCount") private var count = 10
     @AppStorage("quizLength") private var length = 1
     @AppStorage("quizAsks") private var asks = 7
@@ -124,7 +133,7 @@ struct QuizView: View {
             if new > old { Tone.error(haptics: haptics) }
         }
         .sheet(isPresented: $picking) {
-            TextPicker(texts: texts, selected: text?.title) { t in
+            TextPicker(texts: plain, selected: text?.title) { t in
                 if t.title != text?.title { range = nil }
                 text = t; source = .one
             }
@@ -146,18 +155,23 @@ struct QuizView: View {
             return
         }
         if start.hadith != nil { return }
-        doneTexts = texts.filter { Progress.done($0.title) }
+        if quran {
+            text = start.text; range = start.range
+            scope = start.text != nil ? "now" : savedScope
+            return
+        }
+        doneTexts = plain.filter { Progress.done($0.title) }
         if let t = start.text {
             text = t; range = start.range; source = .one
         } else {
-            text = texts.first { $0.title == Progress.last } ?? texts.first
+            text = plain.first { $0.title == Progress.last } ?? plain.first
             source = doneTexts.isEmpty ? .one : .done
         }
         findWeak()
     }
 
     private func findWeak() {
-        let hard = texts.map { ($0, Progress.weak($0.title)) }.filter { !$0.1.isEmpty }
+        let hard = plain.map { ($0, Progress.weak($0.title)) }.filter { !$0.1.isEmpty }
         DispatchQueue.global(qos: .userInitiated).async {
             let pools = hard.map { QuizPool(item: $0.0, starts: Quiz.segments(of: $0.0, holding: $0.1)) }
                 .filter { !$0.starts.isEmpty }
@@ -168,7 +182,23 @@ struct QuizView: View {
         }
     }
 
+    /// The Qur'an has a test of its own: from its tab, or from a surah or juz' being read.
+    private var quran: Bool { start.hadith == nil && (start.quran || start.text?.shown != nil) }
+    /// The texts the other test asks from: everything but the Qur'an.
+    private var plain: [TextItem] { texts.filter { $0.shown == nil } }
+    private var surahs: [TextItem] { texts.filter { $0.shown != nil && $0.part == nil } }
+    private var chosen: Set<String> { Set(surahList.split(separator: "\n").map(String.init)) }
+
     private func pools() -> [QuizPool] {
+        if quran {
+            switch scope {
+            case "now": return text.map { [QuizPool(item: $0, range: range)] } ?? []
+            case "surahs": let c = chosen; return surahs.filter { c.contains($0.title) }.map { QuizPool(item: $0) }
+            default:
+                let n = scope == "juz" ? juz : 30
+                return texts.filter { $0.part == n }.map { QuizPool(item: $0) }
+            }
+        }
         switch source {
         case .done: return doneTexts.map { QuizPool(item: $0) }
         case .one: return text.map { [QuizPool(item: $0, range: range)] } ?? []
@@ -182,10 +212,11 @@ struct QuizView: View {
             if !c.isEmpty { begin(c) }
             return
         }
-        let p = pools(), n = count, l = length
+        let p = pools(), n = count, l = length, q = quran
+        if q, scope != "now" { savedScope = scope }
         making = true; nothing = false
         DispatchQueue.global(qos: .userInitiated).async {
-            let c = Quiz.make(p, count: n, length: l)
+            let c = q ? Quiz.makeQuran(p, count: n, length: l) : Quiz.make(p, count: n, length: l)
             DispatchQueue.main.async {
                 making = false
                 if c.isEmpty { nothing = true } else { begin(c) }
@@ -217,7 +248,7 @@ struct QuizView: View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 roundButton("xmark", "إغلاق") { dismiss() }
-                Text("اختبرني").font(.system(size: 22, weight: .bold))
+                Text(quran ? "اختبرني · القرآن الكريم" : "اختبرني").font(.system(size: 22, weight: .bold))
                 Spacer()
             }
             .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 8)
@@ -226,7 +257,7 @@ struct QuizView: View {
                 VStack(alignment: .leading, spacing: 20) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("كيف يعمل؟").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.onTealSoft)
-                        Text(start.hadith != nil ? "أسئلة عن الروايات التي حفظتها. الرواية التي تخطئ فيها تعود إليك أكثر من غيرها." : "تظهر لك بداية مقطع من موضع عشوائي، وتكمل أنت الباقي من حفظك. كل كلمة تكشفها تُحسب خطأً.")
+                        Text(start.hadith != nil ? "أسئلة عن الروايات التي حفظتها. الرواية التي تخطئ فيها تعود إليك أكثر من غيرها." : quran ? "تظهر لك آية، وتكمل من حفظك الآية التي بعدها. اختر الجزء أو السور التي تريد الاختبار فيها." : "تظهر لك بداية مقطع من موضع عشوائي، وتكمل أنت الباقي من حفظك. كل كلمة تكشفها تُحسب خطأً.")
                             .font(.system(size: 14.5)).lineSpacing(5).foregroundColor(Theme.onTeal)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -234,7 +265,7 @@ struct QuizView: View {
                     .background(Theme.tealCard.overlay(Ornament()))
                     .clipShape(RoundedRectangle(cornerRadius: 20))
 
-                    if start.hadith != nil { hadithSetup } else {
+                    if start.hadith != nil { hadithSetup } else if quran { quranSetup } else {
                     section("مصدر الأسئلة") {
                         VStack(spacing: 8) {
                             sourceRow(.one, "نص واحد", textLabel, enabled: text != nil) {
@@ -265,7 +296,7 @@ struct QuizView: View {
 
             VStack(spacing: 8) {
                 if nothing {
-                    Text("المقاطع هنا قصيرة ولا تكفي لسؤال. اختر نصاً أو نطاقاً أكبر.")
+                    Text(quran ? "الآيات هنا لا تكفي لسؤال. اختر نطاقاً أكبر." : "المقاطع هنا قصيرة ولا تكفي لسؤال. اختر نصاً أو نطاقاً أكبر.")
                         .font(.system(size: 13)).foregroundColor(Theme.orange)
                 }
                 Button { begin() } label: { filled("ابدأ الاختبار") }
@@ -275,6 +306,67 @@ struct QuizView: View {
             .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 12)
             .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
         }
+    }
+
+    private var quranSetup: some View {
+        let picked = chosen.count
+        return VStack(alignment: .leading, spacing: 20) {
+            section("نطاق الاختبار") {
+                VStack(spacing: 8) {
+                    if start.text != nil { scopeRow("now", "ما أقرؤه الآن", textLabel) { EmptyView() } }
+                    scopeRow("amma", "جزء عمّ", "الجزء الثلاثون") { EmptyView() }
+                    scopeRow("juz", "جزء واحد", "الجزء " + Catalog.juzNames[min(max(juz, 1), 30) - 1]) {
+                        Menu {
+                            ForEach(1...30, id: \.self) { n in Button("الجزء " + Catalog.juzNames[n - 1]) { juz = n; scope = "juz"; nothing = false } }
+                        } label: {
+                            Text("تغيير").font(.system(size: 13.5, weight: .semibold)).foregroundColor(Theme.tealSoft)
+                                .padding(.horizontal, 12).frame(height: 44)
+                        }
+                        .accessibilityLabel("تغيير الجزء")
+                    }
+                    scopeRow("surahs", "سور أختارها", picked == 0 ? "لم تختر سورة بعد" : "السور المختارة: \(arNum(picked))") {
+                        Button { pickingSurahs = true } label: {
+                            Text("اختيار").font(.system(size: 13.5, weight: .semibold)).foregroundColor(Theme.tealSoft)
+                                .padding(.horizontal, 12).frame(height: 44)
+                        }
+                        .accessibilityLabel("اختيار السور")
+                    }
+                }
+            }
+            section("عدد الأسئلة") {
+                segments([5, 10, 15, 20].map { ($0, arNum($0)) }, $count)
+            }
+            section("طول كل سؤال") {
+                segments([(1, "آية"), (2, "آيتان"), (3, "٣ آيات")], $length)
+            }
+        }
+        .sheet(isPresented: $pickingSurahs) {
+            SurahPicker(surahs: surahs.map(\.title), chosen: chosen) { surahList = $0.joined(separator: "\n"); scope = "surahs"; nothing = false }
+        }
+    }
+
+    private func scopeRow<T: View>(_ s: String, _ title: String, _ sub: String, @ViewBuilder trailing: () -> T) -> some View {
+        let on = scope == s
+        return HStack(spacing: 4) {
+            Button { scope = s; nothing = false } label: {
+                HStack(spacing: 12) {
+                    Circle().strokeBorder(on ? Theme.teal : Theme.faint, lineWidth: on ? 6 : 2)
+                        .frame(width: 20, height: 20)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title).font(.system(size: 15, weight: .semibold))
+                        Text(sub).font(.system(size: 12.5)).foregroundColor(Theme.sub).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .accessibilityAddTraits(on ? .isSelected : [])
+            trailing()
+        }
+        .padding(.leading, 14).padding(.trailing, 4)
+        .frame(minHeight: 64)
+        .background(RoundedRectangle(cornerRadius: 16).fill(on ? Theme.tealBg : Theme.card))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(on ? Theme.teal : Theme.line, lineWidth: on ? 1.5 : 1))
     }
 
     private var hadithSetup: some View {
@@ -491,18 +583,20 @@ struct QuizView: View {
                     Text(q.hadith.by).font(.system(size: 13.5, weight: .semibold)).foregroundColor(Theme.teal)
                 }
             } else {
-                Text("\(c.item.title) · مقطع \(arNum(c.segs.lowerBound + 1))")
+                Text(c.label ?? "\(c.item.title) · مقطع \(arNum(c.segs.lowerBound + 1))")
                     .font(.system(size: 12.5)).foregroundColor(Theme.sub).lineLimit(1)
             }
             if let q = c.hadith, q.ask == .who { who(q) } else {
             ScrollViewReader { proxy in
                 ScrollView {
                     FlowLayout(spacing: 7, lineSpacing: 2) {
-                        ForEach(session.words) { w in
+                        // (A word drawn with the one before it, as the letters opening a surah, is not drawn again.)
+                        ForEach(session.words.filter { !$0.glue }) { w in
                             WordView(word: w, isCursor: !answered && w.id == session.cursor, hint: false, peek: false,
                                      size: fontSize, tashkeel: tashkeel, tint: tint(w))
                                 .equatable()
                                 .id(w.id)
+                            if let n = ayahEnd(w, in: c.item) { AyahMark(n: n, size: fontSize) }
                         }
                     }
                     .id(c.id)
@@ -520,6 +614,13 @@ struct QuizView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: 24).fill(Theme.card))
         .overlay(RoundedRectangle(cornerRadius: 24).stroke(Theme.line))
+    }
+
+    /// The Qur'an: the number of the ayah that ends at this word.
+    private func ayahEnd(_ w: Word, in item: TextItem) -> Int? {
+        guard let marks = item.marks, w.seg < marks.count, marks[w.seg] > 0 else { return nil }
+        guard let last = session.words.last(where: { $0.seg == w.seg && !$0.glue }), last.id == w.id else { return nil }
+        return marks[w.seg]
     }
 
     private func who(_ q: HadithQuestion) -> some View {
@@ -719,6 +820,68 @@ private struct TextPicker: View {
                             .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
                             .contentShape(Rectangle())
                         }
+                    }
+                }
+                .padding(.horizontal, 20)
+            }
+        }
+        .foregroundColor(Theme.ink)
+        .readable()
+        .background(Theme.bg.ignoresSafeArea())
+        .environment(\.layoutDirection, .rightToLeft)
+    }
+}
+
+/// Pick the surahs to be tested on: as many as wanted.
+private struct SurahPicker: View {
+    let surahs: [String]
+    let onDone: ([String]) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    @State private var chosen: Set<String>
+
+    init(surahs: [String], chosen: Set<String>, onDone: @escaping ([String]) -> Void) {
+        self.surahs = surahs; self.onDone = onDone
+        _chosen = State(initialValue: chosen)
+    }
+
+    private var shown: [String] {
+        let q = AR.stripDiacritics(query).trimmingCharacters(in: .whitespaces)
+        return q.isEmpty ? surahs : surahs.filter { AR.stripDiacritics($0).contains(q) }
+    }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            HStack {
+                Text(chosen.isEmpty ? "اختر السور" : "السور المختارة: \(arNum(chosen.count))").font(.system(size: 20, weight: .bold))
+                Spacer()
+                Button("تم") { onDone(surahs.filter(chosen.contains)); dismiss() }
+                    .font(.system(size: 15, weight: .bold)).foregroundColor(Theme.bg)
+                    .padding(.horizontal, 18).frame(minHeight: 44).background(Capsule().fill(Theme.ink))
+            }
+            .padding(.horizontal, 20).padding(.top, 18)
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundColor(Theme.sub)
+                TextField("", text: $query, prompt: Text("ابحث عن سورة").foregroundColor(Theme.faint))
+            }
+            .padding(.horizontal, 14).frame(height: 48)
+            .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
+            .padding(.horizontal, 20)
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(shown, id: \.self) { t in
+                        let on = chosen.contains(t)
+                        Button { if on { chosen.remove(t) } else { chosen.insert(t) } } label: {
+                            HStack {
+                                TitleText(t, 20)
+                                Spacer()
+                                Image(systemName: on ? "checkmark.circle.fill" : "circle").foregroundColor(on ? Theme.teal : Theme.faint)
+                            }
+                            .frame(minHeight: 54)
+                            .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+                            .contentShape(Rectangle())
+                        }
+                        .accessibilityAddTraits(on ? .isSelected : [])
                     }
                 }
                 .padding(.horizontal, 20)
