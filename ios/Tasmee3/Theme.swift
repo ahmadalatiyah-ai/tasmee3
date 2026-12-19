@@ -3,25 +3,25 @@ import CoreText
 
 /// Colours and fonts from the design: a dark green-black ground, or warm paper in light.
 enum Theme {
-    static let bg = Color(dark: 0x0E1416, light: 0xF6F1E6)
-    static let card = Color(dark: 0x151D20, light: 0xFFFCF5)
+    static let bg = Color("bg", dark: 0x0E1416, light: 0xF6F1E6)
+    static let card = Color("card", dark: 0x151D20, light: 0xFFFCF5)
     static let raised = Color(dark: 0x182124, light: 0xEBE4D4)
     static let sheet = Color(dark: 0x131B1E, light: 0xFBF7EE)
     static let line = Color(dark: 0x2A3638, light: 0xDAD0BC)
     static let hairline = Color(dark: 0x1C2629, light: 0xE6DECD)
-    static let ink = Color(dark: 0xEDE9E0, light: 0x1F2A28)
+    static let ink = Color("ink", dark: 0xEDE9E0, light: 0x1F2A28)
     static let sub = Color(dark: 0x8F9A98, light: 0x66706B)
     static let soft = Color(dark: 0xB9C2C0, light: 0x43504C)
     static let faint = Color(dark: 0x5C6866, light: 0x868277)
-    static let teal = Color(dark: 0x5FC2A6, light: 0x1B7B64)
+    static let teal = Color("teal", dark: 0x5FC2A6, light: 0x1B7B64)
     static let tealSoft = Color(dark: 0x9FD4C3, light: 0x1B6B57)
-    static let tealBg = Color(dark: 0x14302A, light: 0xD8ECE4)
+    static let tealBg = Color("tealBg", dark: 0x14302A, light: 0xD8ECE4)
     static let orange = Color(dark: 0xF2A65A, light: 0xB85F0B)
     static let orangeBg = Color(dark: 0x3A2A17, light: 0xFBE8D0)
     static let red = Color(dark: 0xFF8A80, light: 0xBF3A2E)
     static let redBg = Color(dark: 0x3A1D1C, light: 0xFAE0DC)
     static let redLine = Color(dark: 0x5A2422, light: 0xE5B3AC)
-    static let gold = Color(dark: 0xE9C46A, light: 0x8E6610)
+    static let gold = Color("gold", dark: 0xE9C46A, light: 0x8E6610)
     static let optional = Color(dark: 0x6F7B79, light: 0x7C7E78)
     static let box = Color(dark: 0x1F2A2D, light: 0xE0D8C7)
     static let weakBg = Color(dark: 0x4A3F1C, light: 0xF2E0A4)
@@ -32,7 +32,7 @@ enum Theme {
     static let band = Color(dark: 0x1B2528, light: 0xEAE3D2)
     static let bandWord = Color(dark: 0x2F6A5B, light: 0xA9DCCB)
     // Green cards keep light writing in both looks.
-    static let tealCard = Color(dark: 0x16352F, light: 0x1F5A4B)
+    static let tealCard = Color("tealCard", dark: 0x16352F, light: 0x1F5A4B)
     static let tealButton = Color(dark: 0x1D463E, light: 0x1F5A4B)
     static let onTeal = Color(hex: 0xF3F0E8)
     static let onTealSoft = Color(hex: 0xB8D9CF)
@@ -78,6 +78,13 @@ extension View {
 }
 
 extension Color {
+    /// A theme colour the panel may have changed (`colors`), else the app's own.
+    init(_ name: String, dark: UInt32, light: UInt32) {
+        func hex(_ s: String?) -> UInt32? { s.flatMap { $0.hasPrefix("#") && $0.count == 7 ? UInt32($0.dropFirst(), radix: 16) : nil } }
+        let c = Config.current?.colors?[name]
+        self.init(dark: hex(c?.dark) ?? dark, light: hex(c?.light) ?? light)
+    }
+
     init(dark: UInt32, light: UInt32) {
         self.init(UIColor { UIColor(Color(hex: $0.userInterfaceStyle == .light ? light : dark)) })
     }

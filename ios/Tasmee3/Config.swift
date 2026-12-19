@@ -36,6 +36,18 @@ enum Config {
         var tour: [String: String]? = nil
         /// The app's own wording replaced: what the app says → what the panel wants said.
         var words: [String: String]? = nil
+        var amal: AmalEdit? = nil
+        var today: TodayEdit? = nil
+        /// Theme colours by name (`Theme`), as "#RRGGBB"; taken at the next start.
+        var colors: [String: Shade]? = nil
+    }
+    struct AmalEdit: Decodable { var off: [String]? = nil; var set: [AmalItem]? = nil }
+    struct Shade: Decodable { var light: String? = nil; var dark: String? = nil }
+    /// `hide`: "dua", "night", "ziyara". `extra`: a row more on a weekday (1 Sunday) or a Hijri date, or every day with neither.
+    struct TodayEdit: Decodable {
+        struct Row: Decodable { let label: String; let title: String; var weekday: Int? = nil; var m: Int? = nil; var d: Int? = nil }
+        var hide: [String]? = nil
+        var extra: [Row]? = nil
     }
     struct Doors: Decodable {
         struct Group: Decodable { let name: String; let cats: [String] }

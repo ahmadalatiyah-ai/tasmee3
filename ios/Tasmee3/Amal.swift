@@ -9,10 +9,19 @@ struct AmalItem: Decodable {
     let title: String
     var lines: [String]? = nil
     var open: String? = nil
+    /// What the panel names it by.
+    var id: String { "\(m)|\(n)|\(k)|\(title)" }
 }
 
 enum Amal {
-    static let all: [AmalItem] = {
+    /// The app's own, less what the panel took out (`amal.off`, by id), with what it added or rewrote (`amal.set`).
+    static var all: [AmalItem] {
+        guard let e = Config.current?.amal else { return shipped }
+        let off = Set(e.off ?? [])
+        return shipped.filter { !off.contains($0.id) } + (e.set ?? [])
+    }
+
+    static let shipped: [AmalItem] = {
         guard let url = Bundle.main.url(forResource: "amal", withExtension: "json"),
               let data = try? Data(contentsOf: url) else { return [] }
         struct File: Decodable { let items: [AmalItem] }
