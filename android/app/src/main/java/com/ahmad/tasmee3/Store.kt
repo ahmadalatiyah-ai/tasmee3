@@ -113,8 +113,11 @@ class Settings(context: Context) {
 
     private val d: SharedPreferences = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
-    var fontSize by Kept(27, d::getInt) { k, v -> putInt(k, v) }
-    var tashkeel by Kept(true, d::getBoolean) { k, v -> putBoolean(k, v) }
+    /** The control panel's values for settings the reader has not chosen. */
+    var panel by mutableStateOf(com.ahmad.tasmee3.core.Config.Defaults())
+
+    var fontSize by Kept(27, d::getInt, { panel.fontSize }) { k, v -> putInt(k, v) }
+    var tashkeel by Kept(true, d::getBoolean, { panel.tashkeel }) { k, v -> putBoolean(k, v) }
     /** The lines of a du'a or ziyara one after another, as in a book, rather than each on its own. */
     var joined by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }
     /** Days added to the Umm al-Qura date, where the month was seen a day earlier or later. */
@@ -126,7 +129,7 @@ class Settings(context: Context) {
     /** How a du'a or ziyara opens: "auto" (shown until reciting it has begun), "shown" or "hidden". */
     var openShown by Kept("auto", { k, def -> d.getString(k, def) ?: def }) { k, v -> putString(k, v) }
     /** The du'a text's font: "amiri" or "scheherazade". */
-    var textFont by Kept("amiri", { k, def -> d.getString(k, def) ?: def }) { k, v -> putString(k, v) }
+    var textFont by Kept("amiri", { k, def -> d.getString(k, def) ?: def }, { panel.textFont }) { k, v -> putString(k, v) }
     /** The Ma'sumin (or cities) whose texts are folded away under their heading on the home list, a line each. */
     var folded by Kept("", { k, def -> d.getString(k, def) ?: def }) { k, v -> putString(k, v) }
     var amalDone by Kept("", { k, def -> d.getString(k, def) ?: def }) { k, v -> putString(k, v) }
@@ -145,7 +148,7 @@ class Settings(context: Context) {
     var tone by Kept(true, d::getBoolean) { k, v -> putBoolean(k, v) }
     var errorTone by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }
     /** 0: like the phone, 1: light, 2: dark. */
-    var look by Kept(0, d::getInt) { k, v -> putInt(k, v) }
+    var look by Kept(0, d::getInt, { panel.look }) { k, v -> putInt(k, v) }
     var quizCount by Kept(10, d::getInt) { k, v -> putInt(k, v) }
     var quizLength by Kept(1, d::getInt) { k, v -> putInt(k, v) }
     /** The Qur'an test: 0 all that was completed, 1 what was chosen ([quizSurahs], surahs and ajza', a title a line); -1 not chosen yet. */
@@ -176,10 +179,11 @@ class Settings(context: Context) {
     private inner class Kept<T>(
         private val default: T,
         private val get: (String, T) -> T,
+        private val panel: () -> T? = { null },
         private val put: SharedPreferences.Editor.(String, T) -> Unit,
     ) : ReadWriteProperty<Settings, T> {
         private var state = mutableStateOf<T?>(null)
-        override fun getValue(thisRef: Settings, property: KProperty<*>): T = state.value ?: get(property.name, default)
+        override fun getValue(thisRef: Settings, property: KProperty<*>): T = state.value ?: get(property.name, panel() ?: default)
         override fun setValue(thisRef: Settings, property: KProperty<*>, value: T) {
             state.value = value
             d.edit().apply { put(property.name, value) }.apply()

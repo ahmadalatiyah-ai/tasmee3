@@ -2,8 +2,8 @@ import SwiftUI
 import UserNotifications
 
 /// A day of the Hijri year the app marks (occasions.json, or the control panel's list in
-/// published/config): `joy` and `sorrow` show a card on the home screen and send a notice that
-/// morning; `amal` is a night of a'mal, reminded the afternoon before. As android Occasions.kt.
+/// published/config): `joy` and `sorrow` show a card on the home screen and send a notice from
+/// maghrib of the day before; `amal` is a night of a'mal, reminded the afternoon before. As android Occasions.kt.
 struct Occasion: Codable, Equatable {
     let m: Int, d: Int
     let kind: String
@@ -25,10 +25,11 @@ enum Occasions {
     static let themesKey = "occasionThemes"
     static var themes: Bool { UserDefaults.standard.object(forKey: themesKey) as? Bool ?? true }
 
-    /// The day's occasion, if the reader wants them shown.
+    /// The occasion now on, if the reader wants them shown: from maghrib of the day before to
+    /// maghrib of its day. The date the app shows still turns at midnight.
     static func today(_ now: Date = Date()) -> Occasion? {
-        guard themes else { return nil }
-        let h = Amal.hijri(now)
+        guard themes, Config.on("occasions") else { return nil }
+        let h = Amal.hijri(now < Sun.maghrib(now) ? now : now.addingTimeInterval(86400))
         return all.first { $0.kind != "amal" && $0.m == h.m && $0.d == h.d }
     }
 
@@ -70,12 +71,13 @@ enum Notices {
             guard let day = cal.date(byAdding: .day, value: i, to: start),
                   let next = cal.date(byAdding: .day, value: 1, to: day) else { continue }
             // Noon, so the Hijri date is the day's whatever the hour.
-            let h = Amal.hijri(day.addingTimeInterval(12 * 3600)), n = Amal.hijri(next.addingTimeInterval(12 * 3600))
+            let n = Amal.hijri(next.addingTimeInterval(12 * 3600))
             func at(_ minutes: Int) -> Date { cal.date(byAdding: .minute, value: minutes, to: day) ?? day }
             var list: [Planned] = []
             if prefs.occasions {
-                for o in all where o.kind != "amal" && o.m == h.m && o.d == h.d {
-                    list.append(Planned(at: at(9 * 60), title: o.title, body: o.body ?? ""))
+                // An occasion begins at maghrib of the day before, as its card and look do.
+                for o in all where o.kind != "amal" && o.m == n.m && o.d == n.d {
+                    list.append(Planned(at: Sun.maghrib(day, calendar: cal), title: o.title, body: o.body ?? ""))
                 }
             }
             if prefs.amal {
@@ -179,5 +181,88 @@ struct Celebration: View {
             fall = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 4.8, execute: onDone)
         }
+    }
+}
+
+/// Shown once when the app is opened during an occasion: a card in the middle over the dimmed
+/// app, with a motion piece and the words coming in, and ✕ under it. As android OccasionPop.
+// shortcut: the motion is drawn here (a banner, the lights); real artwork per occasion comes later as a file.
+struct OccasionPop: View {
+    let occasion: Occasion
+    let onClose: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var still
+    @State private var step = 0
+    private var joy: Bool { occasion.kind != "sorrow" }
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.6).ignoresSafeArea().onTapGesture(perform: onClose)
+            VStack(spacing: 18) {
+                ZStack {
+                    if joy { Theme.tealCard.overlay(Ornament()); Celebration {} }
+                    else {
+                        LinearGradient(colors: [Color(hex: 0x1C1C1E), .black], startPoint: .top, endPoint: .bottom)
+                        Banner(still: still).padding(.top, 34).padding(.horizontal, 30).frame(maxHeight: .infinity, alignment: .top)
+                    }
+                    VStack(spacing: 12) {
+                        if joy { Image(systemName: "sparkles").font(.system(size: 44)).foregroundColor(Color(hex: 0xE9C46A)).accessibilityHidden(true) }
+                        Text(occasion.title).font(Theme.text(27, bold: true))
+                            .foregroundColor(joy ? Color(hex: 0xF4D98B) : Color(hex: 0xEDE9E0))
+                            .opacity(step > 0 ? 1 : 0).offset(y: step > 0 ? 0 : 14)
+                        if let b = occasion.body, !b.isEmpty {
+                            Text(b).font(.system(size: 16)).foregroundColor(joy ? Theme.onTealSoft : Color(hex: 0xA9A9A4))
+                                .opacity(step > 1 ? 1 : 0).offset(y: step > 1 ? 0 : 10)
+                        }
+                    }
+                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    .padding(24).frame(maxHeight: .infinity, alignment: joy ? .center : .bottom)
+                }
+                .frame(maxWidth: 340).aspectRatio(0.72, contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: 28))
+                .overlay(RoundedRectangle(cornerRadius: 28).stroke(joy ? Color(hex: 0xE9C46A).opacity(0.55) : Color(hex: 0x3A3A3C), lineWidth: 1))
+                .accessibilityElement(children: .combine)
+                Button(action: onClose) {
+                    Image(systemName: "xmark").font(.system(size: 17, weight: .bold)).foregroundColor(.white)
+                        .frame(width: 48, height: 48).background(Circle().fill(Color.white.opacity(0.22)))
+                }
+                .accessibilityLabel("إغلاق")
+            }
+            .padding(.horizontal, 34)
+            .scaleEffect(step >= 0 && appeared ? 1 : 0.9).opacity(appeared ? 1 : 0)
+        }
+        .onAppear {
+            if still { appeared = true; step = 2; return }
+            withAnimation(.easeOut(duration: 0.35)) { appeared = true }
+            withAnimation(.easeOut(duration: 0.6).delay(0.5)) { step = 1 }
+            withAnimation(.easeOut(duration: 0.6).delay(1.0)) { step = 2 }
+        }
+    }
+    @State private var appeared = false
+}
+
+/// A black banner on its pole, waving: the wave runs along the cloth and grows away from the pole.
+private struct Banner: View {
+    let still: Bool
+    var body: some View {
+        TimelineView(.animation(paused: still)) { time in
+            Canvas { g, size in
+                let t = time.date.timeIntervalSinceReferenceDate * 2.4
+                // The app reads right to left: the pole stands on the right and the cloth flies left.
+                let pole = size.width - 6, w = size.width - 20, top = 8.0, h = min(size.height * 0.62, w * 0.62)
+                func y(_ f: Double, _ base: Double) -> Double { base + sin(f * 7 - t) * 9 * f + sin(f * 3 - t * 0.7) * 5 * f }
+                let n = 28
+                var cloth = Path()
+                cloth.move(to: CGPoint(x: pole, y: top))
+                for i in 1...n { let f = Double(i) / Double(n); cloth.addLine(to: CGPoint(x: pole - w * f, y: y(f, top))) }
+                for i in stride(from: n, through: 0, by: -1) { let f = Double(i) / Double(n); cloth.addLine(to: CGPoint(x: pole - w * f, y: y(f, top + h))) }
+                cloth.closeSubpath()
+                g.fill(cloth, with: .linearGradient(Gradient(colors: [Color(hex: 0x050505), Color(hex: 0x2A2A2D), Color(hex: 0x050505), Color(hex: 0x232326)]),
+                                                    startPoint: CGPoint(x: pole - w * (0.5 + 0.5 * sin(t * 0.5)), y: 0), endPoint: CGPoint(x: pole - w, y: 0)))
+                g.stroke(cloth, with: .color(Color(hex: 0x3A3A3C)), lineWidth: 0.8)
+                g.fill(Path(roundedRect: CGRect(x: pole - 2, y: 0, width: 4, height: top + h + 26), cornerRadius: 2), with: .color(Color(hex: 0x8E8E93)))
+            }
+        }
+        .aspectRatio(1.05, contentMode: .fit)
+        .accessibilityHidden(true)
     }
 }

@@ -11,6 +11,7 @@ import android.content.Intent
 import com.ahmad.tasmee3.core.Config
 import com.ahmad.tasmee3.core.Notices
 import com.ahmad.tasmee3.core.Occasions
+import com.ahmad.tasmee3.core.Sun
 import java.time.LocalDateTime
 import java.time.ZoneId
 
@@ -38,7 +39,10 @@ object Reminders {
         val config = Config.parse(c.getSharedPreferences("config", Context.MODE_PRIVATE).getString("json", null))
         val prefs = Notices.Prefs(set.notifyOccasions, set.notifyAmal, set.notifyDaily, set.notifyDailyTime, set.notifyMax)
         // Inexact alarms: they need no special permission, and a few minutes' delay does no harm here.
-        Notices.plan(LocalDateTime.now(), all = config?.occasions ?: shipped(c), prefs = prefs, offset = set.hijriOffset(config)).take(SLOTS).forEachIndexed { i, p ->
+        val zone = ZoneId.systemDefault()
+        val zones = runCatching { org.json.JSONObject(c.assets.open("zones.json").bufferedReader().use { it.readText() }) }.getOrNull()
+        Notices.plan(LocalDateTime.now(), all = config?.occasions ?: shipped(c), prefs = prefs, offset = set.hijriOffset(config),
+                     maghrib = { LocalDateTime.ofInstant(java.time.Instant.ofEpochSecond(Sun.maghrib(it, zone, zones)), zone) }).take(SLOTS).forEachIndexed { i, p ->
             alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, p.at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), alarm(c, i, p.title, p.body))
         }
     }

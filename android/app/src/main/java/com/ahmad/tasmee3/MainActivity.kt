@@ -78,7 +78,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
-                    if (!model.opening) { Celebration(model); Tours(model) }
+                    if (!model.opening) { Tours(model); OccasionPop(model) }
                     if (model.opening) Opening { model.opening = false }
                 }
             }
@@ -87,7 +87,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        model.today = java.time.LocalDate.now()
+        model.lookAtDay()
         model.remind()
         model.outbox.flush()
         model.checkCatalog()

@@ -5,7 +5,8 @@ import org.json.JSONObject
 
 /**
  * What the control panel sets for the apps without a new version (published/config, written by
- * admin/admin.js): {v, at, notice: {text, until}?, sections: [Section]?, occasions: [Occasion]?, doors?, userTexts: Boolean?}. The same as
+ * admin/admin.js): {v, at, notice: {text, until}?, sections: [Section]?, occasions: [Occasion]?, doors?, userTexts: Boolean?,
+ * off: [String]?, defaults: {fontSize, showTashkeel, appearance, textFont}?}. The same as
  * ios/Tasmee3/Config.swift.
  */
 /** [hijri]: days the Hijri date is moved from Umm al-Qura, set each month once the crescent is sighted. */
@@ -15,7 +16,20 @@ class Config(val v: Int, val notice: Notice?, val sections: List<Sections.Sectio
     /** How the panel arranged the narrations' doors; null is the app's own (hadithGroups.json). */
     val doors: Doors? = null,
     /** «نصوصي», where a reader adds texts of their own: off only when the panel says so. */
-    val userTexts: Boolean = true) {
+    val userTexts: Boolean = true,
+    /** Features the panel switched off: "quiz", "hadith", "amal", "occasions". */
+    val off: Set<String> = emptySet(),
+    val defaults: Defaults = Defaults()) {
+    /** What a setting is for a reader who has not chosen it; null leaves the app's own. [look]: 0 auto, 1 light, 2 dark. */
+    data class Defaults(val fontSize: Int? = null, val tashkeel: Boolean? = null, val look: Int? = null, val textFont: String? = null) {
+        companion object {
+            fun parse(o: JSONObject?) = Defaults(
+                o?.optDouble("fontSize")?.takeIf { it >= 20 && it <= 56 }?.toInt(),
+                o?.opt("showTashkeel") as? Boolean,
+                listOf("auto", "light", "dark").indexOf(o?.optString("appearance")).takeIf { it >= 0 },
+                o?.optString("textFont")?.takeIf { it == "amiri" || it == "scheherazade" })
+        }
+    }
     /** [until]: milliseconds since 1970, shown until then; null, until it is taken down. */
     data class Notice(val text: String, val until: Long?)
 
@@ -33,7 +47,9 @@ class Config(val v: Int, val notice: Notice?, val sections: List<Sections.Sectio
                 o.optInt("hijri", 0),
                 o.optJSONArray("occasions")?.let { Occasions.parse(it) },
                 runCatching { Doors.parse(o.optJSONObject("doors")) }.getOrNull(),
-                o.optBoolean("userTexts", true))
+                o.optBoolean("userTexts", true),
+                o.optJSONArray("off")?.let { a -> List(a.length()) { a.optString(it) }.toSet() }.orEmpty(),
+                Defaults.parse(o.optJSONObject("defaults")))
         }.getOrNull()
     }
 }

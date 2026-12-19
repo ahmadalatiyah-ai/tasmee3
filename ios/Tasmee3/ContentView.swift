@@ -13,9 +13,8 @@ struct ContentView: View {
     @State private var showAmal = false
     @State private var notice = Config.notice()
     @State private var occasion = Occasions.today()
-    @ObservedObject private var bar = BarState.shared
     @Namespace private var tabMark
-    @State private var celebrating = false
+    @State private var pop: Occasion?
     @State private var offerNotices = false
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var deleting: TextItem?
@@ -82,7 +81,7 @@ struct ContentView: View {
                 .background(Theme.bg.ignoresSafeArea())
                 .transition(.move(edge: .leading))
             }
-            if celebrating { Celebration { celebrating = false } }
+            if let o = pop { OccasionPop(occasion: o) { withAnimation(.easeOut(duration: 0.2)) { pop = nil } }.transition(.opacity).zIndex(5) }
         }
         .foregroundColor(Theme.ink)
         .tour(Tour.home, key: Tour.homeKey,
@@ -320,42 +319,49 @@ struct ContentView: View {
     /// Where the thumb reaches: the test, a new text, the settings. A floating glass bar that
     /// grows small while a list goes down, and whose mark slides to the tab chosen.
     private var bottomBar: some View {
-        let small = bar.compact
-        return HStack(spacing: 0) {
-            tab("النصوص", "book", on: !inHadith && !inQuran) {
+        // Only the bar watches its size: were this whole screen to, every change while a list
+        // scrolls would lay the list out again (it stuttered and showed blank).
+        BarShell { small in bar(small) }
+    }
+
+    private func bar(_ small: Bool) -> some View {
+        HStack(spacing: 0) {
+            tab(small, "النصوص", "book", on: !inHadith && !inQuran) {
                 if !inHadith || inQuran { query = ""; cat = "الكل"; sub = nil }
                 inHadith = false
             }
             if sections.contains(where: { $0.name == Self.quran }) {
-                tab(Self.quran, "book.closed", on: !inHadith && inQuran, tour: "tab.quran") {
+                tab(small, Self.quran, "book.closed", on: !inHadith && inQuran, tour: "tab.quran") {
                     query = ""; sub = nil; cat = Self.quran
                     inHadith = false
                 }
             }
-            tab("الروايات", "quote.bubble", on: inHadith, tour: "tab.hadith") {
-                if inHadith { hadithQuery = ""; hadithCat = "الكل" }
-                inHadith = true
+            if Config.on("hadith") {
+                tab(small, "الروايات", "quote.bubble", on: inHadith, tour: "tab.hadith") {
+                    if inHadith { hadithQuery = ""; hadithCat = "الكل" }
+                    inHadith = true
+                }
             }
-            tab("اختبرني", "questionmark.circle", tour: "tab.quiz") { speech.stop(); quiz = QuizStart(hadith: inHadith ? .test : nil, quran: !inHadith && inQuran) }
-            tab("الإعدادات", "gearshape", tour: "tab.settings") { showSettings = true }
+            if Config.on("quiz") { tab(small, "اختبرني", "questionmark.circle", tour: "tab.quiz") { speech.stop(); quiz = QuizStart(hadith: inHadith ? .test : nil, quran: !inHadith && inQuran) } }
+            tab(small, "الإعدادات", "gearshape", tour: "tab.settings") { showSettings = true }
         }
         .padding(.horizontal, 6).padding(.vertical, small ? 3 : 6)
         .glass(Capsule())
         .padding(.horizontal, small ? 52 : 12).padding(.bottom, 4)
         .readable()
         .animation(.spring(response: 0.36, dampingFraction: 0.8), value: inHadith ? 2 : inQuran ? 1 : 0)
-        .onChange(of: inHadith) { _ in bar.compact = false }
-        .onChange(of: cat) { _ in bar.compact = false }
+        .onChange(of: inHadith) { _ in BarState.shared.compact = false }
+        .onChange(of: cat) { _ in BarState.shared.compact = false }
     }
 
-    private func tab(_ t: String, _ icon: String, on: Bool = false, tour: String? = nil, action: @escaping () -> Void) -> some View {
+    private func tab(_ small: Bool, _ t: String, _ icon: String, on: Bool = false, tour: String? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 2) {
-                Image(systemName: on ? icon + ".fill" : icon).font(.system(size: bar.compact ? 19 : 21)).frame(height: 26)
-                if !bar.compact { Text(t).font(.system(size: 11, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8) }
+                Image(systemName: on ? icon + ".fill" : icon).font(.system(size: small ? 19 : 21)).frame(height: 26)
+                if !small { Text(t).font(.system(size: 11, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8) }
             }
             .foregroundColor(on ? Theme.teal : Theme.soft)
-            .frame(maxWidth: .infinity, minHeight: bar.compact ? 44 : 50)
+            .frame(maxWidth: .infinity, minHeight: small ? 44 : 50)
             .background {
                 if on { Capsule().fill(Theme.teal.opacity(0.14)).matchedGeometryEffect(id: "tab", in: tabMark) }
             }
@@ -509,7 +515,7 @@ struct ContentView: View {
                     // The text the tour points at, when the list's first one is further down.
                     .tourTarget(t.title == items.first?.1.title ? "row.alt" : nil)
                 }
-                if !amal.isEmpty {
+                if !amal.isEmpty && Config.on("amal") {
                     Button { showAmal = true } label: {
                         HStack(spacing: 10) {
                             VStack(alignment: .leading, spacing: 1) {
@@ -745,7 +751,7 @@ struct ContentView: View {
         Task { @MainActor in
             if await Catalog.update() { newList = true; showNewList() }
             if await Hadiths.update() { refresh += 1 }
-            if await Config.update() { Hadiths.reload(); notice = Config.notice(); refresh += 1; Notices.schedule(); greet() }
+            if await Config.update() { Config.registerDefaults(); Occasions.applyLook(); if !Config.on("hadith") { inHadith = false }; Hadiths.reload(); notice = Config.notice(); refresh += 1; Notices.schedule(); greet() }
         }
     }
 
@@ -796,16 +802,17 @@ struct ContentView: View {
         withAnimation(.easeInOut(duration: 0.25)) { reading = true }
     }
 
-    /// The day's occasion: its card, the look, and the lights once on a day of joy.
+    /// The occasion now on: its card, the look, and its pop-up once.
     private func greet() {
         occasion = Occasions.today()
         Occasions.applyLook()
         // Not over the tour of the first opening.
-        guard let o = occasion, o.kind == "joy", !still, UserDefaults.standard.bool(forKey: Tour.homeKey) else { return }
-        let key = Amal.hijri(Date()).key
-        if UserDefaults.standard.string(forKey: "celebrated") != key {
-            UserDefaults.standard.set(key, forKey: "celebrated")
-            celebrating = true
+        guard let o = occasion, UserDefaults.standard.bool(forKey: Tour.homeKey) else { return }
+        // Once for each occasion, however often the app is opened during it.
+        let key = "\(o.m)-\(o.d)-\(Amal.hijri(Date()).y)"
+        if UserDefaults.standard.string(forKey: "occasionPop") != key {
+            UserDefaults.standard.set(key, forKey: "occasionPop")
+            pop = o
         }
     }
 
