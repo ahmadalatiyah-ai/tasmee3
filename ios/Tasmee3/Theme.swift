@@ -111,6 +111,7 @@ enum Progress {
     static var last: String? { d.string(forKey: "lastTitle") }
 
     static func save(_ title: String, pos: Int, total: Int) {
+        WidgetFeed.recited(gain: pos - d.integer(forKey: "pos." + title))
         d.set(pos, forKey: "pos." + title)
         d.set("" + title, forKey: "lastTitle")
         if total > 0 && pos >= total { d.set(true, forKey: "done." + title) }
