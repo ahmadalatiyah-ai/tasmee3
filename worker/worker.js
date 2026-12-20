@@ -10,7 +10,18 @@ const NAME = /^[0-9_-]{1,40}\.(m4a|wav|json)$/
 
 export default {
   async fetch(req, env) {
-    const [, v, install, name, more] = new URL(req.url).pathname.split('/')
+    const url = new URL(req.url)
+    const [, v, install, name, more] = url.pathname.split('/')
+    // The owner's own door (pull.mjs): what has arrived, and each file. Closed while no key is set.
+    if (v === 'owner') {
+      if (!env.OWNER_KEY || req.method !== 'GET' || req.headers.get('authorization') !== 'Bearer ' + env.OWNER_KEY) return new Response('', { status: 404 })
+      if (install === 'list') {
+        const l = await env.BUCKET.list({ cursor: url.searchParams.get('cursor') || undefined })
+        return Response.json({ files: l.objects.map(o => ({ key: o.key, size: o.size })), next: l.truncated ? l.cursor : null })
+      }
+      const o = install === 'file' ? await env.BUCKET.get(url.searchParams.get('key') || '') : null
+      return o ? new Response(o.body) : new Response('', { status: 404 })
+    }
     if (v !== 'v1' || !INSTALL.test(install || '') || more !== undefined) return new Response('', { status: 404 })
     if (req.method === 'PUT' && NAME.test(name || '')) {
       const size = Number(req.headers.get('content-length'))
