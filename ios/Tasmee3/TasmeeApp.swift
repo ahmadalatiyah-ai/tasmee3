@@ -39,7 +39,7 @@ struct TasmeeApp: App {
             }
             .environment(\.layoutDirection, .rightToLeft)
             .onAppear { Occasions.applyLook() }
-            .onChange(of: phase) { now in if now == .active { Config.registerDefaults(); Outbox.shared.flush(); Occasions.applyLook(); Notices.schedule() } }
+            .onChange(of: phase) { now in if now == .active { Config.registerDefaults(); Outbox.shared.flush(); Contribute.send(); Occasions.applyLook(); Notices.schedule() } }
         }
     }
 }

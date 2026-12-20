@@ -20,6 +20,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.AlertDialog
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.semantics.Role
+import kotlinx.coroutines.launch
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -62,7 +65,12 @@ fun SettingsScreen(model: AppModel) {
     if (suggesting) SuggestSheet(model.outbox) { suggesting = false }
     var learned by remember { mutableStateOf(Session.HeardMemory.count) }
     var forgetting by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf(false) }
+    /** Whether what the reader contributed was deleted, once they asked. */
+    var removed by remember { mutableStateOf<Boolean?>(null) }
+    val scope = rememberCoroutineScope()
     if (forgetting) Confirm("هل تريد أن ينسى التطبيق ما تعلّمه من صوتك؟", "انسَ", onYes = { Session.HeardMemory.forget(); learned = 0 }, onDismiss = { forgetting = false })
+    if (removing) Confirm("هل تريد حذف كل ما أرسلته من تسجيلات؟", "احذف", onYes = { scope.launch { removed = model.contribute.forget() } }, onDismiss = { removing = false })
     if (clearing) Confirm("هل تريد مسح الملاحظات التي لم تُرسل؟", "مسح", onYes = { model.outbox.clear() }, onDismiss = { clearing = false })
     Column(Modifier.fillMaxSize().background(Theme.bg).readable().statusBarsPadding().navigationBarsPadding()) {
         ScreenTitle("الإعدادات") { model.close() }
@@ -122,6 +130,19 @@ fun SettingsScreen(model: AppModel) {
                     if (!model.speech.cantKeep) {
                         HairLine()
                         ToggleRow("تسجيل قراءتك للمراجعة", "يبقى التسجيل في جهازك، ويُمسح عند بدء تسميع جديد", set.keepVoice) { set.keepVoice = it }
+                        if (model.contribute.offered) {
+                            HairLine()
+                            ToggleRow("ساهم بتسجيلاتك", "يُرسَل صوت تسميعك مع النص وما علّمه التطبيق فيه، بلا اسمك ولا حسابك، ليُدرَّب عليه محرّك يفهم أصوات عامة القرّاء. لا يُرسَل شيء ما لم تفعّل هذا الخيار، ولك أن توقفه متى شئت", set.contribute) { set.contribute = it }
+                            HairLine()
+                            Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { removing = true }
+                                .padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 54.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("احذف ما ساهمتُ به", fontSize = 15.sp)
+                                    Text(when (removed) { true -> "حُذف ✓"; false -> "تعذّر الحذف، حاول عند توفّر الاتصال"; null -> "يحذف كل ما أُرسل من هذا الجهاز" },
+                                        color = Theme.sub, fontSize = 12.5.sp, lineHeight = 18.sp)
+                                }
+                            }
+                        }
                     }
                 }
             }

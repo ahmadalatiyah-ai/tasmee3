@@ -145,6 +145,10 @@ class Settings(context: Context) {
     var offline by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }
     var autoSkip by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }
     var keepVoice by Kept(true, d::getBoolean) { k, v -> putBoolean(k, v) }
+    /** «ساهم بتسجيلاتك»: the reader agreed to send their recitals (Contribute). Off until they do. */
+    var contribute by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }
+    /** The random name their recitals are kept under, made when the first is sent. */
+    var contributeId by Kept("", { k, def -> d.getString(k, def) ?: def }) { k, v -> putString(k, v) }
     var strict by Kept(false, d::getBoolean, { panel.strict }) { k, v -> putBoolean(k, v) }
     var tone by Kept(true, d::getBoolean) { k, v -> putBoolean(k, v) }
     var errorTone by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }

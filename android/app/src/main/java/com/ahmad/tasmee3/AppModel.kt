@@ -125,6 +125,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     init { settings.panel = config?.defaults ?: Config.Defaults() }
     fun off(feature: String) = config?.off?.contains(feature) == true
     private val version = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull().orEmpty()
+    /** «ساهم بتسجيلاتك». */
+    val contribute = Contribute(app, viewModelScope, settings, version) { off("contribute") }
     /** The panel asks for a newer version than this one. */
     val outdated get() = config?.minVersion?.let { Config.older(version, it) } == true
     val hijriOffset get() = settings.hijriOffset(config)
@@ -217,11 +219,16 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
         speech.onTaskStart = { quiz?.taskStarted() ?: live.act { taskStarted() } }
         speech.onWords = { words, final -> quiz?.heard(words, final) ?: heard(words, final) }
-        speech.keep = { settings.keepVoice }
+        speech.keep = { settings.keepVoice || contribute.wanted }
         // A test keeps its own recording for each question (QuizModel.voice).
-        speech.onOpen = { recorder = quiz?.let { it.voice } ?: voice; recorder?.begin(quiz?.live?.now ?: live.now) }
-        speech.onAudio = { b, n -> recorder?.add(b, n) }
-        speech.onClose = { recorder?.note(quiz?.live?.now ?: live.now); recorder?.end(); recorder = null }
+        speech.onOpen = {
+            recorder = quiz?.let { it.voice } ?: voice.takeIf { settings.keepVoice }
+            recorder?.begin(quiz?.live?.now ?: live.now)
+            // Only a recital is contributed, not a test.
+            if (quiz == null) contribute.begin(live.now, current)
+        }
+        speech.onAudio = { b, n -> recorder?.add(b, n); contribute.add(b, n) }
+        speech.onClose = { recorder?.note(quiz?.live?.now ?: live.now); recorder?.end(); recorder = null; contribute.end(live.now) }
         live.now.onReset = { voice.clear() }
         speech.hints = { hintStrings((quiz?.live ?: live).now) }
         applySettings()
@@ -273,6 +280,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         speech.offline = settings.offline
         speech.tone = settings.tone
         if (!settings.keepVoice) voice.clear()
+        if (!settings.contribute) contribute.stop()
         live.act { autoSkip = settings.autoSkip; strict = settings.strict }
     }
 

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
-    <cloud-backup><exclude domain="sharedpref" path="account.xml"/><exclude domain="sharedpref" path="speech.xml"/></cloud-backup>
-    <device-transfer><exclude domain="sharedpref" path="account.xml"/><exclude domain="sharedpref" path="speech.xml"/></device-transfer>
+    <cloud-backup><exclude domain="sharedpref" path="account.xml"/><exclude domain="sharedpref" path="speech.xml"/><exclude domain="file" path="contribute"/></cloud-backup>
+    <device-transfer><exclude domain="sharedpref" path="account.xml"/><exclude domain="sharedpref" path="speech.xml"/><exclude domain="file" path="contribute"/></device-transfer>
 </data-extraction-rules>
