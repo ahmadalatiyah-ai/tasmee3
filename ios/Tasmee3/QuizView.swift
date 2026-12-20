@@ -173,7 +173,7 @@ struct QuizView: View {
     }
 
     private func findWeak() {
-        let hard = plain.map { ($0, Progress.weak($0.title)) }.filter { !$0.1.isEmpty }
+        let hard = plain.map { ($0, Progress.weak($0.title).union(Progress.chronic($0.title))) }.filter { !$0.1.isEmpty }
         DispatchQueue.global(qos: .userInitiated).async {
             let pools = hard.map { QuizPool(item: $0.0, starts: Quiz.segments(of: $0.0, holding: $0.1)) }
                 .filter { !$0.starts.isEmpty }
@@ -488,7 +488,7 @@ struct QuizView: View {
         if !r.ok, !skipped { r.review = session.snapshot(); r.voice = cardVoice }
         results.append(r)
         // A skipped question counts as weak at the word the reader was stuck on.
-        Progress.recordWeak(session, stuck: skipped)
+        Progress.recordWeak(session, stuck: skipped, covered: true)
         if let q = cards[at].hadith, !r.ok || q.ask == .whole { HadithStore.recited(q.hadith.title, right: r.ok) }
         if haptics && r.ok { UINotificationFeedbackGenerator().notificationOccurred(.success) }
     }
