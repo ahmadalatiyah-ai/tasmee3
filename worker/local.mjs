@@ -14,7 +14,7 @@ const env = { BUCKET: {
   async list({ prefix = '' }) {
     return { truncated: false, objects: fs.readdirSync(dir).map(decodeURIComponent).filter(k => k.startsWith(prefix)).map(key => ({ key, size: fs.statSync(file(key)).size })) }
   },
-  async delete(keys) { keys.forEach(k => fs.rmSync(file(k))) },
+  async delete(keys) { [].concat(keys).forEach(k => fs.rmSync(file(k), { force: true })) },
   async get(k) { return fs.existsSync(file(k)) && k ? { body: fs.readFileSync(file(k)) } : null },
 } }
 
@@ -32,21 +32,26 @@ if (process.argv[2] === 'test') {
   assert.equal((await ask('GET', `/v1/${a}/2026-12-20_10-00-00.m4a`)).status, 404)
   assert.equal(fs.readdirSync(dir).length, 3)
   assert.equal((await ask('DELETE', `/v1/${a}`)).status, 200)
-  assert.deepEqual(fs.readdirSync(dir).map(decodeURIComponent), [`${b}/1.wav`])
+  assert.deepEqual(fs.readdirSync(dir).map(decodeURIComponent).sort(), [`${b}/1.wav`, `deleted/${a}`].sort())
   const own = (p, key) => w.fetch(new Request('http://x' + p, { headers: key ? { authorization: 'Bearer ' + key } : {} }), { ...env, OWNER_KEY: 'k' })
   assert.equal((await own('/owner/list')).status, 404)
   assert.equal((await own('/owner/list', 'wrong')).status, 404)
   assert.equal((await w.fetch(new Request('http://x/owner/list', { headers: { authorization: 'Bearer undefined' } }), env)).status, 404)
-  assert.deepEqual(await (await own('/owner/list', 'k')).json(), { files: [{ key: `${b}/1.wav`, size: 5 }], next: null })
+  assert.deepEqual((await (await own('/owner/list', 'k')).json()).files.map(f => f.key).sort(), [`${b}/1.wav`, `deleted/${a}`].sort())
   assert.equal(await (await own('/owner/file?key=' + encodeURIComponent(`${b}/1.wav`), 'k')).text(), 'other')
   assert.equal((await own('/owner/file?key=nothing', 'k')).status, 404)
+  const gone = (p, key) => w.fetch(new Request('http://x' + p, { method: 'DELETE', headers: { authorization: 'Bearer ' + key } }), { ...env, OWNER_KEY: 'k' })
+  assert.equal((await gone('/owner/file?key=' + encodeURIComponent(`${b}/1.wav`), 'wrong')).status, 404)
+  assert.equal(fs.readdirSync(dir).length, 2)
+  assert.equal((await gone('/owner/file?key=' + encodeURIComponent(`${b}/1.wav`), 'k')).status, 200)
+  assert.deepEqual(fs.readdirSync(dir).map(decodeURIComponent), [`deleted/${a}`])
   console.log('ok')
 } else {
   http.createServer(async (q, s) => {
     const chunks = []
     for await (const c of q) chunks.push(c)
-    const r = await w.fetch(new Request('http://x' + q.url, { method: q.method, headers: q.headers, body: chunks.length ? Buffer.concat(chunks) : undefined }), env)
+    const r = await w.fetch(new Request('http://x' + q.url, { method: q.method, headers: q.headers, body: chunks.length ? Buffer.concat(chunks) : undefined }), { ...env, OWNER_KEY: process.env.OWNER_KEY })
     console.log(q.method, q.url, r.status)
-    s.writeHead(r.status).end()
+    s.writeHead(r.status).end(Buffer.from(await r.arrayBuffer()))
   }).listen(Number(process.argv[2] || 8787), () => console.log(dir))
 }
