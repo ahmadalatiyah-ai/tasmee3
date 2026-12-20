@@ -232,6 +232,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         renames.carry(getApplication<Application>().getSharedPreferences("progress", Application.MODE_PRIVATE),
             all.flatMap { e -> e.old.filter { it !in mine }.map { it to e.text.title } })
         bundled = all.map { it.text }
+        follow()
         if (cat != ALL && cat != MINE && cat != FAVS && sections.none { it.name == cat }) cat = ALL
         count(bundled)
     }
@@ -357,6 +358,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun open(t: TextItem) {
         speech.stop()
+        leftBeside()
         hadith = null
         current = t
         hint = false
@@ -367,9 +369,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         reading = true
     }
 
+    /** From the list beside a text being read (a wide screen): what was got wrong in it is kept, as on leaving it. */
+    private fun leftBeside() { if (reading) progress.recordWeak(live.now) }
+
     /** A line or two: always from its beginning. */
     fun open(h: Hadith) {
         speech.stop()
+        leftBeside()
         hadith = h
         current = h.item
         hint = false; peek = false
@@ -419,6 +425,23 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         reading = false
         showNewList()
         account.sync()
+        feedWidgets()
+    }
+
+    fun feedWidgets() = WidgetFeed.refresh(this)
+
+    /** From a widget: a text by its title, or the narrations. Kept until the texts are loaded. */
+    var link: android.net.Uri? = null
+    fun follow(uri: android.net.Uri? = link) {
+        link = uri
+        if (uri?.scheme != "tasmee3" || texts.isEmpty()) return
+        link = null
+        if (uri.host == "hadith") { if (!off("hadith")) { if (screen != Screen.HOME) { if (reading) leave(); close() }; inHadith = true } }
+        else texts.firstOrNull { it.title == uri.getQueryParameter("t") }?.let {
+            if (over != null) close()
+            inHadith = false
+            open(it)
+        }
     }
 
     fun revealWord() { live.act { revealWord() }; afterChange() }

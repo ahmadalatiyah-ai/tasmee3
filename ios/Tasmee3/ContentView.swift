@@ -52,9 +52,18 @@ struct ContentView: View {
     @ObservedObject private var account = Account.shared
     @Environment(\.scenePhase) private var phase
 
+    /// Wide enough (an open folding phone, an iPad) for the list to stay beside the text.
+    @State private var wide = false
+    /// The list beside the text, rather than under it.
+    private var beside: Bool { wide && reading }
+    private static let listWidth: CGFloat = 340
+
     var body: some View {
-        ZStack {
+        ZStack(alignment: .leading) {
             Theme.bg.ignoresSafeArea()
+                .background(GeometryReader { g in
+                    Color.clear.onAppear { wide = g.size.width >= 700 }.onChange(of: g.size.width) { wide = $0 >= 700 }
+                })
             // The lists stay underneath while reading, so coming back finds them where they were left.
             VStack(spacing: 0) {
                 // One container, so both lists share the one bar below and its mark can slide
@@ -70,16 +79,20 @@ struct ContentView: View {
                 // Floats over the lists, which pass under it.
                 .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar.frame(height: 68, alignment: .bottom) }
             }
-            .opacity(reading ? 0 : 1)
-            .allowsHitTesting(!reading)
-            .accessibilityHidden(reading)
+            .frame(width: beside ? Self.listWidth : nil)
+            .opacity(reading && !wide ? 0 : 1)
+            .allowsHitTesting(!reading || wide)
+            .accessibilityHidden(reading && !wide)
             if reading, let t = current {
                 ReadingView(session: session, speech: speech, voice: voice, item: t, hadith: hadith, refresh: refresh,
                             onTest: { quiz = QuizStart(text: t, range: $0) }) {
                     withAnimation(.easeInOut(duration: 0.25)) { reading = false; refresh += 1 }
                 }
+                // Another text chosen from the list beside it starts afresh.
+                .id(t.title + (hadith?.text ?? ""))
                 .background(Theme.bg.ignoresSafeArea())
-                .transition(.move(edge: .leading))
+                .padding(.leading, beside ? Self.listWidth : 0)
+                .transition(wide ? .opacity : .move(edge: .leading))
             }
             if let o = pop { OccasionPop(occasion: o) { withAnimation(.easeOut(duration: 0.2)) { pop = nil } }.transition(.opacity).zIndex(5) }
         }
@@ -784,6 +797,8 @@ struct ContentView: View {
 
     private func open(_ t: TextItem, hadith h: Hadith? = nil) {
         speech.stop()
+        // From the list beside a text being read: what was got wrong in it is kept, as on leaving it.
+        if reading { Progress.recordWeak(session) }
         applySettings()
         hadith = h
         if h != nil {
