@@ -115,7 +115,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
     private val allSections = Sections.parse(runCatching { app.assets.open("sections.json").bufferedReader().use { it.readText() } }.getOrDefault("{}"))
     /** The sections of the texts there are: sections.json, then any other category. */
-    val sections get() = Sections.arrange(bundled.filter { b -> userTexts.none { it.title == b.title } }, config?.sections ?: allSections)
+    val sections get() = Sections.arrange(bundled.filter { b -> userTexts.none { it.title == b.title } }, config?.sections?.let { Sections.merged(it, allSections) } ?: allSections)
 
     private val prefs = app.getSharedPreferences("config", Application.MODE_PRIVATE)
     /** What the control panel set (published/config), kept on the phone. */

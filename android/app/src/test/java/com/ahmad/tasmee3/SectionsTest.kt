@@ -27,7 +27,7 @@ class SectionsTest {
     @Test fun everyTextHasItsPlace() {
         val placed = all.flatMap { it.cats }.toSet()
         assertEquals(emptySet<String>(), texts.map { it.cat }.toSet() - placed)
-        assertEquals(listOf("الأدعية", "الزيارات", "المناجاة", "الخطب", "الصحيفة السجادية", "القرآن الكريم"), Sections.arrange(texts, all).map { it.name })
+        assertEquals(listOf("الأدعية", "الزيارات", "المناجاة", "الخطب", "الصحيفة السجادية", "القرآن الكريم", "الرثاء والشعر"), Sections.arrange(texts, all).map { it.name })
     }
 
     @Test fun maSuminUnderTheirHeadings() {
@@ -76,5 +76,14 @@ class SectionsTest {
         // Before dawn it is still the night that began the evening before.
         val early = Calendar.getInstance().apply { set(2026, 11, 16, 3, 0) } // Wednesday, 3 at night
         assertEquals("دعاء ليلة الأربعاء", Today.items("duas", texts, early)[1].second.title)
+    }
+
+    /** A build newer than the panel's list still shows what it brought. */
+    @Test fun panelListGetsWhatTheBuildAdded() {
+        fun sec(name: String, vararg cats: String) = Sections.Section(name, null, cats.map { Sections.Sub(it, listOf(it)) })
+        val out = Sections.merged(listOf(sec("الأدعية", "العامة"), sec("الزيارات", "ز")), listOf(sec("الأدعية", "العامة", "قصار الأدعية"), sec("الرثاء والشعر", "الرثاء والشعر")))
+        assertEquals(listOf("الأدعية", "الزيارات", "الرثاء والشعر"), out.map { it.name })
+        assertEquals(listOf("العامة", "قصار الأدعية"), out[0].cats)
+        assertEquals(listOf("ز"), out[1].cats)
     }
 }

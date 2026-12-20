@@ -10,9 +10,11 @@ struct Provider: TimelineProvider {
     func placeholder(in context: Context) -> Entry { Entry(date: Date(), data: WidgetData.load()) }
     func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) { completion(placeholder(in: context)) }
     func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
-        // One entry now, and one at each midnight of the week the app wrote.
-        let data = WidgetData.load(), cal = Calendar.current, start = cal.startOfDay(for: Date())
-        let later = (1..<7).compactMap { cal.date(byAdding: .day, value: $0, to: start) }
+        // One entry now and one at the top of each hour for two days (the line to finish takes
+        // turns by the hour, the day's card changes at midnight), then asked again.
+        let data = WidgetData.load(), cal = Calendar.current
+        let hour = cal.dateInterval(of: .hour, for: Date())?.start ?? Date()
+        let later = (1..<48).compactMap { cal.date(byAdding: .hour, value: $0, to: hour) }
         completion(Timeline(entries: ([Date()] + later).map { Entry(date: $0, data: data) }, policy: .atEnd))
     }
 }
@@ -30,16 +32,38 @@ private enum Look {
     static func num(_ n: Int) -> String { String(String(n).map { $0.wholeNumberValue.map { digits[$0] } ?? $0 }) }
 }
 
-struct WidgetView: View {
+/// The week's recitals as seven dots, oldest first, today's ringed.
+private struct WeekDots: View {
+    let week: [Bool]
+    var on = Look.teal, off = Look.sub.opacity(0.28)
+    var body: some View {
+        HStack(spacing: 5) {
+            ForEach(Array(week.enumerated()), id: \.offset) { i, had in
+                Circle().fill(had ? on : off).frame(width: 7, height: 7)
+                    .overlay(Circle().stroke(on, lineWidth: i == 6 ? 1 : 0).padding(-2.5))
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: "سمّعت في \(Look.num(week.filter { $0 }.count)) من آخر سبعة أيام"))
+    }
+}
+
+/// «اليوم»: the Hijri date, the day's occasion in its colours, the day's du'a and ziyara.
+struct TodayView: View {
     @Environment(\.widgetFamily) private var family
     let entry: Entry
 
     private var day: WidgetData.Day? { entry.data?.day(entry.date) }
+    private var sorrow: Bool { day?.occasion != nil && day?.joy == false }
+    private var ink: Color { sorrow ? .white : Look.ink }
+    private var sub: Color { sorrow ? .white.opacity(0.65) : Look.sub }
+    private var accent: Color { sorrow ? Color(white: 0.8) : Look.gold }
 
     var body: some View {
         Group {
             if let day, !(day.rows.isEmpty && day.hadith == nil && entry.data?.last == nil) {
                 switch family {
+                case .accessoryInline: Text(verbatim: [day.hijri, day.rows.first?.title].compactMap { $0 }.joined(separator: " · "))
                 case .systemSmall: small(day)
                 case .systemMedium: medium(day)
                 default: large(day)
@@ -50,18 +74,31 @@ struct WidgetView: View {
             }
         }
         .environment(\.layoutDirection, .rightToLeft)
-        .foregroundColor(Look.ink)
-        .ground()
+        .foregroundColor(ink)
+        .ground(sorrow ? Color(red: 0.07, green: 0.08, blue: 0.09) : Look.bg)
     }
 
-    private func head(_ day: WidgetData.Day) -> some View {
-        Text(verbatim: "اليوم " + day.name).font(.system(size: 12, weight: .bold)).foregroundColor(Look.gold)
+    /// The weekday small over the Hijri date large; under them the occasion, when there is one.
+    private func head(_ day: WidgetData.Day, big: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(verbatim: day.name).font(.system(size: 11.5, weight: .semibold)).foregroundColor(sub)
+            Text(verbatim: day.hijri ?? "اليوم").font(.system(size: big, weight: .bold)).foregroundColor(accent)
+                .lineLimit(1).minimumScaleFactor(0.7)
+            if let o = day.occasion {
+                Text(verbatim: o).font(.system(size: 11.5, weight: .semibold)).foregroundColor(ink).lineLimit(2).minimumScaleFactor(0.85)
+                    .padding(.top, 2)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private func row(_ r: WidgetData.Row, size: CGFloat, lines: Int = 2) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: r.label).font(.system(size: 11.5)).foregroundColor(Look.sub)
-            Text(verbatim: r.title).font(.system(size: size, weight: .semibold)).lineLimit(lines).minimumScaleFactor(0.8)
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            RoundedRectangle(cornerRadius: 1.5).fill(accent).frame(width: 3, height: size * 1.5).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 4 }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: r.label).font(.system(size: 11)).foregroundColor(sub)
+                Text(verbatim: r.title).font(.system(size: size, weight: .semibold)).lineLimit(lines).minimumScaleFactor(0.8)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -69,23 +106,36 @@ struct WidgetView: View {
     private func proceed(_ l: WidgetData.Last) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(verbatim: "أكمل من حيث توقّفت").font(.system(size: 11.5, weight: .semibold)).foregroundColor(.white.opacity(0.75))
-            Text(verbatim: l.title).font(.system(size: 15, weight: .bold)).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.8)
+            Text(verbatim: l.title).font(.system(size: 15, weight: .bold)).foregroundColor(.white).lineLimit(2).minimumScaleFactor(0.8)
+            Spacer(minLength: 0)
             ProgressView(value: min(1, Double(l.pos) / Double(max(l.total, 1)))).tint(Color(red: 0.37, green: 0.76, blue: 0.65))
                 .accessibilityLabel(Text(verbatim: "\(Look.num(l.pos)) من \(Look.num(l.total))"))
+            Text(verbatim: "\(Look.num(l.pos * 100 / max(l.total, 1)))٪").font(.system(size: 11, weight: .semibold)).foregroundColor(.white.opacity(0.75))
         }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Look.card, in: RoundedRectangle(cornerRadius: 14))
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background(Look.card, in: RoundedRectangle(cornerRadius: 16))
     }
 
-    /// Today's du'a (or what the day's card shows first); the whole square opens it.
+    private func foot() -> some View {
+        HStack {
+            if let d = entry.data {
+                WeekDots(week: d.week(entry.date), on: sorrow ? .white : Look.teal, off: sub.opacity(0.35))
+                Spacer(minLength: 4)
+                let s = d.streak(on: entry.date)
+                if s > 1 { Text(verbatim: "\(Look.num(s)) أيام متتالية").font(.system(size: 11, weight: .semibold)).foregroundColor(sub).lineLimit(1) }
+            }
+        }
+    }
+
     private func small(_ day: WidgetData.Day) -> some View {
         let r = day.rows.first
-        return VStack(alignment: .leading, spacing: 8) {
-            head(day)
-            if let r { row(r, size: 18, lines: 3) }
-            else if let l = entry.data?.last { row(.init(label: "أكمل من حيث توقّفت", title: l.title), size: 18, lines: 3) }
+        return VStack(alignment: .leading, spacing: 6) {
+            head(day, big: 22)
             Spacer(minLength: 0)
+            if let r { Text(verbatim: r.title).font(.system(size: 15, weight: .semibold)).lineLimit(2).minimumScaleFactor(0.8) }
+            else if let l = entry.data?.last { Text(verbatim: l.title).font(.system(size: 15, weight: .semibold)).lineLimit(2) }
+            foot()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .widgetURL((r?.title ?? entry.data?.last?.title).map(WidgetData.link(text:)))
@@ -93,15 +143,16 @@ struct WidgetView: View {
 
     private func medium(_ day: WidgetData.Day) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 8) {
-                head(day)
-                ForEach(Array(day.rows.prefix(2).enumerated()), id: \.offset) { _, r in
-                    Link(destination: WidgetData.link(text: r.title)) { row(r, size: 15, lines: 1) }
-                }
+            VStack(alignment: .leading, spacing: 7) {
+                head(day, big: 22)
                 Spacer(minLength: 0)
+                ForEach(Array(day.rows.prefix(day.occasion == nil ? 2 : 1).enumerated()), id: \.offset) { _, r in
+                    Link(destination: WidgetData.link(text: r.title)) { row(r, size: 14, lines: 1) }
+                }
+                foot()
             }
             if let l = entry.data?.last {
-                Link(destination: WidgetData.link(text: l.title)) { proceed(l) }.frame(maxWidth: .infinity)
+                Link(destination: WidgetData.link(text: l.title)) { proceed(l) }.frame(maxWidth: 130)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -109,45 +160,140 @@ struct WidgetView: View {
 
     private func large(_ day: WidgetData.Day) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            head(day)
+            HStack(alignment: .top) {
+                head(day, big: 28)
+                Spacer()
+                if let l = entry.data?.last {
+                    Link(destination: WidgetData.link(text: l.title)) { proceed(l) }.frame(width: 150, height: 104)
+                }
+            }
             ForEach(Array(day.rows.enumerated()), id: \.offset) { _, r in
                 Link(destination: WidgetData.link(text: r.title)) { row(r, size: 16, lines: 1) }
             }
-            if let l = entry.data?.last { Link(destination: WidgetData.link(text: l.title)) { proceed(l) } }
             if let h = day.hadith {
                 Link(destination: WidgetData.hadithLink) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(verbatim: "رواية اليوم · " + h.label).font(.system(size: 11.5)).foregroundColor(Look.teal).lineLimit(1)
-                        Text(verbatim: h.title).font(.system(size: 15)).lineLimit(3).minimumScaleFactor(0.85)
+                        Text(verbatim: "رواية اليوم · " + h.label).font(.system(size: 11.5, weight: .semibold)).foregroundColor(sorrow ? sub : Look.teal).lineLimit(1)
+                        Text(verbatim: h.title).font(.system(size: 14.5)).lineLimit(3).minimumScaleFactor(0.85)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             Spacer(minLength: 0)
-            if let d = entry.data, d.words > 0 {
-                let s = d.streak(on: entry.date)
-                Text(verbatim: (s > 0 ? "أيام متتالية: \(Look.num(s)) · " : "") + "كلمات سمّعتها: \(Look.num(d.words))")
-                    .font(.system(size: 11.5)).foregroundColor(Look.sub)
-            }
+            foot()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 
+/// «أكمِل من حفظك»: the opening of a line the reader has recited, the rest held back as blanks.
+/// A new line each hour; a tap opens its text.
+struct RecallView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: Entry
+
+    var body: some View {
+        let lock = family == .accessoryRectangular
+        Group {
+            if let p = entry.data?.prompt(entry.date) {
+                VStack(alignment: .leading, spacing: lock ? 1 : 6) {
+                    Text(verbatim: "أكمِل من حفظك").font(.system(size: lock ? 11 : 11.5, weight: .bold))
+                        .foregroundColor(lock ? .primary : Color(red: 0.91, green: 0.77, blue: 0.42))
+                    // The blanks, a dash for each word held back (at most six drawn).
+                    Text(verbatim: p.lead + " " + Array(repeating: "ـــ", count: min(p.rest, 6)).joined(separator: " "))
+                        .font(.system(size: lock ? 13 : family == .systemSmall ? 17 : 20, weight: .semibold))
+                        .lineSpacing(lock ? 0 : 5).lineLimit(lock ? 2 : 4).minimumScaleFactor(0.7)
+                        .accessibilityLabel(Text(verbatim: p.lead + "، ثم \(Look.num(p.rest)) كلمات تكملها من حفظك"))
+                    if !lock {
+                        Spacer(minLength: 0)
+                        Text(verbatim: p.title).font(.system(size: 11.5)).foregroundColor(.white.opacity(0.7)).lineLimit(1)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .widgetURL(WidgetData.link(text: p.title))
+            } else {
+                Text(verbatim: "سمّع نصاً في «تسميع» فيسألك هنا عن سطر منه كل ساعة").font(.system(size: lock ? 12 : 14))
+                    .multilineTextAlignment(.center).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .environment(\.layoutDirection, .rightToLeft)
+        .foregroundColor(lock ? .primary : .white)
+        .ground(lock ? .clear : Look.card)
+    }
+}
+
+/// Days in a row: the number in a ring of the week's recitals (Lock Screen), or large with the week's dots.
+struct StreakView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: Entry
+
+    var body: some View {
+        let d = entry.data, s = d?.streak(on: entry.date) ?? 0, week = d?.week(entry.date) ?? Array(repeating: false, count: 7)
+        let today = week.last == true
+        Group {
+            if family == .accessoryCircular {
+                Gauge(value: Double(week.filter { $0 }.count), in: 0...7) { Text(verbatim: "أيام") } currentValueLabel: { Text(verbatim: Look.num(s)) }
+                    .gaugeStyle(.accessoryCircularCapacity)
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: "أيام متتالية").font(.system(size: 12, weight: .bold)).foregroundColor(Look.gold)
+                    Text(verbatim: Look.num(s)).font(.system(size: 46, weight: .bold)).foregroundColor(today ? Look.teal : Look.ink)
+                        .minimumScaleFactor(0.6).lineLimit(1)
+                    Text(verbatim: today ? "سمّعت اليوم" : s > 0 ? "سمّع اليوم لتحفظ تتابعك" : "ابدأ اليوم").font(.system(size: 12)).foregroundColor(Look.sub)
+                    Spacer(minLength: 0)
+                    WeekDots(week: week)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+        }
+        .environment(\.layoutDirection, .rightToLeft)
+        .foregroundColor(Look.ink)
+        .ground(family == .accessoryCircular ? .clear : Look.bg)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: "\(Look.num(s)) أيام متتالية" + (today ? "، سمّعت اليوم" : "")))
+    }
+}
+
 private extension View {
     /// iOS 17 wants the ground named as the container's; before it, the view paints its own.
-    @ViewBuilder func ground() -> some View {
-        if #available(iOSApplicationExtension 17.0, *) { containerBackground(Look.bg, for: .widget) }
-        else { padding(14).background(Look.bg) }
+    @ViewBuilder func ground(_ c: Color) -> some View {
+        if #available(iOSApplicationExtension 17.0, *) { containerBackground(c, for: .widget) }
+        else { padding(14).background(c) }
+    }
+}
+
+struct TodayWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "today", provider: Provider()) { TodayView(entry: $0) }
+            .configurationDisplayName(Text(verbatim: "اليوم"))
+            .description(Text(verbatim: "التاريخ الهجري ومناسبة اليوم، ودعاؤه وزيارته، وما توقّفت عنده."))
+            .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryInline])
+    }
+}
+
+struct RecallWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "recall", provider: Provider()) { RecallView(entry: $0) }
+            .configurationDisplayName(Text(verbatim: "أكمِل من حفظك"))
+            .description(Text(verbatim: "بداية سطر مما سمّعته، تكمله من حفظك. يتغيّر كل ساعة."))
+            .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular])
+    }
+}
+
+struct StreakWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "streak", provider: Provider()) { StreakView(entry: $0) }
+            .configurationDisplayName(Text(verbatim: "أيام متتالية"))
+            .description(Text(verbatim: "كم يوماً متتالياً سمّعت، وأيام أسبوعك."))
+            .supportedFamilies([.systemSmall, .accessoryCircular])
     }
 }
 
 @main
-struct TasmeeWidgets: Widget {
-    var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "today", provider: Provider()) { WidgetView(entry: $0) }
-            .configurationDisplayName(Text(verbatim: "تسميع"))
-            .description(Text(verbatim: "دعاء اليوم وزيارته، وما توقّفت عنده، ورواية اليوم."))
-            .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+struct TasmeeWidgets: WidgetBundle {
+    var body: some Widget {
+        TodayWidget()
+        RecallWidget()
+        StreakWidget()
     }
 }

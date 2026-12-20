@@ -5,7 +5,10 @@ import Foundation
 struct WidgetData: Codable {
     struct Row: Codable { var label, title: String }
     /// `hadith`: who said it as the label, its text as the title.
-    struct Day: Codable { var name: String; var rows: [Row]; var hadith: Row? }
+    /// `hijri`: «١٢ رجب». `occasion`: its title, with `joy` false on a day of sorrow.
+    struct Day: Codable { var name: String; var rows: [Row]; var hadith: Row?; var hijri: String?; var occasion: String?; var joy: Bool? }
+    /// A line the reader has recited, to finish from memory: its opening words, and how many words are held back.
+    struct Prompt: Codable { var title, lead: String; var rest: Int }
     struct Last: Codable { var title: String; var pos, total: Int }
 
     /// The local day (days since 1970) of `days[0]`.
@@ -13,6 +16,21 @@ struct WidgetData: Codable {
     var days: [Day]
     var last: Last?
     var streak = 0, streakDay = 0, words = 0
+    var prompts: [Prompt]? = nil
+    /// The days (as `dayNumber`) something was recited on, the last few.
+    var recited: [Int]? = nil
+
+    /// The prompt for an hour: they take turns through the day.
+    func prompt(_ date: Date) -> Prompt? {
+        guard let p = prompts, !p.isEmpty else { return nil }
+        return p[Int(date.timeIntervalSince1970 / 3600) % p.count]
+    }
+
+    /// The week ending on `date`, oldest first: whether each day had a recital.
+    func week(_ date: Date) -> [Bool] {
+        let today = Self.dayNumber(date), had = Set(recited ?? [])
+        return (0..<7).map { had.contains(today - 6 + $0) }
+    }
 
     static let group = "group.com.ahmad.tasmee3"
     private static let key = "widget.json"
