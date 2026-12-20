@@ -12,7 +12,7 @@ const file = k => path.join(dir, encodeURIComponent(k))
 const env = { BUCKET: {
   async put(k, body) { fs.writeFileSync(file(k), Buffer.from(await new Response(body).arrayBuffer())) },
   async list({ prefix = '' }) {
-    return { truncated: false, objects: fs.readdirSync(dir).map(decodeURIComponent).filter(k => k.startsWith(prefix)).map(key => ({ key, size: fs.statSync(file(key)).size })) }
+    return { truncated: false, objects: fs.readdirSync(dir).map(decodeURIComponent).filter(k => k.startsWith(prefix)).map(key => ({ key, size: fs.statSync(file(key)).size, uploaded: fs.statSync(file(key)).mtime })) }
   },
   async delete(keys) { [].concat(keys).forEach(k => fs.rmSync(file(k), { force: true })) },
   async get(k) { return fs.existsSync(file(k)) && k ? { body: fs.readFileSync(file(k)) } : null },
