@@ -117,4 +117,22 @@ class SwitchesTest {
         org.junit.Assert.assertEquals(listOf("ب"), c.amalSet.map { it.title })
         org.junit.Assert.assertEquals(listOf("ج" to 2, "د" to null), c.todayExtra.map { it.title to it.weekday })
     }
+
+    @org.junit.Test fun daysInARowAndWhatTheWidgetsRead() {
+        val s = com.ahmad.tasmee3.core.Streak
+        org.junit.Assert.assertEquals(listOf(4, 3, 1, 1), listOf(s.next(3, 9, 10), s.next(3, 9, 9), s.next(3, 9, 12), s.next(0, 0, 9)))
+        org.junit.Assert.assertEquals(listOf(3, 3, 0), listOf(s.live(3, 9, 9), s.live(3, 9, 10), s.live(3, 9, 11)))
+        val w = com.ahmad.tasmee3.core.WidgetData
+        // 2026-12-20 00:30 in Kuwait (UTC+3) is still the 19th in UTC.
+        val utc = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply { set(2026, 11, 19, 21, 30) }.timeInMillis
+        org.junit.Assert.assertEquals(w.dayNumber(utc, 0) + 1, w.dayNumber(utc, 3 * 3600_000))
+        val d = w.parse(com.ahmad.tasmee3.core.WidgetData(100, listOf(com.ahmad.tasmee3.core.WidgetData.Day("الأحد", listOf("دعاء اليوم" to "دعاء يوم الأحد"), "الإمام" to "نص"), com.ahmad.tasmee3.core.WidgetData.Day("الاثنين", emptyList(), null)),
+            com.ahmad.tasmee3.core.WidgetData.Last("دعاء كميل", 5, 9), 2, 100, 40).json())!!
+        org.junit.Assert.assertEquals("دعاء يوم الأحد", d.day(100)!!.rows[0].second)
+        org.junit.Assert.assertEquals("نص", d.day(100)!!.hadith!!.second)
+        org.junit.Assert.assertNull(d.day(101)!!.hadith)
+        org.junit.Assert.assertNull(d.day(102))
+        org.junit.Assert.assertEquals(listOf(5, 9, 2, 40), listOf(d.last!!.pos, d.last!!.total, d.streak, d.words))
+        org.junit.Assert.assertNull(w.parse("x"))
+    }
 }

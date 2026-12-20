@@ -39,6 +39,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) model.follow(intent?.data)
         setContent {
             // A day of sorrow is dark, whatever look was chosen.
             val light = if (model.occasionToday?.kind == "sorrow") false else when (model.settings.look) { 1 -> true; 2 -> false; else -> !isSystemInDarkTheme() }
@@ -99,6 +100,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        model.follow(intent.data)
+    }
+
     override fun onStart() {
         super.onStart()
         model.lookAtDay()
@@ -112,5 +118,6 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         model.speech.stop()
         model.account.sync()
+        model.feedWidgets()
     }
 }

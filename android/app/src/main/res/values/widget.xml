@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="w_bg">#FFFCF5</color>
+    <color name="w_ink">#1F2A28</color>
+    <color name="w_sub">#6B7572</color>
+    <color name="w_teal">#1B7B64</color>
+    <color name="w_gold">#8E6610</color>
+    <color name="w_card">#1F5A4B</color>
+    <string name="w_small">دعاء اليوم</string>
+    <string name="w_medium">دعاء اليوم وما توقّفت عنده</string>
+    <string name="w_large">اليوم كله: الدعاء والزيارة ورواية اليوم</string>
+    <style name="WLabel">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">@color/w_sub</item>
+        <item name="android:textSize">11.5sp</item>
+        <item name="android:textAlignment">viewStart</item>
+        <item name="android:maxLines">1</item>
+    </style>
+    <style name="WTitle">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">@color/w_ink</item>
+        <item name="android:textSize">15.5sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textAlignment">viewStart</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+    <style name="WRow">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:paddingTop">4dp</item>
+        <item name="android:paddingBottom">4dp</item>
+    </style>
+</resources>
