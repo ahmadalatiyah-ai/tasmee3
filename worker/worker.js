@@ -17,10 +17,10 @@ export default {
       if (!env.OWNER_KEY || !['GET', 'DELETE'].includes(req.method) || req.headers.get('authorization') !== 'Bearer ' + env.OWNER_KEY) return new Response('', { status: 404 })
       if (install === 'list') {
         const l = await env.BUCKET.list({ cursor: url.searchParams.get('cursor') || undefined })
-        return Response.json({ files: l.objects.map(o => ({ key: o.key, size: o.size })), next: l.truncated ? l.cursor : null })
+        return Response.json({ files: l.objects.map(o => ({ key: o.key, size: o.size, at: +o.uploaded })), next: l.truncated ? l.cursor : null })
       }
       if (install !== 'file') return new Response('', { status: 404 })
-      // Once a file is safe on the owner's machine it leaves here, to stay inside the free room.
+      // The owner's tool removes the oldest it already holds when the bucket nears its free room.
       if (req.method === 'DELETE') { await env.BUCKET.delete(url.searchParams.get('key') || ''); return new Response('', { status: 200 }) }
       const o = await env.BUCKET.get(url.searchParams.get('key') || '')
       return o ? new Response(o.body) : new Response('', { status: 404 })
