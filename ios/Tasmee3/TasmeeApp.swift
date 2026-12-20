@@ -10,6 +10,9 @@ struct TasmeeApp: App {
         Amal.migrate()
         Config.registerDefaults()
         Config.watchWords()
+        #if DEBUG
+        Progress.tallyCheck()
+        #endif
         assert(Streak.next(3, last: 9, today: 10) == 4 && Streak.next(3, last: 9, today: 9) == 3 && Streak.next(3, last: 9, today: 12) == 1 && Streak.live(3, last: 9, today: 11) == 0 && Streak.live(3, last: 9, today: 10) == 3)
         assert({ let m = Config.merged(#"{"v":1,"hijri":0,"notice":{"text":"a"},"later":[{"from":100,"set":{"hijri":1,"notice":null}},{"from":900,"set":{"hijri":2}}]}"#, now: 500)
                  return m.next == 900 && m.json.contains("\"hijri\":1") && !m.json.contains("\"text\"") }())

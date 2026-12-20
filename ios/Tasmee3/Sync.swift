@@ -19,7 +19,9 @@ protocol SyncDoc: Codable, Equatable {
 struct ProgressDoc: SyncDoc {
     struct Mark: Codable, Equatable {
         var t: Int, pos: Int, done: Bool, weak: [Int]
-        func same(_ o: Mark) -> Bool { pos == o.pos && done == o.done && weak == o.weak }
+        /// `Progress.hard`. Nil in what an app from before it wrote: this phone's is then left alone.
+        var hard: [String: [Int]]? = nil
+        func same(_ o: Mark) -> Bool { pos == o.pos && done == o.done && weak == o.weak && (hard ?? [:]) == (o.hard ?? [:]) }
     }
     struct Last: Codable, Equatable { var t: Int, title: String }
     static let name = "progress"
@@ -36,11 +38,11 @@ struct ProgressDoc: SyncDoc {
         let d = UserDefaults.standard
         var titles = Set(known.map { Array($0.p.keys) } ?? [])
         for k in d.dictionaryRepresentation().keys {
-            for pre in ["pos.", "done.", "weak."] where k.hasPrefix(pre) { titles.insert(String(k.dropFirst(pre.count))) }
+            for pre in ["pos.", "done.", "weak.", "hard."] where k.hasPrefix(pre) { titles.insert(String(k.dropFirst(pre.count))) }
         }
         var out = Self()
         for title in titles {
-            let m = Mark(t: 0, pos: Progress.pos(title), done: Progress.done(title), weak: Progress.weak(title).sorted())
+            let m = Mark(t: 0, pos: Progress.pos(title), done: Progress.done(title), weak: Progress.weak(title).sorted(), hard: Progress.hard(title))
             out.p[title] = dated(m, known?.p[title], linked: known != nil, now)
         }
         if let l = Progress.last { out.last = known?.last?.title == l ? known?.last : Last(t: known == nil ? 0 : now, title: l) }
@@ -66,10 +68,11 @@ struct ProgressDoc: SyncDoc {
     func merged(with a: Self, now: Int) -> Self {
         var out = a
         for (title, m) in p {
-            guard let o = a.p[title] else { out.p[title] = m.t == 0 ? Mark(t: now, pos: m.pos, done: m.done, weak: m.weak) : m; continue }
+            guard let o = a.p[title] else { out.p[title] = m.t == 0 ? Mark(t: now, pos: m.pos, done: m.done, weak: m.weak, hard: m.hard) : m; continue }
             if m.t == 0 {
                 // Read here before signing in: keep the furthest of the two.
-                let both = Mark(t: now, pos: max(m.pos, o.pos), done: m.done || o.done, weak: Set(m.weak + o.weak).sorted())
+                let both = Mark(t: now, pos: max(m.pos, o.pos), done: m.done || o.done, weak: Set(m.weak + o.weak).sorted(),
+                                hard: (o.hard ?? [:]).merging(m.hard ?? [:]) { ($0.first ?? 0) >= ($1.first ?? 0) ? $0 : $1 })
                 out.p[title] = both.same(o) ? o : both
             } else if m.t > o.t { out.p[title] = m }
         }
@@ -92,6 +95,7 @@ struct ProgressDoc: SyncDoc {
             if Progress.pos(title) != m.pos { d.set(m.pos, forKey: "pos." + title) }
             if Progress.done(title) != m.done { d.set(m.done, forKey: "done." + title) }
             if Progress.weak(title).sorted() != m.weak { d.set(m.weak, forKey: "weak." + title) }
+            if let h = m.hard, h != Progress.hard(title) { d.set(h, forKey: "hard." + title) }
         }
         if let l = last, l.title != Progress.last { d.set(l.title, forKey: "lastTitle") }
         let on = (fav ?? [:]).filter { $0.value.on }, had = Favourites.all
@@ -165,7 +169,7 @@ struct SyncState: Codable {
         let d = UserDefaults.standard
         if let progress {
             let now = ProgressDoc.local(known: progress, now: .max)
-            for (title, m) in now.p where m.t != .max { for k in ["pos.", "done.", "weak."] { d.removeObject(forKey: k + title) } }
+            for (title, m) in now.p where m.t != .max { for k in ["pos.", "done.", "weak.", "hard."] { d.removeObject(forKey: k + title) } }
             if now.last?.t != .max { d.removeObject(forKey: "lastTitle") }
             Favourites.all = Favourites.all.filter { now.fav?[$0]?.t == .max }
             HadithStore.recall = HadithStore.recall.filter { progress.recall?[$0.key] == nil }

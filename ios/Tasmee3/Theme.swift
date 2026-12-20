@@ -140,15 +140,89 @@ enum Progress {
 
     /// Saves which of the words just read were hard. `stuck`: also the word at the cursor,
     /// when the reader gave up there.
-    static func recordWeak(_ s: Session, stuck: Bool = false) {
+    /// `covered`: the text was hidden, so a word read right was read from memory.
+    static func recordWeak(_ s: Session, stuck: Bool = false, covered: Bool = false) {
         let weak = Set(s.weakIDs)
         var hard: [Int] = [], clean: [Int] = []
         for w in s.words.prefix(s.pos) where !w.opt && !w.prior {
             if weak.contains(w.id) { hard.append(w.gid) } else if w.state == .shown { clean.append(w.gid) }
         }
         if stuck, s.pos < s.words.count { hard.append(s.words[s.pos].gid) }
-        if !hard.isEmpty || !clean.isEmpty { updateWeak(s.title, hard: hard, clean: clean) }
+        if !hard.isEmpty || !clean.isEmpty {
+            updateWeak(s.title, hard: hard, clean: clean)
+            let h = tally(Progress.hard(s.title), hard: hard, clean: clean, covered: covered, counted: &s.counted, today: today())
+            d.set(h, forKey: "hard." + s.title)
+        }
     }
+
+    /// Per word (its index, as text): [recitals it was got wrong in, days it was read right
+    /// since, the last such day]. Kept apart from `weak`, which one right reading clears.
+    static func hard(_ title: String) -> [String: [Int]] {
+        (d.dictionary(forKey: "hard." + title) as? [String: [Int]]) ?? [:]
+    }
+
+    static let chronicAfter = 3, cleanDays = 3
+
+    /// Words got wrong in three recitals: they stay marked until read right on three days.
+    static func chronic(_ h: [String: [Int]]) -> Set<Int> {
+        Set(h.filter { $0.value.count == 3 && $0.value[0] >= chronicAfter }.compactMap { Int($0.key) })
+    }
+    static func chronic(_ title: String) -> Set<Int> { chronic(hard(title)) }
+
+    /// «امسح أخطائي في هذا النص».
+    static func forget(_ title: String) {
+        d.removeObject(forKey: "weak." + title)
+        d.set([String: [Int]](), forKey: "hard." + title)
+    }
+
+    static func today() -> Int {
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: Date())
+        return (c.year ?? 0) * 10000 + (c.month ?? 0) * 100 + (c.day ?? 0)
+    }
+
+    /// One recital's words added to the count. `counted` is the recital's own note of the words
+    /// it has counted as wrong, with what they had before: saving twice counts once, and a word
+    /// then forgiven («قرأتها صحيحة») goes back to what it had.
+    static func tally(_ before: [String: [Int]], hard: [Int], clean: [Int], covered: Bool,
+                      counted: inout [Int: [Int]], today: Int) -> [String: [Int]] {
+        var h = before.filter { $0.value.count == 3 }
+        for g in hard where counted[g] == nil {
+            let e = h[String(g)] ?? [0, 0, 0]
+            counted[g] = e
+            h[String(g)] = [e[0] + 1, 0, 0]
+        }
+        for g in clean {
+            if let e = counted.removeValue(forKey: g) { h[String(g)] = e[0] == 0 ? nil : e }
+            guard covered, var e = h[String(g)], e[2] != today else { continue }
+            e[1] += 1; e[2] = today
+            h[String(g)] = e[1] >= cleanDays ? nil : e
+        }
+        return h
+    }
+
+#if DEBUG
+    /// The rule, checked each time a debug build starts.
+    static func tallyCheck() {
+        var c: [Int: [Int]] = [:], h: [String: [Int]] = [:]
+        for _ in 1...3 { c = [:]; h = tally(h, hard: [7], clean: [], covered: true, counted: &c, today: 1) }
+        assert(chronic(h) == [7])
+        // Saved twice in one recital: counted once. Then forgiven: back to what it had, and read right.
+        c = [:]
+        var g = tally(h, hard: [7], clean: [], covered: true, counted: &c, today: 2)
+        g = tally(g, hard: [7], clean: [], covered: true, counted: &c, today: 2)
+        assert(g["7"] == [4, 0, 0])
+        g = tally(g, hard: [], clean: [7], covered: true, counted: &c, today: 2)
+        assert(g["7"] == [3, 1, 2])
+        // Right twice on one day is one day; the text open counts for nothing; the third day clears it.
+        c = [:]
+        g = tally(g, hard: [], clean: [7], covered: true, counted: &c, today: 2)
+        g = tally(g, hard: [], clean: [7], covered: false, counted: &c, today: 3)
+        assert(g["7"] == [3, 1, 2])
+        g = tally(g, hard: [], clean: [7], covered: true, counted: &c, today: 3)
+        g = tally(g, hard: [], clean: [7], covered: true, counted: &c, today: 4)
+        assert(g["7"] == nil)
+    }
+#endif
 
     static var highlightWeak: Bool {
         get { d.object(forKey: "highlightWeak") as? Bool ?? true }
@@ -183,7 +257,7 @@ enum Renames {
     /// Progress saved under a title the text no longer has.
     static func carry(_ old: String, to new: String) {
         let d = UserDefaults.standard
-        for k in ["pos.", "done.", "weak."] {
+        for k in ["pos.", "done.", "weak.", "hard."] {
             guard let v = d.object(forKey: k + old) else { continue }
             if d.object(forKey: k + new) == nil { d.set(v, forKey: k + new) }
             d.removeObject(forKey: k + old)

@@ -6,6 +6,10 @@ struct RangeSheet: View {
     let savedPos: Int
     let total: Int
     @Binding var highlightWeak: Bool
+    /// How many words are marked in this text, and how many of them time after time.
+    let weak: Int
+    let chronic: Int
+    let onForget: () -> Void
     let onRange: (Int, Int) -> Void
     let onTest: (ClosedRange<Int>) -> Void
     let onResume: () -> Void
@@ -16,12 +20,15 @@ struct RangeSheet: View {
     @State private var from = 0
     @State private var to = 0
     @State private var confirmClear = false
+    @State private var confirmForget = false
 
     init(item: TextItem, savedPos: Int, total: Int, current: (Int, Int)?, highlightWeak: Binding<Bool>,
+         weak: Int, chronic: Int, onForget: @escaping () -> Void,
          onRange: @escaping (Int, Int) -> Void, onTest: @escaping (ClosedRange<Int>) -> Void, onResume: @escaping () -> Void,
          onFull: @escaping () -> Void, onClear: @escaping () -> Void) {
         self.item = item; self.savedPos = savedPos; self.total = total
         self._highlightWeak = highlightWeak
+        self.weak = weak; self.chronic = chronic; self.onForget = onForget
         self.onRange = onRange; self.onTest = onTest; self.onResume = onResume; self.onFull = onFull; self.onClear = onClear
         _from = State(initialValue: current?.0 ?? 0)
         _to = State(initialValue: current?.1 ?? max(0, item.lines.count - 1))
@@ -69,6 +76,31 @@ struct RangeSheet: View {
             .tint(Theme.gold)
             .padding(.horizontal, 14).frame(minHeight: 50)
             .background(RoundedRectangle(cornerRadius: 14).fill(Theme.bg))
+
+            if weak > 0 {
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("كلمات أخطأت فيها: \(arNum(weak))").font(.system(size: 14.5))
+                        if chronic > 0 {
+                            Text("منها \(arNum(chronic)) تتكرّر، تبقى حمراء حتى تقرأها صحيحة في ثلاثة أيام")
+                                .font(.system(size: 12.5)).foregroundColor(Theme.red)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    Button { confirmForget = true } label: {
+                        Text("امسح أخطائي").font(.system(size: 13.5, weight: .semibold)).foregroundColor(Theme.red)
+                            .padding(.horizontal, 12).frame(minHeight: 44)
+                            .background(RoundedRectangle(cornerRadius: 12).stroke(Theme.redLine))
+                    }
+                }
+                .padding(.horizontal, 14).padding(.vertical, 8)
+                .background(RoundedRectangle(cornerRadius: 14).fill(Theme.bg))
+                .confirmationDialog("هل تريد مسح أخطائك في «\(item.title)»؟", isPresented: $confirmForget, titleVisibility: .visible) {
+                    Button("امسح أخطائي في هذا النص", role: .destructive) { onForget(); dismiss() }
+                    Button("إلغاء", role: .cancel) {}
+                }
+            }
 
             HStack(spacing: 8) {
                 Button {
