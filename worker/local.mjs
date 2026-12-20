@@ -11,10 +11,11 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tasmee3-rec-'))
 const file = k => path.join(dir, encodeURIComponent(k))
 const env = { BUCKET: {
   async put(k, body) { fs.writeFileSync(file(k), Buffer.from(await new Response(body).arrayBuffer())) },
-  async list({ prefix }) {
-    return { truncated: false, objects: fs.readdirSync(dir).map(decodeURIComponent).filter(k => k.startsWith(prefix)).map(key => ({ key })) }
+  async list({ prefix = '' }) {
+    return { truncated: false, objects: fs.readdirSync(dir).map(decodeURIComponent).filter(k => k.startsWith(prefix)).map(key => ({ key, size: fs.statSync(file(key)).size })) }
   },
   async delete(keys) { keys.forEach(k => fs.rmSync(file(k))) },
+  async get(k) { return fs.existsSync(file(k)) && k ? { body: fs.readFileSync(file(k)) } : null },
 } }
 
 if (process.argv[2] === 'test') {
@@ -32,6 +33,13 @@ if (process.argv[2] === 'test') {
   assert.equal(fs.readdirSync(dir).length, 3)
   assert.equal((await ask('DELETE', `/v1/${a}`)).status, 200)
   assert.deepEqual(fs.readdirSync(dir).map(decodeURIComponent), [`${b}/1.wav`])
+  const own = (p, key) => w.fetch(new Request('http://x' + p, { headers: key ? { authorization: 'Bearer ' + key } : {} }), { ...env, OWNER_KEY: 'k' })
+  assert.equal((await own('/owner/list')).status, 404)
+  assert.equal((await own('/owner/list', 'wrong')).status, 404)
+  assert.equal((await w.fetch(new Request('http://x/owner/list', { headers: { authorization: 'Bearer undefined' } }), env)).status, 404)
+  assert.deepEqual(await (await own('/owner/list', 'k')).json(), { files: [{ key: `${b}/1.wav`, size: 5 }], next: null })
+  assert.equal(await (await own('/owner/file?key=' + encodeURIComponent(`${b}/1.wav`), 'k')).text(), 'other')
+  assert.equal((await own('/owner/file?key=nothing', 'k')).status, 404)
   console.log('ok')
 } else {
   http.createServer(async (q, s) => {
