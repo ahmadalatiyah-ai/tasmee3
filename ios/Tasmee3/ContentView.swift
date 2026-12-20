@@ -674,6 +674,7 @@ struct ContentView: View {
             let v = heard.session === main ? voice : heard.voice
             heard.recorder = v
             v?.begin(f, heard.session)
+            if heard.session === main { Contribute.shared.begin(f, main, current, tilawa: !speech.recognize) }
             #if DEBUG
             TestRecording.shared.begin(f, heard.session, current, tilawa: !speech.recognize)
             #endif
@@ -688,12 +689,14 @@ struct ContentView: View {
         }
         speech.onAudio = {
             heard.recorder?.add($0); TilawaEar.shared.push($0); ArabicEar.shared.push($0)
+            Contribute.shared.add($0)
             #if DEBUG
             TestRecording.shared.add($0)
             #endif
         }
         speech.onClose = {
             heard.recorder?.note(heard.session); heard.recorder?.end(); heard.recorder = nil
+            Contribute.shared.end(main)
             #if DEBUG
             TestRecording.shared.end(heard.session)
             #endif

@@ -53,6 +53,9 @@ struct SettingsView: View {
     @AppStorage(Tone.key) private var tone = true
     @AppStorage(Tone.errorKey) private var errorTone = false
     @AppStorage(Voice.key) private var keepVoice = true
+    @AppStorage(Contribute.key) private var contribute = false
+    @State private var ungiving = false
+    @State private var ungiven: Bool?
     @ObservedObject private var outbox = Outbox.shared
     @State private var suggesting = false
     @State private var showAccount = false
@@ -161,6 +164,21 @@ struct SettingsView: View {
                             toggle("صوت عند الخطأ", "نغمة قصيرة عندما تخطئ في كلمة. لا تُسمع إذا كان الجهاز صامتاً", $errorTone)
                             divider
                             toggle("تسجيل قراءتك للمراجعة", "يبقى التسجيل في جهازك، ويُمسح عند بدء تسميع جديد", $keepVoice)
+                            if Contribute.offered {
+                                divider
+                                toggle("ساهم بتسجيلاتك", "يُرسَل صوت تسميعك مع النص وما علّمه التطبيق فيه، بلا اسمك ولا حسابك، ليُدرَّب عليه محرّك يفهم أصوات عامة القرّاء. لا يُرسَل شيء ما لم تفعّل هذا الخيار، ولك أن توقفه متى شئت", $contribute)
+                                divider
+                                Button { ungiving = true } label: {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text("احذف ما ساهمتُ به").font(.system(size: 15)).foregroundColor(Theme.ink)
+                                        Text(ungiven == nil ? "يحذف كل ما أُرسل من هذا الجهاز" : ungiven == true ? "حُذف ✓" : "تعذّر الحذف، حاول عند توفّر الاتصال")
+                                            .font(.system(size: 12.5)).foregroundColor(Theme.sub).multilineTextAlignment(.leading)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 54)
+                                    .contentShape(Rectangle())
+                                }
+                            }
                         }
                         .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
                     }
@@ -339,6 +357,10 @@ struct SettingsView: View {
         .environment(\.layoutDirection, .rightToLeft)
         .sheet(isPresented: $suggesting) { SuggestView() }
         .sheet(isPresented: $showAccount) { AccountView() }
+        .confirmationDialog("هل تريد حذف كل ما أرسلته من تسجيلات؟", isPresented: $ungiving, titleVisibility: .visible) {
+            Button("احذف", role: .destructive) { Task { ungiven = await Contribute.deleteAll() } }
+            Button("إلغاء", role: .cancel) {}
+        }
         .confirmationDialog("هل تريد أن ينسى التطبيق ما تعلّمه من صوتك؟", isPresented: $forgetting, titleVisibility: .visible) {
             Button("انسَ", role: .destructive) { Session.HeardMemory.forget(); learned = 0 }
             Button("إلغاء", role: .cancel) {}

@@ -23,6 +23,11 @@ class SayReceiver : BroadcastReceiver() {
             Cloud.authBase = "http://10.0.2.2:9099/"
             return
         }
+        // `--es contribute http://10.0.2.2:8787`: `node worker/local.mjs`; read when the app next starts.
+        intent.getStringExtra("contribute")?.let {
+            context.getSharedPreferences("debug", Context.MODE_PRIVATE).edit().putString("contributeBase", it).apply()
+            return
+        }
         // `--es mic FILE`: raw 16 kHz mono PCM in the app's files folder, read as if spoken.
         intent.getStringExtra("mic")?.let { Mic.testFile = context.filesDir.resolve(it).path; return }
         val words = intent.getStringExtra("w").orEmpty().split(' ').filter { it.isNotEmpty() }
