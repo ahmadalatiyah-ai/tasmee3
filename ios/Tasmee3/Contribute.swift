@@ -8,7 +8,7 @@ import AVFoundation
 final class Contribute {
     static let key = "contribute"
     /// Empty until the worker is deployed: the setting is hidden and nothing is kept.
-    private static let address = ""
+    private static let address = "https://tasmee3-recordings.ahmadalatiyah.workers.dev"
     static var base: String {
         #if DEBUG
         if let b = UserDefaults.standard.string(forKey: "contributeBase") { return b }

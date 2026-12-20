@@ -151,7 +151,7 @@ class Contribute(context: Context, private val scope: CoroutineScope, private va
 
     companion object {
         /** Where worker/worker.js runs; empty until it does, and then nothing of this shows. */
-        const val BASE = ""
+        const val BASE = "https://tasmee3-recordings.ahmadalatiyah.workers.dev"
 
         /** The start of a 16 kHz mono 16-bit WAV with [bytes] of sound after it. */
         fun header(bytes: Int): ByteArray = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
