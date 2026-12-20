@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Each night at 12 the owner's Mac takes the recordings down (pull.mjs); if it slept through
+     midnight, when it wakes. Installed as ~/Library/LaunchAgents/com.ahmad.tasmee3.recordings.plist
+     with HOME filled in. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.ahmad.tasmee3.recordings</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/bin/node</string>
+    <string>HOME/Library/Application Support/tasmee3/pull.mjs</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>0</integer><key>Minute</key><integer>0</integer></dict>
+  <key>StandardOutPath</key><string>HOME/tasmee3-recordings/pull.log</string>
+  <key>StandardErrorPath</key><string>HOME/tasmee3-recordings/pull.log</string>
+</dict>
+</plist>

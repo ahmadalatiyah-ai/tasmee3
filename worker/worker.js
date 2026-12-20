@@ -10,7 +10,21 @@ const NAME = /^[0-9_-]{1,40}\.(m4a|wav|json)$/
 
 export default {
   async fetch(req, env) {
-    const [, v, install, name, more] = new URL(req.url).pathname.split('/')
+    const url = new URL(req.url)
+    const [, v, install, name, more] = url.pathname.split('/')
+    // The owner's own door (pull.mjs): what has arrived, and each file. Closed while no key is set.
+    if (v === 'owner') {
+      if (!env.OWNER_KEY || !['GET', 'DELETE'].includes(req.method) || req.headers.get('authorization') !== 'Bearer ' + env.OWNER_KEY) return new Response('', { status: 404 })
+      if (install === 'list') {
+        const l = await env.BUCKET.list({ cursor: url.searchParams.get('cursor') || undefined })
+        return Response.json({ files: l.objects.map(o => ({ key: o.key, size: o.size })), next: l.truncated ? l.cursor : null })
+      }
+      if (install !== 'file') return new Response('', { status: 404 })
+      // Once a file is safe on the owner's machine it leaves here, to stay inside the free room.
+      if (req.method === 'DELETE') { await env.BUCKET.delete(url.searchParams.get('key') || ''); return new Response('', { status: 200 }) }
+      const o = await env.BUCKET.get(url.searchParams.get('key') || '')
+      return o ? new Response(o.body) : new Response('', { status: 404 })
+    }
     if (v !== 'v1' || !INSTALL.test(install || '') || more !== undefined) return new Response('', { status: 404 })
     if (req.method === 'PUT' && NAME.test(name || '')) {
       const size = Number(req.headers.get('content-length'))
@@ -22,8 +36,11 @@ export default {
       for (;;) {
         const l = await env.BUCKET.list({ prefix: install + '/' })
         if (l.objects.length) await env.BUCKET.delete(l.objects.map(o => o.key))
-        if (!l.truncated) return new Response('', { status: 200 })
+        if (!l.truncated) break
       }
+      // What was already taken down to the owner's machine must go too: pull.mjs reads this note.
+      await env.BUCKET.put('deleted/' + install, '')
+      return new Response('', { status: 200 })
     }
     return new Response('', { status: 404 })
   },

@@ -465,6 +465,10 @@ struct ReadingView: View {
             }
             .onAppear {
                 tracker.followed = session.cursor
+                // At its beginning the text is already in place. Further in, it comes in unseen and
+                // shows once at the reader's place, rather than showing, dimming and showing again.
+                guard session.cursor > 0 else { return }
+                jumping = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { jump(to: session.cursor, proxy: proxy) }
             }
         }
