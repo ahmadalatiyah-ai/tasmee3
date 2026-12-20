@@ -1,0 +1,30 @@
+// Where readers who agreed («ساهم بتسجيلاتك») send a recital: the sound and what the app marked.
+// PUT /v1/<install>/<name>.m4a|.wav|.json keeps a file; DELETE /v1/<install> removes all of one
+// install's files. <install> is a random id made on the phone, tied to no name or account, and
+// knowing it is the only right to delete.
+// shortcut: anyone who reads the app can upload, bounded only by MAX per file; add a per-install
+// cap or the reader's sign-in if junk ever arrives.
+const MAX = 25 * 1024 * 1024
+const INSTALL = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+const NAME = /^[0-9_-]{1,40}\.(m4a|wav|json)$/
+
+export default {
+  async fetch(req, env) {
+    const [, v, install, name, more] = new URL(req.url).pathname.split('/')
+    if (v !== 'v1' || !INSTALL.test(install || '') || more !== undefined) return new Response('', { status: 404 })
+    if (req.method === 'PUT' && NAME.test(name || '')) {
+      const size = Number(req.headers.get('content-length'))
+      if (!(size > 0 && size <= MAX)) return new Response('', { status: 413 })
+      await env.BUCKET.put(`${install}/${name}`, req.body)
+      return new Response('', { status: 200 })
+    }
+    if (req.method === 'DELETE' && name === undefined) {
+      for (;;) {
+        const l = await env.BUCKET.list({ prefix: install + '/' })
+        if (l.objects.length) await env.BUCKET.delete(l.objects.map(o => o.key))
+        if (!l.truncated) return new Response('', { status: 200 })
+      }
+    }
+    return new Response('', { status: 404 })
+  },
+}
