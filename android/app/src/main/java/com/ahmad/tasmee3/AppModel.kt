@@ -357,6 +357,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun open(t: TextItem) {
         speech.stop()
+        leftBeside()
         hadith = null
         current = t
         hint = false
@@ -367,9 +368,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         reading = true
     }
 
+    /** From the list beside a text being read (a wide screen): what was got wrong in it is kept, as on leaving it. */
+    private fun leftBeside() { if (reading) progress.recordWeak(live.now) }
+
     /** A line or two: always from its beginning. */
     fun open(h: Hadith) {
         speech.stop()
+        leftBeside()
         hadith = h
         current = h.item
         hint = false; peek = false

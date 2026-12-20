@@ -18,15 +18,21 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 
 class MainActivity : ComponentActivity() {
     private val model: AppModel by viewModels()
@@ -45,9 +51,13 @@ class MainActivity : ComponentActivity() {
                 LocalLayoutDirection provides LayoutDirection.Rtl,
                 LocalContentColor provides Theme.ink,
             ) {
-                Box(Modifier.fillMaxSize().background(Theme.bg)) {
+                BoxWithConstraints(Modifier.fillMaxSize().background(Theme.bg)) {
+                    // Wide enough (an open folding phone, a tablet) for the list to stay beside the text.
+                    val wide = maxWidth >= 700.dp
                     AnimatedContent(model.screen, label = "screen", transitionSpec = {
-                        if (maxOf(initialState, targetState) <= Screen.READING) {
+                        if (wide && maxOf(initialState, targetState) <= Screen.READING) {
+                            fadeIn() togetherWith fadeOut()
+                        } else if (maxOf(initialState, targetState) <= Screen.READING) {
                             // The reading comes in from the left, where an Arabic page turns from.
                             val from = if (targetState == Screen.READING) -1 else 1
                             slideInHorizontally { it * from } togetherWith slideOutHorizontally { -it * from }
@@ -63,7 +73,11 @@ class MainActivity : ComponentActivity() {
                         when {
                             screen == Screen.READING && t != null -> {
                                 BackHandler { model.leave() }
-                                ReadingScreen(model, t)
+                                if (wide) Row {
+                                    Box(Modifier.width(340.dp).fillMaxHeight()) { HomeScreen(model) }
+                                    // Another text chosen from the list beside it starts afresh.
+                                    Box(Modifier.weight(1f).fillMaxHeight()) { key(t.title, model.hadith) { ReadingScreen(model, t) } }
+                                } else ReadingScreen(model, t)
                             }
                             screen == Screen.HOME || screen == Screen.READING -> HomeScreen(model)
                             else -> {
