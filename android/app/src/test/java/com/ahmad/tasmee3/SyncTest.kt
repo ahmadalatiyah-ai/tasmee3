@@ -67,4 +67,37 @@ class SyncTest {
         assertEquals(setOf("نص", "ثان", "نص (٢)"), both.x.keys)
         assertEquals(both, TextsDoc.local(listOf(TextItem(MINE, "نص", listOf("غيره"))), null, 60).merged(both, 60))
     }
+
+    @Test fun chronicWords() {
+        var c = HashMap<Int, List<Int>>()
+        var h = emptyMap<String, List<Int>>()
+        repeat(3) { c = HashMap(); h = Progress.tally(h, listOf(7), emptyList(), true, c, 1) }
+        assertEquals(setOf(7), Progress.chronic(h))
+        // Saved twice in one recital: counted once. Then forgiven: back to what it had, and read right.
+        c = HashMap()
+        var g = Progress.tally(h, listOf(7), emptyList(), true, c, 2)
+        g = Progress.tally(g, listOf(7), emptyList(), true, c, 2)
+        assertEquals(listOf(4, 0, 0), g["7"])
+        g = Progress.tally(g, emptyList(), listOf(7), true, c, 2)
+        assertEquals(listOf(3, 1, 2), g["7"])
+        // Right twice on one day is one day; the text open counts for nothing; the third day clears it.
+        c = HashMap()
+        g = Progress.tally(g, emptyList(), listOf(7), true, c, 2)
+        g = Progress.tally(g, emptyList(), listOf(7), false, c, 3)
+        assertEquals(listOf(3, 1, 2), g["7"])
+        g = Progress.tally(g, emptyList(), listOf(7), true, c, 3)
+        g = Progress.tally(g, emptyList(), listOf(7), true, c, 4)
+        assertEquals(null, g["7"])
+    }
+
+    @Test fun hardWordsTravel() {
+        // An app from before them leaves no `hard`; a new one's goes through the account's text whole.
+        val old = ProgressDoc.parse("""{"p":{"أ":{"t":5,"pos":1,"done":false,"weak":[]}}}""")
+        assertEquals(null, old.p["أ"]?.hard)
+        val doc = ProgressDoc(mapOf("أ" to Mark(5, 1, false, emptyList(), mapOf("7" to listOf(3, 1, 20261220)))))
+        assertEquals(doc, ProgressDoc.parse(doc.toJson()))
+        // Read here before signing in: of the two, the word's larger count.
+        val phone = ProgressDoc(mapOf("أ" to Mark(0, 1, false, emptyList(), mapOf("7" to listOf(1, 0, 0), "9" to listOf(2, 0, 0)))))
+        assertEquals(mapOf("7" to listOf(3, 1, 20261220), "9" to listOf(2, 0, 0)), phone.merged(doc, 50).p["أ"]?.hard)
+    }
 }

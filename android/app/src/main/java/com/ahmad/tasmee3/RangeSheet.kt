@@ -1,6 +1,7 @@
 package com.ahmad.tasmee3
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -30,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,6 +55,10 @@ fun RangeSheet(model: AppModel, item: TextItem, onDismiss: () -> Unit) {
     var to by remember { mutableIntStateOf(model.range?.last ?: (item.lines.size - 1)) }
     var picking by remember { mutableStateOf<Boolean?>(null) }   // true: from, false: to
     var clearing by remember { mutableStateOf(false) }
+    var forgetting by remember { mutableStateOf(false) }
+    // How many words are marked in this text, and how many of them time after time.
+    val chronic = remember(item.title, model.progress.weakVersion) { model.progress.chronic(item.title) }
+    val marked = remember(item.title, model.progress.weakVersion) { (model.progress.weak(item.title) + chronic).size }
     val labels = remember(item.title) { item.lines.mapIndexed { i, l -> "${arNum(i + 1)} — ${opening(l, 4)}" } }
     val chosen = minOf(from, to)..maxOf(from, to)
     fun go(act: () -> Unit) { onDismiss(); act() }
@@ -74,6 +80,16 @@ fun RangeSheet(model: AppModel, item: TextItem, onDismiss: () -> Unit) {
                 Spacer(Modifier.weight(1f))
                 Toggle(model.settings.highlightWeak, Theme.gold) { model.settings.highlightWeak = it }
             }
+            if (marked > 0) Row(Modifier.fillMaxWidth().background(Theme.bg, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 8.dp),
+                Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
+                    Text("كلمات أخطأت فيها: ${arNum(marked)}", fontSize = 14.5.sp)
+                    if (chronic.isNotEmpty()) Text("منها ${arNum(chronic.size)} تتكرّر، تبقى حمراء حتى تقرأها صحيحة في ثلاثة أيام", color = Theme.red, fontSize = 12.5.sp)
+                }
+                Text("امسح أخطائي", color = Theme.red, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clip(RoundedCornerShape(12.dp)).border(1.dp, Theme.redLine, RoundedCornerShape(12.dp))
+                        .clickable(role = Role.Button) { forgetting = true }.padding(horizontal = 12.dp, vertical = 13.dp))
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BigButton("ابدأ النطاق", Look.FILLED, Modifier.weight(1f)) { go { model.readRange(chosen) } }
                 BigButton("اختبرني فيه", Look.TEAL, Modifier.weight(1f)) { go { model.openQuiz(chosen) } }
@@ -91,6 +107,8 @@ fun RangeSheet(model: AppModel, item: TextItem, onDismiss: () -> Unit) {
     }
     if (clearing) Confirm("هل تريد مسح موضع توقّفك في «${item.title}»؟", "مسح التقدم",
         onYes = { go { model.clearProgress() } }, onDismiss = { clearing = false })
+    if (forgetting) Confirm("هل تريد مسح أخطائك في «${item.title}»؟", "امسح أخطائي في هذا النص",
+        onYes = { go { model.progress.forget(item.title) } }, onDismiss = { forgetting = false })
 }
 
 @Composable

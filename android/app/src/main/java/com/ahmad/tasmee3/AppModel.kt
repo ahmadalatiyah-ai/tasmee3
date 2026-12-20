@@ -378,7 +378,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** From the list beside a text being read (a wide screen): what was got wrong in it is kept, as on leaving it. */
-    private fun leftBeside() { if (reading) progress.recordWeak(live.now) }
+    private fun leftBeside() { if (reading) progress.recordWeak(live.now, covered = !peek) }
 
     /** A line or two: always from its beginning. */
     fun open(h: Hadith) {
@@ -402,7 +402,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     private fun start(s: Set<Int>?, label: String? = null, r: IntRange? = null) {
         val t = current ?: return
         speech.stop()
-        progress.recordWeak(live.now)
+        progress.recordWeak(live.now, covered = !peek)
         load(t, s, label, r)
     }
 
@@ -428,7 +428,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun leave() {
         speech.stop()
-        progress.recordWeak(live.now)
+        progress.recordWeak(live.now, covered = !peek)
         over = null
         reading = false
         showNewList()
@@ -459,7 +459,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun forgive(run: List<Int>) {
         voice.stopPlaying()
         live.act { forgive(run) }
-        progress.recordWeak(live.now)
+        progress.recordWeak(live.now, covered = !peek)
         afterChange()
     }
 
@@ -467,7 +467,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun startOver() {
         speech.stop()
-        progress.recordWeak(live.now)
+        progress.recordWeak(live.now, covered = !peek)
         live.act { resetProgress() }
         if (segs == null && hadith == null) current?.let { progress.clear(it.title) }
     }
@@ -476,7 +476,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val s = live.now
         if (reading && segs == null && hadith == null) progress.save(s.title, s.pos, s.words.size)
         if (s.finished && over == null) {
-            progress.recordWeak(s)
+            progress.recordWeak(s, covered = !peek)
             // Known by heart: to the end, covered, and without uncovering a word.
             if (hadith != null && segs == null && !peek && s.words.none { it.revealed }) {
                 progress.markDone(s.title)
@@ -491,7 +491,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** [r]: only these segments of the text being read; from the list, any text can be picked. */
     fun openQuiz(r: IntRange? = null) {
         speech.stop()
-        if (reading) progress.recordWeak(live.now)
+        if (reading) progress.recordWeak(live.now, covered = !peek)
         // The Qur'an has its own test: from a surah being read, or from the Qur'an's tab.
         quiz = QuizModel(this, if (reading) current else null, r, quran = if (reading) current?.cat == QURAN else cat == QURAN)
         over = Screen.QUIZ
