@@ -10,8 +10,10 @@ import org.json.JSONObject
 // ios/Tasmee3/Sync.swift; both apps read and write these two documents.
 
 /** [t]: when it changed; 0 for what was here before signing in. */
-data class Mark(val t: Long, val pos: Int, val done: Boolean, val weak: List<Int>) {
-    fun same(o: Mark) = pos == o.pos && done == o.done && weak == o.weak
+data class Mark(val t: Long, val pos: Int, val done: Boolean, val weak: List<Int>,
+                /** Progress.hard. Null in what an app from before it wrote: this phone's is then left alone. */
+                val hard: Map<String, List<Int>>? = null) {
+    fun same(o: Mark) = pos == o.pos && done == o.done && weak == o.weak && hard.orEmpty() == o.hard.orEmpty()
 }
 
 data class Last(val t: Long, val title: String)
@@ -36,7 +38,8 @@ data class ProgressDoc(
             if (o == null) out[title] = if (m.t == 0L) m.copy(t = now) else m
             else if (m.t == 0L) {
                 // Read here before signing in: keep the furthest of the two.
-                val both = Mark(now, maxOf(m.pos, o.pos), m.done || o.done, (m.weak + o.weak).distinct().sorted())
+                val both = Mark(now, maxOf(m.pos, o.pos), m.done || o.done, (m.weak + o.weak).distinct().sorted(),
+                    if (m.hard == null && o.hard == null) null else o.hard.orEmpty() + m.hard.orEmpty().filter { (k, v) -> (v.firstOrNull() ?: 0) > (o.hard?.get(k)?.firstOrNull() ?: 0) })
                 out[title] = if (both.same(o)) o else both
             } else if (m.t > o.t) out[title] = m
         }
@@ -58,7 +61,8 @@ data class ProgressDoc(
     }
 
     fun toJson(): String = JSONObject().put("p", JSONObject().also { all ->
-        for ((title, m) in p) all.put(title, JSONObject().put("t", m.t).put("pos", m.pos).put("done", m.done).put("weak", JSONArray(m.weak)))
+        for ((title, m) in p) all.put(title, JSONObject().put("t", m.t).put("pos", m.pos).put("done", m.done).put("weak", JSONArray(m.weak))
+            .also { o -> m.hard?.let { h -> o.put("hard", JSONObject().also { all -> for ((k, v) in h) all.put(k, JSONArray(v)) }) } })
     }).also { if (last != null) it.put("last", JSONObject().put("t", last.t).put("title", last.title)) }
         .also { if (fav.isNotEmpty()) it.put("fav", JSONObject().also { all -> for ((title, f) in fav) all.put(title, JSONObject().put("t", f.t).put("on", f.on)) }) }
         .also { if (recall.isNotEmpty()) it.put("recall", Recall.toJson(recall)) }
@@ -92,7 +96,8 @@ data class ProgressDoc(
             return ProgressDoc(p.keys().asSequence().associateWith { k ->
                 val m = p.getJSONObject(k)
                 val w = m.getJSONArray("weak")
-                Mark(m.getLong("t"), m.getInt("pos"), m.getBoolean("done"), List(w.length()) { w.getInt(it) })
+                Mark(m.getLong("t"), m.getInt("pos"), m.getBoolean("done"), List(w.length()) { w.getInt(it) },
+                    m.optJSONObject("hard")?.let { h -> h.keys().asSequence().associateWith { g -> h.getJSONArray(g).let { a -> List(a.length()) { a.getInt(it) } } } })
             }, o.optJSONObject("last")?.let { Last(it.getLong("t"), it.getString("title")) },
                 o.optJSONObject("fav")?.let { f -> f.keys().asSequence().associateWith { k -> f.getJSONObject(k).let { Fav(it.getLong("t"), it.getBoolean("on")) } } }.orEmpty(),
                 Recall.parse(o.optJSONObject("recall")), HadithPlan.parse(o.optJSONObject("plan")))

@@ -150,7 +150,11 @@ class Session {
         onLog?.invoke("=== بدء: ${item.title} (${words.size} كلمة)")
     }
 
+    /** Words this recital has counted as got wrong (Progress.tally). */
+    val counted = HashMap<Int, List<Int>>()
+
     fun resetProgress() {
+        counted.clear()
         for (i in words.indices) words[i] = words[i].copy(state = WState.HIDDEN, revealed = false, prior = false, wrong = false)
         errAt.clear(); errPos = -1; heardAtErr.clear(); recentAt = -1
         pos = 0; errs = 0; rp = null; consumed = 0; finished = false; badAt = null
