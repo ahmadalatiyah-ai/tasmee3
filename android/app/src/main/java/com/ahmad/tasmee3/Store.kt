@@ -50,11 +50,26 @@ class Progress(private val context: Context) {
     fun weak(title: String): Set<Int> =
         d.getStringSet("weak.$title", null).orEmpty().mapNotNull { it.toIntOrNull() }.toSet()
 
+    /**
+     * Per word (its index, as text): [recitals it was got wrong in, days it was read right since,
+     * the last such day]. Kept apart from [weak], which one right reading clears.
+     */
+    fun hard(title: String): Map<String, List<Int>> = parseHard(d.getString("hard.$title", null))
+
+    /** Words got wrong in three recitals: they stay marked until read right on three days. */
+    fun chronic(title: String): Set<Int> = chronic(hard(title))
+
+    /** «امسح أخطائي في هذا النص». */
+    fun forget(title: String) {
+        d.edit().remove("weak.$title").putString("hard.$title", "{}").apply()
+        weakVersion += 1
+    }
+
     // For the account (Sync.kt).
 
     fun marks(): Map<String, Mark> = d.all.keys
         .mapNotNull { k -> PARTS.firstOrNull { k.startsWith(it) }?.let { k.removePrefix(it) } }.distinct()
-        .associateWith { Mark(0, pos(it), done(it), weak(it).sorted()) }
+        .associateWith { Mark(0, pos(it), done(it), weak(it).sorted(), hard(it)) }
 
     fun put(marks: Map<String, Mark>, last: String?) {
         val here = marks()
@@ -63,6 +78,7 @@ class Progress(private val context: Context) {
                 putInt("pos.$title", m.pos)
                 putBoolean("done.$title", m.done)
                 putStringSet("weak.$title", m.weak.map { it.toString() }.toSet())
+                if (m.hard != null) putString("hard.$title", JSONObject(m.hard).toString())
             }
             if (last != null) putString("lastTitle", last)
         }.apply()
@@ -78,7 +94,41 @@ class Progress(private val context: Context) {
     }
 
     companion object {
-        private val PARTS = listOf("pos.", "done.", "weak.")
+        private val PARTS = listOf("pos.", "done.", "weak.", "hard.")
+        const val CHRONIC_AFTER = 3
+        const val CLEAN_DAYS = 3
+
+        fun parseHard(json: String?): Map<String, List<Int>> = runCatching {
+            val o = JSONObject(json ?: "{}")
+            o.keys().asSequence().associateWith { k -> o.getJSONArray(k).let { a -> List(a.length()) { a.getInt(it) } } }
+        }.getOrDefault(emptyMap())
+
+        fun chronic(h: Map<String, List<Int>>): Set<Int> =
+            h.filter { it.value.size == 3 && it.value[0] >= CHRONIC_AFTER }.keys.mapNotNull { it.toIntOrNull() }.toSet()
+
+        fun today(): Int = java.time.LocalDate.now().let { it.year * 10000 + it.monthValue * 100 + it.dayOfMonth }
+
+        /**
+         * One recital's words added to the count. [counted] is the recital's own note of the words
+         * it has counted as wrong, with what they had before: saving twice counts once, and a word
+         * then forgiven («قرأتها صحيحة») goes back to what it had. The same as ios/…/Theme.swift.
+         */
+        fun tally(before: Map<String, List<Int>>, hard: List<Int>, clean: List<Int>, covered: Boolean,
+                  counted: MutableMap<Int, List<Int>>, today: Int): Map<String, List<Int>> {
+            val h = before.filterValues { it.size == 3 }.toMutableMap()
+            for (g in hard) if (g !in counted) {
+                val e = h["$g"] ?: listOf(0, 0, 0)
+                counted[g] = e
+                h["$g"] = listOf(e[0] + 1, 0, 0)
+            }
+            for (g in clean) {
+                counted.remove(g)?.let { e -> if (e[0] == 0) h.remove("$g") else h["$g"] = e }
+                val e = h["$g"] ?: continue
+                if (!covered || e[2] == today) continue
+                if (e[1] + 1 >= CLEAN_DAYS) h.remove("$g") else h["$g"] = listOf(e[0], e[1] + 1, today)
+            }
+            return h
+        }
         const val FAVS = "favourites"
         fun readFavs(d: SharedPreferences): List<String> =
             runCatching { JSONArray(d.getString(FAVS, null) ?: "[]").let { a -> List(a.length()) { a.getString(it) } } }.getOrDefault(emptyList())
@@ -91,8 +141,9 @@ class Progress(private val context: Context) {
     /**
      * Words that were hard this time join the weak set; words read cleanly leave it.
      * [stuck]: also the word at the cursor, when the reader gave up there.
+     * [covered]: the text was hidden, so a word read right was read from memory.
      */
-    fun recordWeak(s: Session, stuck: Boolean = false) {
+    fun recordWeak(s: Session, stuck: Boolean = false, covered: Boolean = false) {
         val weak = s.weakIDs.toSet()
         val read = s.words.take(s.pos).filter { !it.opt && !it.prior }
         val hard = read.filter { it.id in weak }.map { it.gid } +
@@ -100,7 +151,8 @@ class Progress(private val context: Context) {
         val clean = read.filter { it.id !in weak && it.state == WState.SHOWN }.map { it.gid }
         if (hard.isEmpty() && clean.isEmpty()) return
         val now = weak(s.title) - clean.toSet() + hard
-        d.edit().putStringSet("weak.${s.title}", now.map { it.toString() }.toSet()).apply()
+        val h = tally(hard(s.title), hard, clean, covered, s.counted, today())
+        d.edit().putStringSet("weak.${s.title}", now.map { it.toString() }.toSet()).putString("hard.${s.title}", JSONObject(h).toString()).apply()
         weakVersion += 1
     }
 }
@@ -214,11 +266,12 @@ class Renames(context: Context) {
         d.edit().apply {
             for ((old, new) in titles) {
                 if (all["lastTitle"] == old) putString("lastTitle", new)
-                for (k in listOf("pos.", "done.", "weak.")) {
+                for (k in listOf("pos.", "done.", "weak.", "hard.")) {
                     val v = all[k + old] ?: continue
                     if (k + new !in all) when (v) {
                         is Int -> putInt(k + new, v)
                         is Boolean -> putBoolean(k + new, v)
+                        is String -> putString(k + new, v)
                         is Set<*> -> putStringSet(k + new, v.map { it.toString() }.toSet())
                     }
                     remove(k + old)

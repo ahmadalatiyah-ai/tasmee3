@@ -93,6 +93,8 @@ fun WordView(
     hold: Boolean = false,
     /** The Qur'an's font (Settings.quranFont). */
     quranFont: String = "khatt",
+    /** Got wrong time after time: red until read right on three days. */
+    chronic: Boolean = false,
 ) {
     val fontSize = with(LocalDensity.current) { size.dp.toSp() }
     val held = hold && !peek && word.state == WState.SHOWN
@@ -110,12 +112,13 @@ fun WordView(
         WState.SKIPPED -> tint ?: Theme.optional
         WState.MISSED -> Theme.orange
         WState.BAD -> Theme.red
-        WState.HIDDEN -> if (weak) Theme.weakInk.copy(alpha = 0.5f) else Theme.ink.copy(alpha = 0.28f)
+        WState.HIDDEN -> if (chronic) Theme.red.copy(alpha = 0.6f) else if (weak) Theme.weakInk.copy(alpha = 0.5f) else Theme.ink.copy(alpha = 0.28f)
     }
     val coverColor = when {
         held -> Theme.teal.copy(alpha = 0.25f)
         word.state == WState.BAD -> Theme.red.copy(alpha = 0.5f)
         isCursor -> Theme.teal.copy(alpha = 0.6f)
+        chronic -> Theme.redLine
         weak -> Theme.weakBg
         else -> Theme.box
     }
@@ -128,7 +131,7 @@ fun WordView(
                     val x = 5.dp.toPx()
                     val h = this.size.height * 0.9f
                     drawRoundRect(Theme.bandWord, Offset(-x, (this.size.height - h) / 2), Size(this.size.width + 2 * x, h), CornerRadius(8.dp.toPx()))
-                } else if (!peek && weak && !covered && word.state == WState.SHOWN) Modifier.background(Theme.weakBg.copy(alpha = 0.6f), RoundedCornerShape(6.dp)) else Modifier),
+                } else if (!peek && (weak || chronic) && !covered && word.state == WState.SHOWN) Modifier.background(if (chronic) Theme.redBg else Theme.weakBg.copy(alpha = 0.6f), RoundedCornerShape(6.dp)) else Modifier),
             Alignment.Center,
         ) {
             Plain(word.display(quranFont == "amiri").let { if (tashkeel) it else AR.stripDiacritics(it) }, color = color,

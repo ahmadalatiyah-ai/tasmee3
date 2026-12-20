@@ -115,7 +115,7 @@ class QuizModel(private val app: AppModel, text: TextItem?, range: IntRange?, va
         }
 
     private fun findWeak() {
-        val hard = texts.map { it to app.progress.weak(it.title) }.filter { it.second.isNotEmpty() }
+        val hard = texts.map { it to app.progress.weak(it.title) + app.progress.chronic(it.title) }.filter { it.second.isNotEmpty() }
         app.viewModelScope.launch {
             weak = withContext(Dispatchers.Default) {
                 hard.map { QuizPool(it.first, Quiz.segments(it.first, it.second)) }.filter { it.starts.isNotEmpty() }
@@ -205,7 +205,7 @@ class QuizModel(private val app: AppModel, text: TextItem?, range: IntRange?, va
         voice?.let { v -> if (!r.ok && !skipped) reviews[results.size] = live.now.snapshot() to v }
         results = results + r
         // A skipped question counts as weak at the word the reader was stuck on.
-        app.progress.recordWeak(live.now, stuck = skipped)
+        app.progress.recordWeak(live.now, stuck = skipped, covered = true)
         val h = r.card.hadith
         if (h != null && (!r.ok || h.ask == HadithAsk.WHOLE)) app.progress.hadith.recited(r.card.item.title, r.ok)
     }

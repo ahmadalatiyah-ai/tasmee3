@@ -113,6 +113,9 @@ fun ReadingScreen(model: AppModel, item: TextItem) {
     val weak = remember(item.title, model.progress.weakVersion, set.highlightWeak) {
         if (set.highlightWeak) model.progress.weak(item.title) else emptySet()
     }
+    val chronic = remember(item.title, model.progress.weakVersion, set.highlightWeak) {
+        if (set.highlightWeak) model.progress.chronic(item.title) else emptySet()
+    }
     var ranging by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var suggesting by remember { mutableStateOf(false) }
@@ -153,7 +156,7 @@ fun ReadingScreen(model: AppModel, item: TextItem) {
             model.scopeLabel?.let { Text(it, color = Theme.weakInk, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
             Text("${arNum(s.pos)}/${arNum(s.words.size)}", color = Theme.sub, fontSize = 13.sp)
         }
-        TextArea(model, item, weak, Modifier.weight(1f), barHeight) { reporting = it }
+        TextArea(model, item, weak, chronic, Modifier.weight(1f), barHeight) { reporting = it }
     }
     // Everything the hand needs in one floating bar, so the text has the screen; it runs on under it.
     Surface(Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 8.dp).fillMaxWidth()
@@ -225,7 +228,7 @@ private fun Badge(text: String, color: Color, ground: Color) = Text(text, color 
 private class CursorSpot { var id = -1; var top = 0f; var bottom = 0f }
 
 @Composable
-private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, modifier: Modifier, under: Int, onReport: (Word) -> Unit) {
+private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: Set<Int>, modifier: Modifier, under: Int, onReport: (Word) -> Unit) {
     // A far place is come to softly: the text fades, moves, and shows again.
     val fade = remember { Animatable(1f) }
     var held by remember { mutableIntStateOf(-1) }
@@ -346,7 +349,7 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, modifier: 
                         if (atCursor) Modifier.onGloballyPositioned {
                             spot.id = i; spot.top = it.positionInRoot().y; spot.bottom = spot.top + it.size.height
                         } else Modifier,
-                        hold = w.seg == holdSeg && !w.prior && !w.revealed, quranFont = set.quranFont)
+                        hold = w.seg == holdSeg && !w.prior && !w.revealed, quranFont = set.quranFont, chronic = w.gid in chronic)
                     }
                 }
                 // The ayah's number, as in the mushaf: always shown, never read.
