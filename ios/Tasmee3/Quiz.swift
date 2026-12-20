@@ -20,6 +20,8 @@ struct QuizPool {
     let starts: [Int]
     /// Last segment a question may reach.
     let last: Int
+    /// Starts asked before the others: the segments with words got wrong time after time.
+    var first: Set<Int> = []
 
     init(item: TextItem, range: ClosedRange<Int>? = nil) {
         self.item = item
@@ -88,6 +90,7 @@ enum Quiz {
         var places: [(Int, Int)] = []
         for (p, pool) in pools.enumerated() { for s in pool.starts { places.append((p, s)) } }
         places.shuffle()
+        places = places.filter { pools[$0.0].first.contains($0.1) } + places.filter { !pools[$0.0].first.contains($0.1) }
         var texts: [Int: [Word]] = [:]
         var used: [Int: Set<Int>] = [:]
         var cards: [QuizCard] = [], unclear: [(Int, QuizCard)] = []
