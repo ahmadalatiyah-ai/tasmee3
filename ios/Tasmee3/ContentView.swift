@@ -109,9 +109,21 @@ struct ContentView: View {
         .onChange(of: phase) { now in 
             if now == .active { checkCatalog(); greet() }
             if now != .inactive { account.sync() }
+            if now == .background { feedWidgets() }
         }
         .onChange(of: reading) { on in
-            if !on { showNewList(); account.sync() }
+            if !on { showNewList(); account.sync(); feedWidgets() }
+        }
+        .onOpenURL { url in
+            // From a widget: a text by its title, or the narrations.
+            guard url.scheme == "tasmee3" else { return }
+            if url.host == "hadith" { if Config.on("hadith") { inHadith = true } }
+            else if let t = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "t" })?.value,
+                    let item = texts.first(where: { $0.title == t }) {
+                showSettings = false; showAmal = false
+                inHadith = false
+                open(item)
+            }
         }
         .onChange(of: account.arrived) { _ in
             // Your own texts at once, so adding one now can't undo what came.
@@ -794,6 +806,8 @@ struct ContentView: View {
             DispatchQueue.main.async { wordCounts = counts }
         }
     }
+
+    private func feedWidgets() { WidgetFeed.refresh(texts) { wordCounts[$0] ?? 0 } }
 
     private func open(_ t: TextItem, hadith h: Hadith? = nil) {
         speech.stop()
