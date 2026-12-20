@@ -8,6 +8,8 @@ struct WordView: View, Equatable {
     let hint: Bool
     let peek: Bool
     var weak = false
+    /// Got wrong time after time: red until read right on three days.
+    var chronic = false
     var size: CGFloat = 27
     var tashkeel = true
     /// Read, but kept covered until its segment is finished («الجملة كاملة» setting).
@@ -72,7 +74,7 @@ struct WordView: View, Equatable {
         case .skipped: return Theme.optional
         case .missed: return Theme.orange
         case .bad: return Theme.red
-        case .hidden: return weak ? Theme.weakInk.opacity(0.5) : Theme.ink.opacity(0.28)
+        case .hidden: return chronic ? Theme.red.opacity(0.6) : weak ? Theme.weakInk.opacity(0.5) : Theme.ink.opacity(0.28)
         }
     }
 
@@ -80,7 +82,7 @@ struct WordView: View, Equatable {
         switch word.state {
         case .shown: return Theme.teal.opacity(0.25)
         case .bad: return Theme.red.opacity(0.5)
-        default: return isCursor ? Theme.teal.opacity(0.6) : weak ? Theme.weakBg : Theme.box
+        default: return isCursor ? Theme.teal.opacity(0.6) : chronic ? Theme.redLine : weak ? Theme.weakBg : Theme.box
         }
     }
 
@@ -96,8 +98,8 @@ struct WordView: View, Equatable {
             .background {
                 if peek {
                     if isCursor { RoundedRectangle(cornerRadius: 8).fill(Theme.bandWord).padding(.horizontal, -5).frame(height: size * 1.5) }
-                } else if weak && word.state == .shown {
-                    RoundedRectangle(cornerRadius: 6).fill(Theme.weakBg.opacity(0.6))
+                } else if (weak || chronic) && word.state == .shown {
+                    RoundedRectangle(cornerRadius: 6).fill(chronic ? Theme.redBg : Theme.weakBg.opacity(0.6))
                 }
             }
             .opacity(covered ? 0 : 1)
@@ -173,6 +175,7 @@ struct ReadingView: View {
     @State private var suggesting = false
     @State private var highlightWeak = Progress.highlightWeak
     @State private var weakSet: Set<Int> = []
+    @State private var chronicSet: Set<Int> = []
     @State private var fullCount = 0
     @AppStorage(Pref.fontSize) private var fontSize = 27.0
     @State private var sharing: SharedPicture?
@@ -223,15 +226,17 @@ struct ReadingView: View {
                 let mode = UserDefaults.standard.string(forKey: Pref.openShown) ?? "auto"
                 peek = mode == "shown" || (mode == "auto" && Progress.pos(item.title) == 0 && !Progress.done(item.title))
             }
-            weakSet = Progress.weak(item.title)
+            weakSet = Progress.weak(item.title); chronicSet = Progress.chronic(item.title)
             fullCount = item.lines.reduce(0) { $0 + AR.wordCount($1, quran: item.shown != nil) }
         }
-        .onChange(of: refresh) { _ in weakSet = Progress.weak(item.title) }
+        .onChange(of: refresh) { _ in weakSet = Progress.weak(item.title); chronicSet = Progress.chronic(item.title) }
         .sheet(isPresented: $showRange, onDismiss: {
             if let r = testRange { testRange = nil; test(r) }
         }) {
             RangeSheet(item: item, savedPos: Progress.done(item.title) ? 0 : Progress.pos(item.title),
                        total: fullCount, current: range, highlightWeak: $highlightWeak,
+                       weak: weakSet.union(chronicSet).count, chronic: chronicSet.count,
+                       onForget: { Progress.forget(item.title); weakSet = []; chronicSet = [] },
                        onRange: { a, b in
                            range = (a, b)
                            start(Set(a...b), label: a == b ? "مقطع \(arNum(a + 1))" : "مقاطع \(arNum(a + 1))–\(arNum(b + 1))")
@@ -280,8 +285,8 @@ struct ReadingView: View {
     }
 
     private func saveWeak() {
-        Progress.recordWeak(session)
-        weakSet = Progress.weak(item.title)
+        Progress.recordWeak(session, covered: !peek)
+        weakSet = Progress.weak(item.title); chronicSet = Progress.chronic(item.title)
     }
 
     private func test(_ r: ClosedRange<Int>?) {
@@ -588,7 +593,7 @@ struct ReadingView: View {
         }
         let hold = holdSeg == w.seg && !w.prior && !w.revealed
         return WordView(word: w, isCursor: cursor, hint: hint, peek: peek,
-                        weak: highlightWeak && weakSet.contains(w.gid),
+                        weak: highlightWeak && weakSet.contains(w.gid), chronic: highlightWeak && chronicSet.contains(w.gid),
                         size: fontSize, tashkeel: tashkeel, hold: hold, quranFont: quranFont, noColor: noColor)
             .equatable()
             .contentShape(Rectangle())
@@ -608,14 +613,11 @@ struct ReadingView: View {
         let part = joined && hadith == nil
             ? paragraphs.first { $0.1.contains { $0.contains(w) } }?.0
             : segments.first { $0.1.contains(w) }?.0
-        // The text dims while it moves and comes back in place, so the leap is not seen.
-        withAnimation(.easeOut(duration: 0.12)) { jumping = true }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-            if let part { proxy.scrollTo(part, anchor: .top) }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                proxy.scrollTo(w, anchor: UnitPoint(x: 0.5, y: 0.25))
-                withAnimation(.easeIn(duration: 0.25)) { jumping = false }
-            }
+        // (The text stays lit while it moves: dimmed and lit again, it was seen to blink.)
+        if let part { proxy.scrollTo(part, anchor: .top) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            proxy.scrollTo(w, anchor: UnitPoint(x: 0.5, y: 0.25))
+            if jumping { withAnimation(.easeIn(duration: 0.2)) { jumping = false } }
         }
     }
 

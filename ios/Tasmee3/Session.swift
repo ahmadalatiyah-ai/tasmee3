@@ -248,7 +248,11 @@ final class Session: ObservableObject {
         return s
     }
 
+    /// Words this recital has counted as got wrong (`Progress.tally`).
+    var counted: [Int: [Int]] = [:]
+
     func resetProgress() {
+        counted.removeAll()
         // (On a copy, set once: each change to the published list copies it, seconds for al-Baqara.)
         var w = words
         for i in w.indices { w[i].state = .hidden; w[i].revealed = false; w[i].prior = false; w[i].wrong = false }
