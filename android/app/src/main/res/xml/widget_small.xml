@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- updatePeriodMillis: a fallback after a restart, which drops the midnight alarm. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="110dp" android:minHeight="110dp" android:targetCellWidth="2" android:targetCellHeight="2"
+    android:updatePeriodMillis="21600000" android:initialLayout="@layout/widget_col" android:previewLayout="@layout/widget_col"
+    android:description="@string/w_small" android:resizeMode="horizontal|vertical" android:widgetCategory="home_screen"/>

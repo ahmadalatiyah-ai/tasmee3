@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="w_bg">#151D20</color>
+    <color name="w_ink">#EDE9E0</color>
+    <color name="w_sub">#9AA5A1</color>
+    <color name="w_teal">#5FC2A6</color>
+    <color name="w_gold">#E9C46A</color>
+    <color name="w_card">#16352F</color>
+</resources>

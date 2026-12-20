@@ -16,7 +16,7 @@ import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
 
 /** Where each text was left and which words were hard, kept between launches. */
-class Progress(context: Context) {
+class Progress(private val context: Context) {
     private val d: SharedPreferences = context.getSharedPreferences("progress", Context.MODE_PRIVATE)
     val hadith = HadithStore(context.getSharedPreferences("hadith", Context.MODE_PRIVATE))
 
@@ -25,6 +25,7 @@ class Progress(context: Context) {
     val last: String? get() = d.getString("lastTitle", null)
 
     fun save(title: String, pos: Int, total: Int) {
+        WidgetFeed.recited(context, pos - pos(title))
         d.edit().apply {
             putInt("pos.$title", pos)
             putString("lastTitle", title)
