@@ -131,6 +131,7 @@ struct AmalView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var shift = 0
     @State private var openLines: Set<String> = []
+    @AppStorage(Pref.fontSize) private var fontSize = 27.0
     @AppStorage("amalDone") private var doneList = ""
     @AppStorage(Pref.hijriMode) private var mode = "auto"
     @State private var picking = false
@@ -276,7 +277,9 @@ struct AmalView: View {
                     Text(verbatim: it.title).font(.system(size: 16, weight: .semibold)).foregroundColor(isDone ? Theme.sub : Theme.ink)
                     if !lines.isEmpty {
                         Text(verbatim: lines.joined(separator: "\n"))
-                            .font(Theme.text(17)).foregroundColor(Theme.soft).lineSpacing(5)
+                            // (Opened in full it is read, not glanced at: the reader's own size, in ink.)
+                            .font(Theme.text(long && expanded ? max(17, fontSize) : 17))
+                            .foregroundColor(long && expanded ? Theme.ink : Theme.soft).lineSpacing(long && expanded ? 9 : 5)
                             .lineLimit(long && !expanded ? 3 : nil)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         if long {
