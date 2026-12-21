@@ -154,7 +154,10 @@ private fun AmalRow(it: AmalItem, key: String, model: AppModel, onDismiss: () ->
         Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
             Plain(it.title, color = if (done) Theme.sub else Theme.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             if (body.isNotEmpty()) {
-                Plain(body, color = Theme.soft, fontFamily = Theme.amiri, fontSize = 17.sp, lineHeight = 30.sp,
+                // (Opened in full it is read, not glanced at: the reader's own size, in ink.)
+                val open = long && expanded
+                val size = if (open) maxOf(17, set.fontSize) else 17
+                Plain(body, color = if (open) Theme.ink else Theme.soft, fontFamily = Theme.amiri, fontSize = size.sp, lineHeight = (size * if (open) 2f else 1.76f).sp,
                     maxLines = if (long && !expanded) 3 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
                 if (long) Text(if (expanded) "أقلّ" else "اقرأ الكل", color = Theme.teal, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.clickable(role = Role.Button) { expanded = !expanded })

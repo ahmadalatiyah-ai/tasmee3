@@ -338,7 +338,13 @@ struct ReadingView: View {
                     .accessibilityLabel(paged ? "اعرض الآيات متتابعة" : "اعرض صفحات المصحف")
                 }
                 if hadith == nil, !asPages, !isPoem {
-                    Button { withAnimation(.easeInOut(duration: 0.2)) { joined.toggle() } } label: {
+                    Button {
+                        // The segment at the top of the screen now is the one to be at the top after.
+                        let tops = tracker.segTops
+                        tracker.kept = tops.filter { $0.value >= -8 }.min { $0.value < $1.value }?.key
+                            ?? tops.max { $0.value < $1.value }?.key
+                        withAnimation(.easeInOut(duration: 0.2)) { joined.toggle() }
+                    } label: {
                         Image(systemName: joined ? "text.justify.right" : "list.bullet")
                             .font(.system(size: 16, weight: .semibold)).foregroundColor(joined ? Theme.teal : Theme.soft)
                             .frame(width: 44, height: 44).background(Circle().fill(Theme.raised))
@@ -430,7 +436,7 @@ struct ReadingView: View {
             ScrollView {
                 // Lazy: a long du'a (over a thousand words) would otherwise lay out every
                 // word before the screen appears.
-                LazyVStack(alignment: .trailing, spacing: 14) {
+                LazyVStack(alignment: .trailing, spacing: asPages ? 2 : 14) {
                     // Segment ids are strings: an Int id would clash with the word ids that
                     // scrollTo looks for, and the view would jump to segment N, not word N.
                     if let h = hadith {
@@ -438,7 +444,7 @@ struct ReadingView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     if asPages {
-                        ForEach(pages, id: \.0) { p in page(p.1, rows: p.2) }
+                        ForEach(pageRows) { row in pageRow(row) }
                     } else if isPoem {
                         let segs = segments
                         ForEach(Array(stride(from: 0, to: segs.count, by: 2)), id: \.self) { k in
@@ -484,9 +490,14 @@ struct ReadingView: View {
                 // comfortable reading zone, so the text stays still while reading a page.
                 DispatchQueue.main.async { followCursor(c, proxy: proxy) }
             }
-            // (Lines joined or apart: the screen stays where the cursor is.)
+            .onPreferenceChange(SegTopKey.self) { tracker.segTops = $0 }
+            // (Lines joined or apart: the screen stays on what the reader was looking at.)
             .onChange(of: joined) { _ in
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { jump(to: session.cursor, proxy: proxy) }
+                let w = tracker.kept
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    if let w { jump(to: w, proxy: proxy, anchor: UnitPoint(x: 0.5, y: 0.02)) }
+                    else { jump(to: session.cursor, proxy: proxy) }
+                }
             }
             .onChange(of: paged) { _ in
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { jump(to: session.cursor, proxy: proxy) }
@@ -534,6 +545,8 @@ struct ReadingView: View {
         var basmala = false
         var ids: [Int] = []
         var items: [Int] = []
+        /// The row that closes a page: its number.
+        var number = 0
     }
 
     /// The words as the mushaf's pages and lines. A surah's name and basmala go on the page of
@@ -555,6 +568,7 @@ struct ReadingView: View {
             let head = item.heads.flatMap { si >= 0 && si < $0.count ? $0[si] : nil } ?? ""
             let surah = si >= 0 && si < surahOf.count ? surahOf[si] : named
             if !head.isEmpty { waiting.append(PageRow(id: "h·" + key, head: head)) }
+            else if item.heads == nil, si == 0 { waiting.append(PageRow(id: "h·" + key, head: item.title)) }
             if mark == 0 { waiting.append(PageRow(id: "b·" + key, basmala: true, ids: ids)); continue }
             let shown = ids.filter { !session.words[$0].glue }
             let places = Mushaf.places(surah: surah, ayah: mark, count: shown.count) ?? Array(repeating: max(line, (out.last?.1 ?? 1) * 16), count: shown.count)
@@ -575,26 +589,42 @@ struct ReadingView: View {
         return out
     }
 
-    /// A page: its lines one under another, each across the whole width as the mushaf sets them,
-    /// and the page's number under them.
-    private func page(_ number: Int, rows: [PageRow]) -> some View {
+    /// The pages' rows one after another, each page closed by its number: a row at a time is
+    /// laid out as the reader scrolls, not a whole page of fifteen lines at once.
+    private var pageRows: [PageRow] {
+        pages.flatMap { $0.2 + [PageRow(id: $0.0, number: $0.1)] }
+    }
+
+    @ViewBuilder private func pageRow(_ row: PageRow) -> some View {
         // A size at which a line of the mushaf fits the width; a line still too wide is drawn smaller.
         let size = max(11, min(fontSize, (pageWidth - 36) / 17.5))
-        return VStack(spacing: 2) {
-            ForEach(rows) { row in
-                if !row.head.isEmpty { SurahHead(title: row.head).padding(.vertical, 4) }
-                else if row.basmala { basmala(row.ids) }
-                else {
-                    ViewThatFits(in: .horizontal) {
-                        ForEach([1, 0.86, 0.72, 0.6], id: \.self) { k in pageLine(row, size: size * k) }
-                    }
-                }
+        if row.number > 0 {
+            VStack(spacing: 4) {
+                Text(arNum(row.number)).font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.sub)
+                    .padding(.top, 8).accessibilityLabel("الصفحة \(arNum(row.number))")
+                Rectangle().fill(Theme.line).frame(height: 1)
             }
-            Text(arNum(number)).font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.sub)
-                .padding(.top, 8).accessibilityLabel("الصفحة \(arNum(number))")
-            Rectangle().fill(Theme.line).frame(height: 1).padding(.top, 4)
+            .frame(maxWidth: .infinity).padding(.bottom, 10)
+        } else if !row.head.isEmpty { SurahHead(title: row.head, framed: true).padding(.vertical, 4) }
+        else if row.basmala { basmala(row.ids, size: size * 1.05) }
+        else { pageLine(row, size: size * fit(row, size: size)).frame(maxWidth: .infinity) }
+    }
+
+    /// How much smaller a line must be drawn to fit the width: measured once, not tried on screen.
+    private func fit(_ row: PageRow, size: CGFloat) -> CGFloat {
+        let key = row.id + quranFont
+        let natural: CGFloat
+        if let w = tracker.lineWidths[key] { natural = w } else {
+            let name = quranFont == "amiri" ? "AmiriQuran-Regular" : quranFont == "hafs" ? "KFGQPCHAFSUthmanicScript-Regula" : "DigitalKhattNewMadina-Regular"
+            let font = UIFont(name: name, size: 100) ?? UIFont.systemFont(ofSize: 100)
+            // (At size 100: a word and its margins, an ayah's sign, and the least gap between them.)
+            natural = row.items.reduce(CGFloat(0)) { sum, it in
+                sum + 3 * 100 / max(size, 1) + (it < 0 ? 118
+                    : (session.words[it].display(amiri: quranFont == "amiri") as NSString).size(withAttributes: [.font: font]).width + 4 * 100 / max(size, 1))
+            }
+            tracker.lineWidths[key] = natural
         }
-        .frame(maxWidth: .infinity)
+        return min(1, max(0.5, (pageWidth - 36) * 100 / (max(natural, 1) * size)))
     }
 
     /// A line of the mushaf: its words spread from edge to edge. The few words of a line cut
@@ -620,14 +650,14 @@ struct ReadingView: View {
 
     /// The basmala as the mushaf draws it at the head of a surah: one piece of calligraphy, always
     /// in sight. It is still read like any line, and takes the colour of how it was read.
-    private func basmala(_ ids: [Int]) -> some View {
+    private func basmala(_ ids: [Int], size: CGFloat? = nil) -> some View {
         let ws = ids.map { session.words[$0] }
         let at = ids.contains(session.cursor)
         let tint: Color = ws.contains { $0.wrong || $0.state == .bad } ? Theme.red
             : ws.contains { $0.state == .missed } ? Theme.gold
             : at ? Theme.teal : Theme.ink
         return Text("\u{FDFD}")
-            .font(.custom("Amiri-Regular", size: fontSize * 1.15))
+            .font(.custom("Amiri-Regular", size: (size ?? fontSize) * 1.15))
             .foregroundColor(tint)
             .lineLimit(1).minimumScaleFactor(0.4)
             .frame(maxWidth: .infinity)
@@ -655,7 +685,7 @@ struct ReadingView: View {
                     // Where each segment starts, small and faint, so «النطاق» can still be found;
                     // the Qur'an has its ayah numbers instead.
                     if item.marks == nil { SegMark(n: si + 1) }
-                    ForEach(ids.filter { !session.words[$0].glue }, id: \.self) { i in wordView(i).id(i) }
+                    ForEach(ids.filter { !session.words[$0].glue }, id: \.self) { i in wordView(i).id(i).segTop(i == ids.first ? i : nil) }
                     if mark > 0 { AyahMark(n: mark, size: fontSize) }
                 }
             }
@@ -708,7 +738,7 @@ struct ReadingView: View {
             if !note.isEmpty { LineNote(text: note) }
             if isBasmala(ids) { basmala(ids) } else {
             FlowLayout(spacing: 7, lineSpacing: item.marks == nil ? fontSize * 0.42 : 2) {
-                ForEach(ids.filter { !session.words[$0].glue }, id: \.self) { i in wordView(i).id(i) }
+                ForEach(ids.filter { !session.words[$0].glue }, id: \.self) { i in wordView(i).id(i).segTop(i == ids.first ? i : nil) }
                 // The ayah's number, as in the mushaf: always shown, never read.
                 if mark > 0 { AyahMark(n: mark, size: fontSize) }
             }
@@ -753,17 +783,17 @@ struct ReadingView: View {
 
     /// Takes the screen to word `c` wherever it is. The text is laid out a part at a time, and a
     /// word far away has no view yet to scroll to: first to the part that holds it, then to it.
-    private func jump(to c: Int, proxy: ScrollViewProxy) {
+    private func jump(to c: Int, proxy: ScrollViewProxy, anchor: UnitPoint = UnitPoint(x: 0.5, y: 0.25)) {
         let w = onScreen(c)
         let part = asPages
-            ? pages.first { $0.2.contains { $0.ids.contains(w) } }?.0
+            ? pageRows.first { $0.ids.contains(w) }?.id
             : joined && hadith == nil && !isPoem
             ? paragraphs.first { $0.1.contains { $0.contains(w) } }?.0
             : segments.first { $0.1.contains(w) }?.0
         // (The text stays lit while it moves: dimmed and lit again, it was seen to blink.)
         if let part { proxy.scrollTo(part, anchor: .top) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-            proxy.scrollTo(w, anchor: UnitPoint(x: 0.5, y: 0.25))
+            proxy.scrollTo(w, anchor: anchor)
             if jumping { withAnimation(.easeIn(duration: 0.2)) { jumping = false } }
         }
     }

@@ -145,7 +145,7 @@ fun ReadingScreen(model: AppModel, item: TextItem) {
                 Icon(painterResource(R.drawable.ic_quran), if (set.quranPages) "اعرض الآيات متتابعة" else "اعرض صفحات المصحف",
                     tint = if (set.quranPages) Theme.teal else Theme.soft, modifier = Modifier.size(20.dp))
             }
-            if (model.hadith == null && !paged) RoundButton(if (set.joined) Icons.Filled.Menu else Icons.AutoMirrored.Filled.List,
+            if (model.hadith == null && !paged && item.cat != POEMS) RoundButton(if (set.joined) Icons.Filled.Menu else Icons.AutoMirrored.Filled.List,
                 if (set.joined) "اعرض كل مقطع وحده" else "اجعل الأسطر متصلة") { set.joined = !set.joined }
             Box {
                 RoundButton(Icons.Filled.MoreVert, "خيارات") { menu = true }
@@ -251,9 +251,10 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
     }
     // «الأسطر متصلة»: segments run on in one paragraph, broken only where a segment has a note
     // or a surah begins, and every so often in a long text so it is still laid out a part at a time.
-    val joined = set.joined && model.hadith == null
+    val poem = item.cat == POEMS && model.hadith == null
+    val joined = set.joined && model.hadith == null && !poem
     val rows: List<List<IntRange>> = remember(segments, joined) {
-        if (!joined) segments.map { listOf(it) } else {
+        if (poem) segments.chunked(2) else if (!joined) segments.map { listOf(it) } else {
             val out = mutableListOf<MutableList<IntRange>>()
             var words = 0
             for (r in segments) {
@@ -289,8 +290,9 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
                 val mark = item.marks?.getOrNull(si) ?: 0
                 val head = item.heads?.getOrNull(si).orEmpty()
                 val surah = surahOf.getOrNull(si) ?: named
-                if (head.isNotEmpty()) waiting += PageRow(head = head)
-                if (mark == 0) { waiting += PageRow(basmala = r); continue }
+                // (A surah read from its beginning opens with its name, as its page in the mushaf does.)
+                if (head.isNotEmpty()) waiting += PageRow(head = head) else if (item.heads == null && si == 0) waiting += PageRow(head = item.title)
+                if (mark == 0) { waiting += PageRow(basmala = r).also { it.first = r.first }; continue }
                 val shown = r.filter { it < s.words.size && !s.words[it].glue }
                 val places = mushaf.places(surah, mark, shown.size) ?: List(shown.size) { maxOf(line, (out.lastOrNull()?.number ?: 1) * 16) }
                 shown.forEachIndexed { k, id ->
@@ -298,7 +300,7 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
                     if (out.isEmpty() || out.last().number != at / 16) { out += MushafPage(at / 16, id); line = -1 }
                     val p = out.last()
                     if (waiting.isNotEmpty()) { p.rows += waiting; waiting = mutableListOf(); line = -1 }
-                    if (at != line) { p.rows += PageRow(); line = at }
+                    if (at != line) { p.rows += PageRow().also { it.first = id }; line = at }
                     p.rows.last().items += id
                     p.last = r.last
                 }
@@ -307,9 +309,20 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
             out
         }
     }
+    // The pages' rows one after another, each page closed by its number: a row at a time is
+    // laid out as the reader scrolls, not a whole page of fifteen lines at once.
+    val flat: List<PageRow> = remember(pages) { pages.flatMap { it.rows + PageRow(number = it.number) } }
     /** The row of the list that holds word [c]. */
-    fun holder(c: Int) = if (paged) pages.indexOfFirst { c in it.first..it.last } else rows.indexOfFirst { g -> g.any { c in it } }
-    val list = remember(rows, pages) { LazyListState(maxOf(0, holder(s.cursor))) }
+    fun holder(c: Int) = if (paged) flat.indexOfLast { it.first in 0..c }.let { i -> if (i > 0 && flat[i - 1].head.isNotEmpty()) i - 1 else i }   // (with the surah's name over it)
+        else rows.indexOfFirst { g -> g.any { c in it } }
+    // Lines joined or apart, pages or not: the list is made anew, at the word that was at the top of the old one.
+    val kept = remember { ListPlace() }
+    val list = remember(rows, pages) {
+        val was = if (kept.segments === segments) kept.list?.firstVisibleItemIndex?.let(kept.top) ?: -1 else -1
+        LazyListState(maxOf(0, holder(if (was >= 0) was else s.cursor)))
+    }
+    kept.list = list; kept.segments = segments
+    kept.top = { i -> if (paged) flat.drop(i).firstOrNull { it.first >= 0 }?.first ?: -1 else rows.getOrNull(i)?.first()?.first ?: -1 }
     var width by remember { mutableIntStateOf(0) }
     val spot = remember { CursorSpot() }
     var top by remember { mutableStateOf(0f) }
@@ -320,7 +333,10 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
     // stays still while a page is being read.
     LaunchedEffect(cursor, height, rows, pages) {
         if (height == 0) return@LaunchedEffect
+        // (Only a cursor that moved is followed: a change of layout leaves the reader where they were.)
+        if (kept.followed == cursor) return@LaunchedEffect
         delay(60)
+        kept.followed = cursor
         var far = false
         try {
             if (spot.id != cursor) {
@@ -378,29 +394,29 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
     LazyColumn(
         modifier.fillMaxWidth().onGloballyPositioned { top = it.positionInRoot().y; height = it.size.height; width = it.size.width }
             .pinchToSize(set).graphicsLayer { alpha = fade.value },
-        state = list, contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = below), verticalArrangement = Arrangement.spacedBy(14.dp),
+        state = list, contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = below), verticalArrangement = Arrangement.spacedBy(if (paged) 2.dp else 14.dp),
     ) {
         // Above the first segment, inside its row, so that a row's number stays its segment's.
-        if (paged) itemsIndexed(pages, key = { _, p -> "pg" + p.number }) { _, p ->
+        if (paged) itemsIndexed(flat) { _, row ->
             val now = model.live.now
             // A size at which a line of the mushaf fits the width; a line still too wide is drawn smaller.
             val size = with(LocalDensity.current) { minOf(set.fontSize.toFloat(), (width.toDp().value - 36) / 17.5f).coerceAtLeast(11f) }
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                for (row in p.rows) when {
-                    row.head.isNotEmpty() -> SurahHead(row.head)
-                    row.basmala != null -> row.basmala.let { r ->
-                        Basmala(now.words.subList(r.first, minOf(r.last + 1, now.words.size)), cursor in r, set.fontSize.toFloat(),
-                            if (cursor in r) Modifier.onGloballyPositioned {
-                                spot.id = cursor; spot.top = it.positionInRoot().y; spot.bottom = spot.top + it.size.height
-                            } else Modifier)
-                    }
-                    else -> PageLine(row.items.size > 4) {
-                        for (it in row.items) if (it < 0) AyahMark(-it, size) else word(it, size)
-                    }
+            when {
+                row.number > 0 -> Column(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Plain(arNum(row.number), Modifier.padding(top = 8.dp, bottom = 4.dp).semantics { contentDescription = "الصفحة " + arNum(row.number) },
+                        color = Theme.sub, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(Theme.line))
                 }
-                Plain(arNum(p.number), Modifier.padding(top = 8.dp, bottom = 4.dp).semantics { contentDescription = "الصفحة " + arNum(p.number) },
-                    color = Theme.sub, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                Box(Modifier.fillMaxWidth().height(1.dp).background(Theme.line))
+                row.head.isNotEmpty() -> SurahHead(row.head, framed = true)
+                row.basmala != null -> row.basmala.let { r ->
+                    Basmala(now.words.subList(r.first, minOf(r.last + 1, now.words.size)), cursor in r, size * 1.05f * 1.15f,
+                        if (cursor in r) Modifier.onGloballyPositioned {
+                            spot.id = cursor; spot.top = it.positionInRoot().y; spot.bottom = spot.top + it.size.height
+                        } else Modifier)
+                }
+                else -> PageLine(row.items.size > 4) {
+                    for (it in row.items) if (it < 0) AyahMark(-it, size) else word(it, size)
+                }
             }
         } else
         itemsIndexed(rows, key = { _, g -> g.first().first }) { n, group ->
@@ -416,6 +432,10 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
                     if (cursor in r) Modifier.onGloballyPositioned {
                         spot.id = cursor; spot.top = it.positionInRoot().y; spot.bottom = spot.top + it.size.height
                     } else Modifier)
+            } else if (poem) Verse {
+                for (range in group) WordFlow(fit = true) {
+                    for (i in range) if (i < now.words.size && !now.words[i].glue) word(i, set.fontSize.toFloat())
+                }
             } else run {
             WordFlow((if (basmala) Modifier else Modifier.fillMaxWidth()).then(if (model.peek && !joined && !basmala && cursor in group.first()) Modifier.drawBehind {
                 val x = 10.dp.toPx()
@@ -440,7 +460,34 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
 }
 
 /** A row of a page of the mushaf: a surah's name, its basmala, or a line (word ids, and an ayah's number as its negative where the ayah ends). */
-private class PageRow(val head: String = "", val basmala: IntRange? = null) { val items = mutableListOf<Int>() }
+private class PageRow(val head: String = "", val basmala: IntRange? = null, val number: Int = 0) {
+    val items = mutableListOf<Int>()
+    /** Its first word; -1 for a surah's name and for the row that closes a page with its number. */
+    var first = -1
+}
+/** What the list was, for the next one to open at the same place. */
+private class ListPlace { var list: LazyListState? = null; var segments: Any? = null; var top: (Int) -> Int = { -1 }; var followed = -1 }
+const val POEMS = "الرثاء والشعر"
+
+/**
+ * A verse: its first half at the start edge and its second at the end edge, on one row where
+ * the screen is wide enough, else the second under the first.
+ */
+@Composable
+private fun Verse(content: @Composable () -> Unit) {
+    Layout(content, Modifier.fillMaxWidth()) { measurables, constraints ->
+        val w = constraints.maxWidth
+        val a = measurables[0].measure(Constraints(maxWidth = w))
+        // (A measurable is measured once: how wide the second half would be on one line is asked first.)
+        val side = measurables.size < 2 || a.width + measurables[1].maxIntrinsicWidth(Constraints.Infinity) + 36.dp.roundToPx() <= w
+        val b = measurables.getOrNull(1)?.measure(Constraints(maxWidth = if (side) w else w - 44.dp.roundToPx()))
+        layout(w, if (side) maxOf(a.height, b?.height ?: 0) else a.height + b!!.height) {
+            // (Absolute places: the start edge is the right one.)
+            a.place(w - a.width, 0)
+            b?.place(0, if (side) 0 else a.height)
+        }
+    }
+}
 private class MushafPage(val number: Int, val first: Int) { var last = first; val rows = mutableListOf<PageRow>() }
 
 /**

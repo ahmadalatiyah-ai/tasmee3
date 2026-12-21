@@ -62,9 +62,22 @@ struct CursorFrameKey: PreferenceKey {
     }
 }
 
+/// Where each segment on screen starts (its first word's top, in the scroll view's space).
+struct SegTopKey: PreferenceKey {
+    static var defaultValue: [Int: CGFloat] = [:]
+    static func reduce(value: inout [Int: CGFloat], nextValue: () -> [Int: CGFloat]) {
+        value.merge(nextValue()) { $1 }
+    }
+}
+
 /// Plain holder so frame updates while scrolling don't re-render the whole text.
 final class ScrollTracker {
     var cursorFrame: CGRect?
+    var segTops: [Int: CGFloat] = [:]
+    /// A mushaf line's width at size 100, by row and font.
+    var lineWidths: [String: CGFloat] = [:]
+    /// The first word the reader was looking at when the layout was last changed.
+    var kept: Int?
     /// The cursor the screen last followed.
     var followed = 0
     var viewportHeight: CGFloat = 0
@@ -143,7 +156,22 @@ struct LineNote: View {
 
 struct SurahHead: View {
     let title: String
+    /// In the mushaf's pages: the name in a band across the page, a frame within a frame with
+    /// a medallion at each end, as printed mushafs head a surah.
+    var framed = false
     var body: some View {
+        if framed {
+            HStack(spacing: 10) {
+                medallion
+                Text(verbatim: title).font(Theme.text(19, bold: true)).foregroundColor(Theme.ink)
+                    .lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: .infinity)
+                medallion
+            }
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .background(RoundedRectangle(cornerRadius: 4).stroke(Theme.ink.opacity(0.75), lineWidth: 1).padding(3))
+            .background(Rectangle().stroke(Theme.ink.opacity(0.75), lineWidth: 1.6))
+            .accessibilityElement(children: .ignore).accessibilityLabel(title).accessibilityAddTraits(.isHeader)
+        } else {
         Text(verbatim: title)
             .font(Theme.text(22, bold: true))
             .foregroundColor(Theme.teal)
@@ -151,5 +179,24 @@ struct SurahHead: View {
             .padding(.vertical, 8)
             .background(RoundedRectangle(cornerRadius: 12).stroke(Theme.gold.opacity(0.6), lineWidth: 1.2))
             .padding(.top, 6)
+        }
+    }
+    private var medallion: some View {
+        ZStack {
+            Circle().stroke(Theme.ink.opacity(0.75), lineWidth: 1)
+            Image(systemName: "seal").font(.system(size: 13)).foregroundColor(Theme.ink.opacity(0.75))
+        }
+        .frame(width: 26, height: 26)
+    }
+}
+
+extension View {
+    /// Reports where this word stands, when it is the first of its segment.
+    @ViewBuilder func segTop(_ id: Int?) -> some View {
+        if let id {
+            background(GeometryReader { g in
+                Color.clear.preference(key: SegTopKey.self, value: [id: g.frame(in: .named("scroll")).minY])
+            })
+        } else { self }
     }
 }
