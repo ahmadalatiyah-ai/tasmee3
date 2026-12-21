@@ -114,13 +114,13 @@ final class Voice: NSObject, ObservableObject, AVAudioPlayerDelegate {
         return out
     }
 
-    /// The results come a moment after the voice, so the clip starts before the cursor got
-    /// to the word.
+    /// The results come a moment after the voice (the Arabic sounds engine, some seconds), so the clip
+    /// starts well before the cursor got to the word.
     private func clip(_ run: [Int]) -> Clip? {
         guard let i = run.first, let m = marks[i],
               let e = run.count == 1 ? (m.wrong ?? m.left) : m.left else { return nil }
         let came = m.came.part == e.part ? m.came.at : 0
-        return Clip(part: e.part, from: max(0, came - 2.5, e.at - 10), to: e.at + 1.5)
+        return Clip(part: e.part, from: max(0, came - 5, e.at - 10), to: e.at + 1.5)
     }
 
     func toggle(_ run: [Int]) {

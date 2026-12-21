@@ -296,10 +296,9 @@ struct SettingsView: View {
                             if ArabicEar.shipped {
                                 toggle("الرأي الثاني بمحرك الأصوات العربي (تجريبي)", "يسمع محرك الأصوات العربي مع «تلاوة» بدل محرك آبل، على الجهاز من دون إنترنت. إن أُطفئ عاد الرأي الثاني إلى آبل", $arabicSecond)
                                 divider
-                                toggle("محرك الأصوات العربي للأدعية والزيارات (تجريبي)", "يسمع الحروف كما نُطقت، فيعرف الكلمة إذا قيلت مكانها كلمةٌ أخرى. يعمل على الجهاز من دون إنترنت. إن أُطفئ عاد الاستماع إلى «تلاوة»", $arabicEar)
-                                divider
                             }
-                            toggle("«تلاوة» للأدعية والزيارات (تجريبي)", "يستمع إلى الأدعية والزيارات بالمحرك نفسه بدل آبل. ما زال قيد التجربة", $tilawaDua)
+                            choice("محرك الأدعية والزيارات (تجريبي)", duaEngineNote,
+                                   (ArabicEar.shipped ? [("0", "الأصوات")] : []) + [("1", "تلاوة"), ("2", "آبل")], duaEngine)
                             divider
                             #if DEBUG
                             toggle("سجّل قراءتي للاختبار (مؤقت)", testRecordingNote, $testRecording)
@@ -412,6 +411,20 @@ struct SettingsView: View {
         case .failed: return base + "\nتعذّر تنزيله، وسيُعاد المحاولة عند التسميع القادم"
         case .ready: return base
         case .none: return base + "\nيُنزَّل مرة واحدة (نحو ٣٣ ميغابايت) عند أول تسميع للقرآن"
+        }
+    }
+
+    /// One choice for what hears a du'a: the Arabic sounds engine, «تلاوة», or Apple's. Kept in the two switches the engines already read.
+    private var duaEngine: Binding<String> {
+        Binding(get: { ArabicEar.shipped && arabicEar ? "0" : tilawaDua ? "1" : "2" },
+                set: { arabicEar = $0 == "0"; tilawaDua = $0 != "2" })
+    }
+
+    private var duaEngineNote: String {
+        switch duaEngine.wrappedValue {
+        case "0": return "يسمع الحروف كما نُطقت، فيعرف الكلمة إذا قيلت مكانها كلمةٌ أخرى. على الجهاز، من دون إنترنت"
+        case "1": return "محرك «تلاوة» على الجهاز، من دون إنترنت"
+        default: return "محرك الآيفون نفسه، وقد يحتاج إلى الإنترنت"
         }
     }
 

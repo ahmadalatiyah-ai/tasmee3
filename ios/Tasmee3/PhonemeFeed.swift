@@ -416,7 +416,8 @@ final class PhonemeFeed {
         // (Two short words, «وأكرم مَن», are found by chance in any line the reader passed on to.)
         guard read.filter({ weight($0) >= 2 }).count >= 2, read.reduce(0, { $0 + weight($1) }) >= Self.goOnSounds,
               upTo.count - read.count + 1 <= Self.fill else { return false }
-        onGoOn?(lastRight.word + 1, read)
+        // (A word with no sound the model writes, «يا», is taken as read: it must not stay red beside the word that was wrong.)
+        onGoOn?(lastRight.word + 1, read.union((p..<lastRight.word).filter { !words[$0].opt && sounds[$0].isEmpty }))
         guard let e = expected?(), e > p else { return false }
         note("مضى القارئ إلى \(e)")
         buf.removeFirst(min(buf.count, lastRight.heardEnd))

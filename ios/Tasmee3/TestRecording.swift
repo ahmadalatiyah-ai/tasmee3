@@ -41,7 +41,7 @@ final class TestRecording {
         file = w; name = n; seconds = 0
         lock.unlock()
         info = ["title": item?.title ?? "", "cat": item?.cat ?? "", "quran": s.quran, "strict": s.strict,
-                "engine": tilawa ? "tilawa" : "apple", "startWord": s.pos, "started": n,
+                "engine": tilawa ? (!s.quran && ArabicEar.enabled ? "arabic-ear" : "tilawa") : "apple", "startWord": s.pos, "started": n,
                 "text": s.words.map(\.txt)]
         write(n, info)
         LogFile.write("تسجيل للاختبار: بدأ \(n)")
