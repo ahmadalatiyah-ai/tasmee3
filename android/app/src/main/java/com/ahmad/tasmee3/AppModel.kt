@@ -115,7 +115,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
     private val allSections = Sections.parse(runCatching { app.assets.open("sections.json").bufferedReader().use { it.readText() } }.getOrDefault("{}"))
     /** The sections of the texts there are: sections.json, then any other category. */
-    val sections get() = Sections.arrange(bundled.filter { b -> userTexts.none { it.title == b.title } }, config?.sections ?: allSections)
+    val sections get() = Sections.arrange(bundled.filter { b -> userTexts.none { it.title == b.title } }, config?.sections?.let { Sections.merged(it, allSections) } ?: allSections)
 
     private val prefs = app.getSharedPreferences("config", Application.MODE_PRIVATE)
     /** What the control panel set (published/config), kept on the phone. */
@@ -134,6 +134,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val occasions get() = config?.occasions ?: shippedOccasions
     /** Looked at again each time the app comes back, so the day's card and look follow the date. */
     var today by mutableStateOf(java.time.LocalDate.now())
+    /** Where the Qur'an's words sit in the mushaf, read when its pages are first asked for. */
+    val mushaf by lazy { Texts.mushaf(app) }
     private val zones = runCatching { org.json.JSONObject(app.assets.open("zones.json").bufferedReader().use { it.readText() }) }.getOrNull()
     /** The day whose occasion shows: it runs from maghrib of the eve to maghrib of the day. The date shown is not moved. */
     var occasionDay by mutableStateOf(com.ahmad.tasmee3.core.Sun.occasionDay(java.time.ZonedDateTime.now(), zones))

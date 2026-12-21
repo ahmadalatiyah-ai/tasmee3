@@ -175,8 +175,11 @@ struct QuizView: View {
     private func findWeak() {
         let hard = plain.map { ($0, Progress.weak($0.title).union(Progress.chronic($0.title))) }.filter { !$0.1.isEmpty }
         DispatchQueue.global(qos: .userInitiated).async {
-            let pools = hard.map { QuizPool(item: $0.0, starts: Quiz.segments(of: $0.0, holding: $0.1)) }
-                .filter { !$0.starts.isEmpty }
+            let pools = hard.map { t, words -> QuizPool in
+                var p = QuizPool(item: t, starts: Quiz.segments(of: t, holding: words))
+                p.first = Set(Quiz.segments(of: t, holding: Progress.chronic(t.title)))
+                return p
+            }.filter { !$0.starts.isEmpty }
             DispatchQueue.main.async {
                 weakPools = pools
                 if pools.isEmpty && source == .weak { source = .one }

@@ -115,10 +115,12 @@ class QuizModel(private val app: AppModel, text: TextItem?, range: IntRange?, va
         }
 
     private fun findWeak() {
-        val hard = texts.map { it to app.progress.weak(it.title) + app.progress.chronic(it.title) }.filter { it.second.isNotEmpty() }
+        val hard = texts.map { Triple(it, app.progress.weak(it.title) + app.progress.chronic(it.title), app.progress.chronic(it.title)) }.filter { it.second.isNotEmpty() }
         app.viewModelScope.launch {
             weak = withContext(Dispatchers.Default) {
-                hard.map { QuizPool(it.first, Quiz.segments(it.first, it.second)) }.filter { it.starts.isNotEmpty() }
+                hard.map { (t, words, chronic) ->
+                    QuizPool(t, Quiz.segments(t, words)).apply { first = Quiz.segments(t, chronic).toSet() }
+                }.filter { it.starts.isNotEmpty() }
             }
             if (weak.isEmpty() && source == Source.WEAK) source = Source.ONE
         }

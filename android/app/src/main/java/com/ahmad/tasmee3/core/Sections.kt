@@ -60,6 +60,20 @@ object Sections {
         return out
     }
 
+    /** The panel's sections, with what this build has that the panel's list doesn't know yet:
+     *  a new sub-section goes under the section of its name, a new section after the others. As Sections.merged on iOS. */
+    fun merged(panel: List<Section>, shipped: List<Section>): List<Section> {
+        val known = panel.flatMap { it.cats }.toSet()
+        val out = panel.toMutableList()
+        for (s in shipped) {
+            val fresh = s.subs.filter { u -> u.cats.none { it in known } }
+            if (fresh.isEmpty()) continue
+            val i = out.indexOfFirst { it.name == s.name }
+            if (i >= 0) out[i] = out[i].copy(subs = out[i].subs + fresh) else out += s.copy(subs = fresh, hidden = false)
+        }
+        return out
+    }
+
     /** The sections that have texts, with only their sub-sections that have texts, then a
      *  section for each other category, in the order the texts come. */
     fun arrange(texts: List<TextItem>, all: List<Section>): List<Section> {

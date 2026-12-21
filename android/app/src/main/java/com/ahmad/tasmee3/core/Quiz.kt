@@ -26,6 +26,8 @@ data class HadithQuestion(val by: String, val text: String, val ask: HadithAsk, 
 
 /** Segments a test may ask about, for one text: where a question may start, and the last segment it may reach. */
 class QuizPool(val item: TextItem, val starts: List<Int>, val last: Int = item.lines.size - 1) {
+    /** Starts asked before the others: the segments with words got wrong time after time. */
+    var first: Set<Int> = emptySet()
     constructor(item: TextItem, range: IntRange?) : this(
         item,
         (range ?: item.lines.indices).filter { it in item.lines.indices },
@@ -81,6 +83,7 @@ object Quiz {
     /** Up to [count] questions from random places, [length] segments each, not overlapping. */
     fun make(pools: List<QuizPool>, count: Int, length: Int): List<QuizCard> {
         val places = pools.flatMapIndexed { p, pool -> pool.starts.map { p to it } }.shuffled()
+            .sortedByDescending { (p, s) -> s in pools[p].first }   // stable: the rest stay shuffled
         val texts = mutableMapOf<Int, List<Word>>()
         val used = mutableMapOf<Int, MutableSet<Int>>()
         val cards = mutableListOf<QuizCard>()

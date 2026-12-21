@@ -14,7 +14,8 @@ class HaqibaTest {
     /** Its categories, in lines short enough to uncover one at a time, each note beside its line. */
     @Test fun shortLinesAndNotes() {
         assertTrue(all.size > 210)
-        assertEquals(setOf("أدعية المعصومين", "زيارات المعصومين", "الصلوات على المعصومين عليهم السلام", "العوذات", "زيارات المراقد"), all.map { it.cat }.toSet())
+        assertEquals(setOf("أدعية المعصومين", "زيارات المعصومين", "الصلوات على المعصومين عليهم السلام", "العوذات", "زيارات المراقد",
+            "قصار الأدعية", "الأحراز", "الرثاء والشعر"), all.map { it.cat }.toSet())
         assertTrue(all.flatMap { it.lines }.all { AR.wordCount(it) in 1..30 })
         assertTrue(all.flatMap { it.lines }.none { l -> l.split(" ").any { it == "و" || it == "وَ" } })
         assertTrue(all.all { t -> t.notes == null || t.notes!!.size == t.lines.size })

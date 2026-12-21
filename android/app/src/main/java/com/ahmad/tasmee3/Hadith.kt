@@ -51,6 +51,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -346,12 +348,21 @@ private fun DoorsSheet(model: AppModel, all: List<Hadith>, current: String, onDi
             Text("الأبواب", color = Theme.ink, fontSize = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp).semantics { heading() })
             SearchField(query, "ابحث عن باب", Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) { query = it }
             LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
+                val folded = model.settings.foldedDoors.split("\n").toSet()
                 for (g in sections) {
+                    // Folded only while not searching: a search shows every door it finds.
+                    val shut = query.isEmpty() && g.name in folded
                     item("g·" + g.name) {
-                        Text(g.name, color = Theme.teal, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() })
+                        Row(Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 44.dp)
+                            .clickable(role = Role.Button) {
+                                model.settings.foldedDoors = (if (g.name in folded) folded - g.name else folded + g.name).filter { it.isNotEmpty() }.sorted().joinToString("\n")
+                            }.semantics { heading(); stateDescription = if (shut) "مطويّة" else "مفتوحة" },
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(g.name, color = Theme.teal, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            Icon(if (shut) Icons.AutoMirrored.Filled.KeyboardArrowLeft else Icons.Filled.KeyboardArrowDown, null, tint = Theme.teal, modifier = Modifier.size(20.dp))
+                        }
                     }
-                    items(g.cats, key = { g.name + "·" + it }) { door ->
+                    items(if (shut) emptyList() else g.cats, key = { g.name + "·" + it }) { door ->
                         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
                             .clickable(role = Role.Button) { model.pickHadith(door); onDismiss() }.semantics { selected = door == current },
                             verticalAlignment = Alignment.CenterVertically) {

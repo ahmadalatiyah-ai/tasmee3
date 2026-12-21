@@ -88,6 +88,10 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
+import kotlin.math.roundToInt
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
@@ -135,7 +139,13 @@ fun ReadingScreen(model: AppModel, item: TextItem) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             RoundButton(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") { model.leave() }
             TitleText(item.title, 18f, Modifier.weight(1f), FontWeight.Bold, ui = true)
-            if (model.hadith == null) RoundButton(if (set.joined) Icons.Filled.Menu else Icons.AutoMirrored.Filled.List,
+            val paged = set.quranPages && model.hadith == null && item.marks != null && model.mushaf != null
+            if (model.hadith == null && item.marks != null && model.mushaf != null) Box(Modifier.size(44.dp).clip(CircleShape).background(Theme.raised)
+                .clickable(role = Role.Button) { set.quranPages = !set.quranPages }, Alignment.Center) {
+                Icon(painterResource(R.drawable.ic_quran), if (set.quranPages) "اعرض الآيات متتابعة" else "اعرض صفحات المصحف",
+                    tint = if (set.quranPages) Theme.teal else Theme.soft, modifier = Modifier.size(20.dp))
+            }
+            if (model.hadith == null && !paged) RoundButton(if (set.joined) Icons.Filled.Menu else Icons.AutoMirrored.Filled.List,
                 if (set.joined) "اعرض كل مقطع وحده" else "اجعل الأسطر متصلة") { set.joined = !set.joined }
             Box {
                 RoundButton(Icons.Filled.MoreVert, "خيارات") { menu = true }
@@ -258,7 +268,49 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
             out
         }
     }
-    val list = remember(rows) { LazyListState(maxOf(0, rows.indexOfFirst { g -> g.any { s.cursor in it } })) }
+    // The Qur'an as the mushaf's pages and lines. A surah's name and basmala go on the page of the ayah after them.
+    val mushaf = model.mushaf
+    val paged = set.quranPages && model.hadith == null && item.marks != null && mushaf != null
+    val surahs = remember { model.texts.filter { it.cat == QURAN && it.part == 0 }.map { it.title } }
+    val pages: List<MushafPage> = remember(segments, paged) {
+        if (!paged || mushaf == null) emptyList() else {
+            val out = mutableListOf<MushafPage>()
+            var waiting = mutableListOf<PageRow>()
+            // Each line's surah: the one named at or before it. By line, not by what is loaded:
+            // a range may leave out the line that carries the name.
+            var named = surahs.indexOf(item.title) + 1
+            val surahOf = item.lines.indices.map { i ->
+                item.heads?.getOrNull(i).orEmpty().let { h -> if (h.isNotEmpty()) surahs.indexOf(h).let { if (it >= 0) named = it + 1 } }
+                named
+            }
+            var line = -1
+            for (r in segments) {
+                val si = s.words.getOrNull(r.first)?.seg ?: -1
+                val mark = item.marks?.getOrNull(si) ?: 0
+                val head = item.heads?.getOrNull(si).orEmpty()
+                val surah = surahOf.getOrNull(si) ?: named
+                if (head.isNotEmpty()) waiting += PageRow(head = head)
+                if (mark == 0) { waiting += PageRow(basmala = r); continue }
+                val shown = r.filter { it < s.words.size && !s.words[it].glue }
+                val places = mushaf.places(surah, mark, shown.size) ?: List(shown.size) { maxOf(line, (out.lastOrNull()?.number ?: 1) * 16) }
+                shown.forEachIndexed { k, id ->
+                    val at = places[k]
+                    if (out.isEmpty() || out.last().number != at / 16) { out += MushafPage(at / 16, id); line = -1 }
+                    val p = out.last()
+                    if (waiting.isNotEmpty()) { p.rows += waiting; waiting = mutableListOf(); line = -1 }
+                    if (at != line) { p.rows += PageRow(); line = at }
+                    p.rows.last().items += id
+                    p.last = r.last
+                }
+                out.lastOrNull()?.rows?.lastOrNull()?.items?.add(-mark)
+            }
+            out
+        }
+    }
+    /** The row of the list that holds word [c]. */
+    fun holder(c: Int) = if (paged) pages.indexOfFirst { c in it.first..it.last } else rows.indexOfFirst { g -> g.any { c in it } }
+    val list = remember(rows, pages) { LazyListState(maxOf(0, holder(s.cursor))) }
+    var width by remember { mutableIntStateOf(0) }
     val spot = remember { CursorSpot() }
     var top by remember { mutableStateOf(0f) }
     var height by remember { mutableIntStateOf(0) }
@@ -266,13 +318,13 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
 
     // Scroll only when the cursor has left the comfortable part of the screen, so the text
     // stays still while a page is being read.
-    LaunchedEffect(cursor, height, rows) {
+    LaunchedEffect(cursor, height, rows, pages) {
         if (height == 0) return@LaunchedEffect
         delay(60)
         var far = false
         try {
             if (spot.id != cursor) {
-                val seg = rows.indexOfFirst { g -> g.any { cursor in it } }
+                val seg = holder(cursor)
                 if (seg < 0) return@LaunchedEffect
                 if (list.layoutInfo.visibleItemsInfo.none { it.index == seg }) {
                     far = true
@@ -292,12 +344,65 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
     }
     val below = with(LocalDensity.current) { under.toDp() } + 16.dp
 
+    // A word as it is drawn. A word written together with it on screen is shown as one with it,
+    // covered until both are read, and marked as the next word while either is.
+    val word: @Composable (Int, Float) -> Unit = { i, size ->
+        val now = model.live.now
+                    var w: Word = now.words[i]
+                    var atCursor = i == cursor
+                    var j = i + 1
+                    while (j < now.words.size && now.words[j].glue) {
+                        val g = now.words[j]
+                        atCursor = atCursor || j == cursor
+                        w = when {
+                            g.state == WState.BAD || w.state == WState.BAD -> w.copy(state = WState.BAD)
+                            g.state == WState.HIDDEN -> w.copy(state = WState.HIDDEN)
+                            g.state == WState.MISSED -> w.copy(state = WState.MISSED)
+                            else -> w
+                        }
+                        if (g.wrong) w = w.copy(wrong = true)
+                        j++
+                    }
+                    Box(Modifier.pointerInput(i) { detectTapGestures(onLongPress = { if (!model.off("reports")) held = i }) }) {
+                    if (held == i) DropdownMenu(true, { held = -1 }, shape = RoundedCornerShape(14.dp), containerColor = Theme.box) {
+                        DropdownMenuItem({ Text("إبلاغ عن الكلمة", color = Theme.ink) }, { held = -1; onReport(w) })
+                    }
+                    WordView(w, atCursor, model.hint, model.peek, w.gid in weak, size, set.tashkeel,
+                        if (atCursor) Modifier.onGloballyPositioned {
+                            spot.id = i; spot.top = it.positionInRoot().y; spot.bottom = spot.top + it.size.height
+                        } else Modifier,
+                        hold = w.seg == holdSeg && !w.prior && !w.revealed, quranFont = set.quranFont, chronic = w.gid in chronic)
+                    }
+    }
+
     LazyColumn(
-        modifier.fillMaxWidth().onGloballyPositioned { top = it.positionInRoot().y; height = it.size.height }
+        modifier.fillMaxWidth().onGloballyPositioned { top = it.positionInRoot().y; height = it.size.height; width = it.size.width }
             .pinchToSize(set).graphicsLayer { alpha = fade.value },
         state = list, contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = below), verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         // Above the first segment, inside its row, so that a row's number stays its segment's.
+        if (paged) itemsIndexed(pages, key = { _, p -> "pg" + p.number }) { _, p ->
+            val now = model.live.now
+            // A size at which a line of the mushaf fits the width; a line still too wide is drawn smaller.
+            val size = with(LocalDensity.current) { minOf(set.fontSize.toFloat(), (width.toDp().value - 36) / 17.5f).coerceAtLeast(11f) }
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                for (row in p.rows) when {
+                    row.head.isNotEmpty() -> SurahHead(row.head)
+                    row.basmala != null -> row.basmala.let { r ->
+                        Basmala(now.words.subList(r.first, minOf(r.last + 1, now.words.size)), cursor in r, set.fontSize.toFloat(),
+                            if (cursor in r) Modifier.onGloballyPositioned {
+                                spot.id = cursor; spot.top = it.positionInRoot().y; spot.bottom = spot.top + it.size.height
+                            } else Modifier)
+                    }
+                    else -> PageLine(row.items.size > 4) {
+                        for (it in row.items) if (it < 0) AyahMark(-it, size) else word(it, size)
+                    }
+                }
+                Plain(arNum(p.number), Modifier.padding(top = 8.dp, bottom = 4.dp).semantics { contentDescription = "الصفحة " + arNum(p.number) },
+                    color = Theme.sub, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Theme.line))
+            }
+        } else
         itemsIndexed(rows, key = { _, g -> g.first().first }) { n, group ->
             if (n == 0) model.hadith?.let { Plain(it.by, color = Theme.teal, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp)) }
             val now = model.live.now
@@ -323,35 +428,7 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
                 // Where each segment starts, small and faint, so «النطاق» can still be found;
                 // the Qur'an has its ayah numbers instead.
                 if (joined && item.marks == null) SegMark(si + 1)
-                for (i in range) if (i < now.words.size && !now.words[i].glue) {
-                    // A word written together with this one on screen: shown as one, covered
-                    // until both are read, and marked as the next word while either is.
-                    var w: Word = now.words[i]
-                    var atCursor = i == cursor
-                    var j = i + 1
-                    while (j < now.words.size && now.words[j].glue) {
-                        val g = now.words[j]
-                        atCursor = atCursor || j == cursor
-                        w = when {
-                            g.state == WState.BAD || w.state == WState.BAD -> w.copy(state = WState.BAD)
-                            g.state == WState.HIDDEN -> w.copy(state = WState.HIDDEN)
-                            g.state == WState.MISSED -> w.copy(state = WState.MISSED)
-                            else -> w
-                        }
-                        if (g.wrong) w = w.copy(wrong = true)
-                        j++
-                    }
-                    Box(Modifier.pointerInput(i) { detectTapGestures(onLongPress = { if (!model.off("reports")) held = i }) }) {
-                    if (held == i) DropdownMenu(true, { held = -1 }, shape = RoundedCornerShape(14.dp), containerColor = Theme.box) {
-                        DropdownMenuItem({ Text("إبلاغ عن الكلمة", color = Theme.ink) }, { held = -1; onReport(w) })
-                    }
-                    WordView(w, atCursor, model.hint, model.peek, w.gid in weak, set.fontSize.toFloat(), set.tashkeel,
-                        if (atCursor) Modifier.onGloballyPositioned {
-                            spot.id = i; spot.top = it.positionInRoot().y; spot.bottom = spot.top + it.size.height
-                        } else Modifier,
-                        hold = w.seg == holdSeg && !w.prior && !w.revealed, quranFont = set.quranFont, chronic = w.gid in chronic)
-                    }
-                }
+                for (i in range) if (i < now.words.size && !now.words[i].glue) word(i, set.fontSize.toFloat())
                 // The ayah's number, as in the mushaf: always shown, never read.
                 if (mark > 0) AyahMark(mark, set.fontSize.toFloat())
               }
@@ -359,6 +436,38 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
             }
         }
         model.hadith?.let { item("src") { Plain(it.src, color = Theme.sub, fontSize = 13.sp) } }
+    }
+}
+
+/** A row of a page of the mushaf: a surah's name, its basmala, or a line (word ids, and an ayah's number as its negative where the ayah ends). */
+private class PageRow(val head: String = "", val basmala: IntRange? = null) { val items = mutableListOf<Int>() }
+private class MushafPage(val number: Int, val first: Int) { var last = first; val rows = mutableListOf<PageRow>() }
+
+/**
+ * A line of the mushaf: its words from edge to edge. The few words of a line cut short (where
+ * the part read begins or ends) stay together in the middle; a line too wide is drawn smaller.
+ */
+@Composable
+private fun PageLine(spread: Boolean, content: @Composable () -> Unit) {
+    Layout(content, Modifier.fillMaxWidth()) { measurables, constraints ->
+        val ps = measurables.map { it.measure(Constraints()) }
+        val w = constraints.maxWidth
+        val total = ps.sumOf { it.width }
+        val least = 3.dp.roundToPx() * (ps.size - 1)
+        val k = if (total + least > w && total > 0) (w - least).toFloat() / total else 1f
+        val gap = if (ps.size < 2) 0f else if (spread || k < 1f) (w - total * k) / (ps.size - 1) else 7.dp.toPx()
+        val h = ps.maxOfOrNull { it.height } ?: 0
+        layout(w, h) {
+            // From the right, as the line is read.
+            var x = if (spread || k < 1f) w.toFloat() else (w + total + gap * (ps.size - 1)) / 2
+            for (p in ps) {
+                x -= p.width * k
+                p.placeWithLayer(x.roundToInt(), ((h - p.height * k) / 2).roundToInt()) {
+                    scaleX = k; scaleY = k; transformOrigin = TransformOrigin(0f, 0f)
+                }
+                x -= gap
+            }
+        }
     }
 }
 
