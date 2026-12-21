@@ -332,16 +332,17 @@ struct ReadingView: View {
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundColor(Theme.soft)
                         .frame(width: 44, height: 44)
-                        .background(Circle().fill(Theme.raised))
+                        .glass(Circle())
                 }
                 .accessibilityLabel("رجوع")
                 TitleText(item.title, 18, ui: .bold)
+                    .padding(.horizontal, 16).frame(height: 44).glass(Capsule())
                 Spacer(minLength: 0)
                 if hadith == nil, item.marks != nil, Mushaf.ready {
                     Button { paged.toggle() } label: {
                         Image(systemName: paged ? "book.fill" : "book")
                             .font(.system(size: 16, weight: .semibold)).foregroundColor(paged ? Theme.teal : Theme.soft)
-                            .frame(width: 44, height: 44).background(Circle().fill(Theme.raised))
+                            .frame(width: 44, height: 44).glass(Circle())
                     }
                     .accessibilityLabel(paged ? "اعرض الآيات متتابعة" : "اعرض صفحات المصحف")
                 }
@@ -358,7 +359,7 @@ struct ReadingView: View {
                     } label: {
                         Image(systemName: joined ? "text.justify.right" : "list.bullet")
                             .font(.system(size: 16, weight: .semibold)).foregroundColor(joined ? Theme.teal : Theme.soft)
-                            .frame(width: 44, height: 44).background(Circle().fill(Theme.raised))
+                            .frame(width: 44, height: 44).glass(Circle())
                     }
                     .accessibilityLabel(joined ? "اعرض كل مقطع وحده" : "اجعل الأسطر متصلة")
                 }
@@ -373,7 +374,7 @@ struct ReadingView: View {
                     if Config.on("reports") { Button { suggesting = true } label: { Label("اقتراح أو مشكلة", systemImage: "bubble.left") } }
                 } label: {
                     Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.soft)
-                        .frame(width: 44, height: 44).background(Circle().fill(Theme.raised))
+                        .frame(width: 44, height: 44).glass(Circle())
                 }
                 .accessibilityLabel("خيارات")
             }
