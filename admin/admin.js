@@ -900,7 +900,7 @@ function remindersCard(c) {
     const title = h("input.grow", { value: r.title ?? "", placeholder: "نص الإشعار" });
     const body = h("input.grow", { value: r.body ?? "", placeholder: "سطر ثانٍ (اختياري)" });
     const open = h("input", { value: r.open ?? "", placeholder: "اسم النص الذي يفتحه", style: "width:12rem" });
-    const time = h("input", { type: "time", value: clock(r.time ?? 480), style: "width:7rem" });
+    const time = h("input", { type: "time", dir: "ltr", value: clock(r.time ?? 480), style: "width:7rem" });
     const day = h("select", { style: "width:auto" }, ...["كل يوم", ...WEEK].map((t, i) => h("option", { value: String(i), selected: String((r.days ?? [])[0] ?? 0) === String(i) }, t)));
     const unread = h("input", { type: "checkbox", checked: !!r.unread });
     rows.push({ box, title, body, open, time, day, unread });
