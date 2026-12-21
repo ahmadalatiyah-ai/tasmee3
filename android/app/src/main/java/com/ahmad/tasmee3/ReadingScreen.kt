@@ -414,6 +414,10 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
                     }
     }
 
+    // A poem keeps one shape from its first verse to its last: halves side by side only where
+    // its widest verse fits so, else every verse's second half under its first.
+    var poemWide by remember { mutableIntStateOf(0) }
+    val poemSide = with(LocalDensity.current) { poemWide > 0 && poemWide + 36.dp.roundToPx() <= minOf(width - 36.dp.roundToPx(), 640.dp.roundToPx()) }
     LazyColumn(
         modifier.fillMaxWidth().onGloballyPositioned { top = it.positionInRoot().y; height = it.size.height; width = it.size.width }
             .pinchToSize({ set.fontSize }) { set.fontSize = it }.graphicsLayer { alpha = fade.value },
@@ -474,8 +478,8 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
                     if (cursor in r) Modifier.onGloballyPositioned {
                         spot.id = cursor; spot.top = it.positionInRoot().y; spot.bottom = spot.top + it.size.height
                     } else Modifier)
-            } else if (poem) Verse {
-                for (range in group) WordFlow(fit = true) {
+            } else if (poem) Verse(poemSide) {
+                for (range in group) WordFlow(fit = poemSide, centered = !poemSide) {
                     for (i in range) if (i < now.words.size && !now.words[i].glue) word(i, set.fontSize.toFloat(), null, null)
                 }
             } else run {
@@ -499,6 +503,22 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
         }
         model.hadith?.let { item("src") { Plain(it.src, color = Theme.sub, fontSize = 13.sp) } }
     }
+    // Unseen and never placed: the poem's widest verses each on one line, measured to learn that width.
+    // (Letters stand in for width when choosing which to try: the three longest are measured.)
+    if (poem) {
+        val widest = remember(rows) { rows.sortedByDescending { g -> g.sumOf { r -> r.sumOf { s.words.getOrNull(it)?.txt?.length ?: 0 } } }.take(3) }
+        Layout({
+            val now = model.live.now
+            for (g in widest) Row {
+                for (range in g) for (i in range) if (i < now.words.size && !now.words[i].glue) word(i, set.fontSize.toFloat(), null, null)
+            }
+        }) { ms, _ ->
+            // (A verse's two halves: its words, a gap of 7dp after each but the halves' last.)
+            val gap = 7.dp.roundToPx()
+            poemWide = ms.mapIndexed { k, m -> m.measure(Constraints()).width + gap * maxOf(widest[k].sumOf { it.count() } - 2, 0) }.maxOrNull() ?: 0
+            layout(0, 0) {}
+        }
+    }
 }
 
 /** A row of a page of the mushaf: a surah's name, its basmala, or a line (word ids, and an ayah's number as its negative where the ayah ends). */
@@ -515,21 +535,22 @@ private class ListPlace { var list: LazyListState? = null; var segments: Any? = 
 const val POEMS = "الرثاء والشعر"
 
 /**
- * A verse: its first half at the start edge and its second at the end edge, on one row where
- * the screen is wide enough, else the second under the first.
+ * A verse, in its poem's one shape: its halves facing each other at the two edges ([side]),
+ * or both in the middle with the second under the first.
  */
 @Composable
-private fun Verse(content: @Composable () -> Unit) {
+private fun Verse(side: Boolean, content: @Composable () -> Unit) {
     Layout(content, Modifier.fillMaxWidth()) { measurables, constraints ->
-        val w = constraints.maxWidth
+        val full = constraints.maxWidth
+        val w = minOf(full, 640.dp.roundToPx())
+        val x0 = (full - w) / 2
         val a = measurables[0].measure(Constraints(maxWidth = w))
-        // (A measurable is measured once: how wide the second half would be on one line is asked first.)
-        val side = measurables.size < 2 || a.width + measurables[1].maxIntrinsicWidth(Constraints.Infinity) + 36.dp.roundToPx() <= w
-        val b = measurables.getOrNull(1)?.measure(Constraints(maxWidth = if (side) w else w - 44.dp.roundToPx()))
-        layout(w, if (side) maxOf(a.height, b?.height ?: 0) else a.height + b!!.height) {
-            // (Absolute places: the start edge is the right one.)
-            a.place(w - a.width, 0)
-            b?.place(0, if (side) 0 else a.height)
+        val b = measurables.getOrNull(1)?.measure(Constraints(maxWidth = w))
+        val bh = b?.height ?: 0
+        layout(full, if (side) maxOf(a.height, bh) else a.height + bh + 18.dp.roundToPx()) {
+            // (Absolute places: the start edge is the right one. Stacked, each half fills the width and centres its own lines.)
+            a.place(if (side) x0 + w - a.width else x0, 0)
+            b?.place(x0, if (side) 0 else a.height)
         }
     }
 }

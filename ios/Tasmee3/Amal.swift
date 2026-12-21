@@ -131,8 +131,8 @@ struct AmalView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var shift = 0
     @State private var openLines: Set<String> = []
-    /// The size of an item read in full: the sheet's own, changed with two fingers as in the reading screen.
-    @AppStorage("amalFont") private var fontSize = 32.0
+    /// An item read in full takes the reader's size, changed here with two fingers as in the reading screen.
+    @AppStorage(Pref.fontSize) private var fontSize = 27.0
     @State private var pinchFrom: Double?
     @AppStorage("amalDone") private var doneList = ""
     @AppStorage(Pref.hijriMode) private var mode = "auto"
@@ -162,7 +162,7 @@ struct AmalView: View {
                 .onChanged { scale in
                     let from = pinchFrom ?? fontSize
                     pinchFrom = from
-                    fontSize = min(max((from * Double(scale)).rounded(), 20), 56)
+                    fontSize = min(max((from * Double(scale)).rounded(), Pref.fontRange.lowerBound), Pref.fontRange.upperBound)
                 }
                 .onEnded { _ in pinchFrom = nil })
         }

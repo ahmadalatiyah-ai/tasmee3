@@ -48,8 +48,9 @@ import com.ahmad.tasmee3.core.Word
  * reaches both edges (up to [maxStretch] extra per gap).
  */
 @Composable
-/** [fit]: one line only as wide as its words (the basmala), not the whole width. */
-fun WordFlow(modifier: Modifier = Modifier, spacing: Dp = 7.dp, lineSpacing: Dp = 2.dp, maxStretch: Dp = 26.dp, fit: Boolean = false, content: @Composable () -> Unit) {
+/** [fit]: one line only as wide as its words (the basmala), not the whole width.
+ *  [centered]: each line in the middle, unstretched (the half of a verse). */
+fun WordFlow(modifier: Modifier = Modifier, spacing: Dp = 7.dp, lineSpacing: Dp = 2.dp, maxStretch: Dp = 26.dp, fit: Boolean = false, centered: Boolean = false, content: @Composable () -> Unit) {
     Layout(content, modifier) { measurables, constraints ->
         val gap = spacing.roundToPx()
         val words = measurables.map { it.measure(Constraints()) }
@@ -70,11 +71,11 @@ fun WordFlow(modifier: Modifier = Modifier, spacing: Dp = 7.dp, lineSpacing: Dp 
             rows.forEachIndexed { n, r ->
                 val gaps = r.count() - 1
                 var extra = 0f
-                if (n < rows.size - 1 && gaps > 0) {
+                if (!centered && n < rows.size - 1 && gaps > 0) {
                     val left = width - r.sumOf { words[it].width } - gap * gaps
                     extra = (maxOf(left, 0).toFloat() / gaps).coerceAtMost(maxStretch.toPx())
                 }
-                var at = 0f
+                var at = if (centered) maxOf(width - r.sumOf { words[it].width } - gap * gaps, 0) / 2f else 0f
                 for (i in r) {
                     words[i].placeRelative(at.toInt(), y)
                     at += words[i].width + gap + extra
