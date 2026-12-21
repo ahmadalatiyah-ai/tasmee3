@@ -131,7 +131,9 @@ struct AmalView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var shift = 0
     @State private var openLines: Set<String> = []
-    @AppStorage(Pref.fontSize) private var fontSize = 27.0
+    /// The size of an item read in full: the sheet's own, changed with two fingers as in the reading screen.
+    @AppStorage("amalFont") private var fontSize = 32.0
+    @State private var pinchFrom: Double?
     @AppStorage("amalDone") private var doneList = ""
     @AppStorage(Pref.hijriMode) private var mode = "auto"
     @State private var picking = false
@@ -155,6 +157,14 @@ struct AmalView: View {
                 }
                 .padding(20)
             }
+            // Two fingers make the text read in full larger or smaller.
+            .simultaneousGesture(MagnificationGesture()
+                .onChanged { scale in
+                    let from = pinchFrom ?? fontSize
+                    pinchFrom = from
+                    fontSize = min(max((from * Double(scale)).rounded(), 20), 56)
+                }
+                .onEnded { _ in pinchFrom = nil })
         }
         .background(Theme.bg.ignoresSafeArea())
         .id(mode)
@@ -278,7 +288,7 @@ struct AmalView: View {
                     if !lines.isEmpty {
                         Text(verbatim: lines.joined(separator: "\n"))
                             // (Opened in full it is read, not glanced at: the reader's own size, in ink.)
-                            .font(Theme.text(long && expanded ? max(17, fontSize) : 17))
+                            .font(Theme.text(long && expanded ? fontSize : 17))
                             .foregroundColor(long && expanded ? Theme.ink : Theme.soft).lineSpacing(long && expanded ? 9 : 5)
                             .lineLimit(long && !expanded ? 3 : nil)
                             .frame(maxWidth: .infinity, alignment: .leading)

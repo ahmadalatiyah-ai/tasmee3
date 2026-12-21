@@ -171,6 +171,8 @@ class Settings(context: Context) {
     var panel by mutableStateOf(com.ahmad.tasmee3.core.Config.Defaults())
 
     var fontSize by Kept(27, d::getInt, { panel.fontSize }) { k, v -> putInt(k, v) }
+    /** The size of an item of the a'mal read in full: its own, changed with two fingers there. */
+    var amalFont by Kept(32, d::getInt, { 32 }) { k, v -> putInt(k, v) }
     var tashkeel by Kept(true, d::getBoolean, { panel.tashkeel }) { k, v -> putBoolean(k, v) }
     /** The lines of a du'a or ziyara one after another, as in a book, rather than each on its own. */
     var joined by Kept(false, d::getBoolean, { panel.joined }) { k, v -> putBoolean(k, v) }
@@ -320,7 +322,10 @@ object Texts {
      * notice is kept in quran.json. Always shown, whatever list has been published.
      */
     fun mushaf(context: Context): Mushaf? =
-        runCatching { Mushaf(context.assets.open("mushaf.json").bufferedReader().use { it.readText() }) }.getOrNull()
+        runCatching {
+            Mushaf(context.assets.open("mushaf.json").bufferedReader().use { it.readText() },
+                runCatching { context.assets.open("mushafGlyphs.json").bufferedReader().use { it.readText() } }.getOrNull())
+        }.getOrNull()
 
     fun quran(context: Context): List<TextItem> =
         runCatching { quranFrom(context.assets.open("quran.json").bufferedReader().use { it.readText() }) }.getOrDefault(emptyList())

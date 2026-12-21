@@ -8,6 +8,8 @@ import UIKit
 struct FlowLayout: Layout {
     var spacing: CGFloat = 8
     var lineSpacing: CGFloat = 12
+    /// Each line in the middle, unstretched: the half of a verse.
+    var centered = false
 
     /// Each word's size, measured once per layout pass instead of twice.
     func makeCache(subviews: Subviews) -> [CGSize] { subviews.map { $0.sizeThatFits(.unspecified) } }
@@ -39,12 +41,13 @@ struct FlowLayout: Layout {
         for (n, r) in all.enumerated() {
             var gap = spacing
             // Like a printed page: every line but the last reaches both edges.
-            if n < all.count - 1 && r.count > 1 {
+            if !centered && n < all.count - 1 && r.count > 1 {
                 let gaps = CGFloat(r.count - 1)
                 let used = cache[r].reduce(CGFloat(0)) { $0 + $1.width } + spacing * gaps
                 gap += min(max(bounds.width - used, 0) / gaps, maxStretch)
             }
             var x = bounds.minX
+            if centered { x += max(bounds.width - cache[r].reduce(CGFloat(0)) { $0 + $1.width } - spacing * CGFloat(r.count - 1), 0) / 2 }
             for i in r {
                 subviews[i].place(at: CGPoint(x: x, y: y), anchor: .topLeading, proposal: ProposedViewSize(cache[i]))
                 x += cache[i].width + gap
@@ -63,6 +66,11 @@ struct CursorFrameKey: PreferenceKey {
 }
 
 /// Where each segment on screen starts (its first word's top, in the scroll view's space).
+struct PoemSideKey: PreferenceKey {
+    static var defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
 struct SegTopKey: PreferenceKey {
     static var defaultValue: [Int: CGFloat] = [:]
     static func reduce(value: inout [Int: CGFloat], nextValue: () -> [Int: CGFloat]) {

@@ -84,7 +84,7 @@ fun AmalSheet(model: AppModel, onDismiss: () -> Unit) {
             }
             if (!picking) AmalProgress(a, set.amalDone)
             if (picking) AmalCalendar(model, a.day) { h -> shift = Amal.shift(h, model.hijriOffset); picking = false }
-            else LazyColumn(Modifier.fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 20.dp),
+            else LazyColumn(Modifier.fillMaxWidth().pinchToSize({ set.amalFont }) { set.amalFont = it }, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 if (a.isEmpty) item { Text("لا أعمال خاصة لهذا اليوم", color = Theme.sub, modifier = Modifier.padding(top = 40.dp).fillMaxWidth()) }
                 group("أعمال ليلة ${a.night.text}", a.nightItems, a.night.key + "|night", model, onDismiss)
@@ -156,7 +156,7 @@ private fun AmalRow(it: AmalItem, key: String, model: AppModel, onDismiss: () ->
             if (body.isNotEmpty()) {
                 // (Opened in full it is read, not glanced at: the reader's own size, in ink.)
                 val open = long && expanded
-                val size = if (open) maxOf(17, set.fontSize) else 17
+                val size = if (open) set.amalFont else 17
                 Plain(body, color = if (open) Theme.ink else Theme.soft, fontFamily = Theme.amiri, fontSize = size.sp, lineHeight = (size * if (open) 2f else 1.76f).sp,
                     maxLines = if (long && !expanded) 3 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
                 if (long) Text(if (expanded) "أقلّ" else "اقرأ الكل", color = Theme.teal, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
