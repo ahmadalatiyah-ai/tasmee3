@@ -348,7 +348,10 @@ struct ReadingView: View {
                         let tops = tracker.segTops
                         tracker.kept = tops.filter { $0.value >= -8 }.min { $0.value < $1.value }?.key
                             ?? tops.max { $0.value < $1.value }?.key
-                        withAnimation(.easeInOut(duration: 0.2)) { joined.toggle() }
+                        // The words change places unseen and come back in their new ones: moved in
+                        // sight, the whole text was seen to shake before it settled.
+                        if tracker.kept != nil { jumping = true }
+                        joined.toggle()
                     } label: {
                         Image(systemName: joined ? "text.justify.right" : "list.bullet")
                             .font(.system(size: 16, weight: .semibold)).foregroundColor(joined ? Theme.teal : Theme.soft)
@@ -499,7 +502,7 @@ struct ReadingView: View {
             // (Lines joined or apart: the screen stays on what the reader was looking at.)
             .onChange(of: joined) { _ in
                 let w = tracker.kept
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
                     if let w { jump(to: w, proxy: proxy, anchor: UnitPoint(x: 0.5, y: 0.02)) }
                     else { jump(to: session.cursor, proxy: proxy) }
                 }
