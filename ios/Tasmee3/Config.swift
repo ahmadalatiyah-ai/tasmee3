@@ -38,8 +38,20 @@ enum Config {
         var words: [String: String]? = nil
         var amal: AmalEdit? = nil
         var today: TodayEdit? = nil
+        /// Reminders the panel adds: each at its time, on its weekdays (1 = Sunday; none = daily).
+        var reminders: [Reminder]? = nil
         /// Theme colours by name (`Theme`), as "#RRGGBB"; taken at the next start.
         var colors: [String: Shade]? = nil
+    }
+    struct Reminder: Decodable {
+        let title: String; var body: String? = nil
+        /// Minutes after midnight.
+        let time: Int
+        var days: [Int]? = nil
+        /// What a tap opens: "today.dua", "today.ziyara", "amal", "hadith" or a text's title.
+        var open: String? = nil
+        /// Not given on a day it has already been opened.
+        var unread: Bool? = nil
     }
     struct AmalEdit: Decodable { var off: [String]? = nil; var set: [AmalItem]? = nil }
     struct Shade: Decodable { var light: String? = nil; var dark: String? = nil }
@@ -154,8 +166,6 @@ enum Config {
         for (name, key) in [("joinLines", Pref.joined), ("strict", "strict"), ("useHints", "useHints")] {
             if let b = d[name] as? Bool { out[key] = b }
         }
-        // The number 1 passes `is Bool`, so a real true/false is told apart by its type.
-        if let n = d["notifyMax"] as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(), n.doubleValue == Double(n.intValue), (1...3).contains(n.intValue) { out[Notices.maxKey] = n.intValue }
         return out
     }
 

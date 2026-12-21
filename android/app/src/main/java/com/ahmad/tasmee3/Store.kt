@@ -228,7 +228,11 @@ class Settings(context: Context) {
     var notifyDaily by Kept(true, d::getBoolean) { k, v -> putBoolean(k, v) }
     /** Minutes after midnight. */
     var notifyDailyTime by Kept(480, d::getInt) { k, v -> putInt(k, v) }
-    var notifyMax by Kept(2, d::getInt, { panel.notifyMax }) { k, v -> putInt(k, v) }
+    var notifyExtra by Kept(true, d::getBoolean) { k, v -> putBoolean(k, v) }
+    /** What was opened today, one a line after the date: a reminder of it is not given again. */
+    var opened by Kept("", { k, def -> d.getString(k, def) ?: def }) { k, v -> putString(k, v) }
+    fun openedToday(): Set<String> = opened.lines().let { if (it.firstOrNull() == java.time.LocalDate.now().toString()) it.drop(1).toSet() else emptySet() }
+    fun markOpened(vararg keys: String) { opened = (listOf(java.time.LocalDate.now().toString()) + (openedToday() + keys)).joinToString("\n") }
     var occasionThemes by Kept(true, d::getBoolean) { k, v -> putBoolean(k, v) }
     var tourHomeDone by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }
     var tourReadingDone by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }

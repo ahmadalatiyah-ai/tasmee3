@@ -152,7 +152,6 @@ private struct TourOverlay: View {
 /// After the home tour: what the notices are, and the choice to have them, before the phone asks.
 struct NoticesOffer: View {
     let onDone: () -> Void
-    @AppStorage(Notices.maxKey) private var most = 2
     @State private var refused = false
 
     var body: some View {
@@ -161,21 +160,6 @@ struct NoticesOffer: View {
             Text("هل تريد أن يذكّرك التطبيق؟").font(.system(size: 21, weight: .bold)).foregroundColor(Theme.ink)
             Text("يذكّرك بدعاء اليوم، وبمناسبات أهل البيت عليهم السلام، وبليالي الأعمال قبل حلولها. تختار ما تشاء منها وتوقفها متى شئت من الإعدادات.")
                 .font(.system(size: 15)).foregroundColor(Theme.soft).lineSpacing(4).fixedSize(horizontal: false, vertical: true)
-            VStack(alignment: .leading, spacing: 8) {
-                Text("أكثر ما يصلك في اليوم").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.sub)
-                HStack(spacing: 6) {
-                    ForEach(1...3, id: \.self) { n in
-                        Button { most = n } label: {
-                            Text(n == 1 ? "إشعار واحد" : n == 2 ? "إشعاران" : "ثلاثة").font(.system(size: 14, weight: .semibold))
-                                .foregroundColor(most == n ? Theme.bg : Theme.soft)
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                                .background(RoundedRectangle(cornerRadius: 11).fill(most == n ? Theme.ink : Color.clear))
-                        }
-                        .accessibilityAddTraits(most == n ? .isSelected : [])
-                    }
-                }
-                .padding(4).background(RoundedRectangle(cornerRadius: 14).fill(Theme.box))
-            }
             if refused {
                 Text("الإشعارات غير مسموحة لهذا التطبيق. يمكنك السماح بها من إعدادات الجهاز ثم تشغيلها من إعدادات التطبيق.")
                     .font(.system(size: 13)).foregroundColor(Theme.orange).fixedSize(horizontal: false, vertical: true)

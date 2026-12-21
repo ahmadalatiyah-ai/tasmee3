@@ -112,12 +112,17 @@ struct ContentView: View {
             if now == .background { feedWidgets() }
         }
         .onChange(of: reading) { on in
-            if !on { showNewList(); account.sync(); feedWidgets() }
+            if !on { showNewList(); account.sync(); feedWidgets(); Notices.schedule() }
         }
         .onOpenURL { url in
             // From a widget: a text by its title, or the narrations.
             guard url.scheme == "tasmee3" else { return }
             if url.host == "hadith" { if Config.on("hadith") { inHadith = true } }
+            else if url.host == "amal" { if Config.on("amal") { showSettings = false; showAmal = true } }
+            else if url.host == "today" {
+                let k = url.query == "k=ziyara" ? "ziyarat" : "duas"
+                if let item = Today.items(k, texts).first?.1 { showSettings = false; showAmal = false; inHadith = false; open(item) }
+            }
             else if let t = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "t" })?.value,
                     let item = texts.first(where: { $0.title == t }) {
                 showSettings = false; showAmal = false
@@ -801,6 +806,7 @@ struct ContentView: View {
     private func feedWidgets() { WidgetFeed.refresh(texts) { wordCounts[$0] ?? 0 } }
 
     private func open(_ t: TextItem, hadith h: Hadith? = nil) {
+        Notices.markOpened(h == nil ? [t.title, "cat:" + t.cat] : ["hadith"])
         speech.stop()
         // From the list beside a text being read: what was got wrong in it is kept, as on leaving it.
         if reading { Progress.recordWeak(session) }

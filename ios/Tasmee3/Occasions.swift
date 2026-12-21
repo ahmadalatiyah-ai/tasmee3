@@ -45,28 +45,67 @@ enum Occasions {
 /// daily reminder of the day's du'a. Planned again each time the app opens, for the days ahead.
 enum Notices {
     static let onKey = "notifyOn", occasionsKey = "notifyOccasions", amalKey = "notifyAmal"
-    static let dailyKey = "notifyDaily", dailyTimeKey = "notifyDailyTime", maxKey = "notifyMax"
+    static let dailyKey = "notifyDaily", dailyTimeKey = "notifyDailyTime", extraKey = "notifyExtra"
 
     struct Prefs {
         var occasions = true, amal = true, daily = true
         /// Minutes after midnight.
         var dailyTime = 8 * 60
-        var max = 2
+        var extra = true
         static var saved: Prefs {
             let d = UserDefaults.standard
             func on(_ k: String) -> Bool { d.object(forKey: k) as? Bool ?? true }
             return Prefs(occasions: on(occasionsKey), amal: on(amalKey), daily: on(dailyKey),
                          dailyTime: d.object(forKey: dailyTimeKey) as? Int ?? 8 * 60,
-                         max: d.object(forKey: maxKey) as? Int ?? 2)
+                         extra: on(extraKey))
         }
     }
 
-    struct Planned: Equatable { let at: Date; let title: String; let body: String }
+    struct Planned: Equatable { let at: Date; let title: String; let body: String; var open: String? = nil }
 
-    /// What to give over the coming days: each day the occasion first, then the night of a'mal,
-    /// then the daily reminder, and no more than `max` of them.
+    /// What was opened today, so a reminder of it is not given: titles, and "cat:" for their kinds.
+    static func opened(_ now: Date = Date()) -> Set<String> {
+        let d = UserDefaults.standard
+        guard d.string(forKey: "openedDay") == day(now) else { return [] }
+        return Set(d.stringArray(forKey: "openedToday") ?? [])
+    }
+
+    static func markOpened(_ keys: [String], _ now: Date = Date()) {
+        let all = opened(now).union(keys)
+        UserDefaults.standard.set(day(now), forKey: "openedDay")
+        UserDefaults.standard.set(Array(all), forKey: "openedToday")
+    }
+
+    private static func day(_ d: Date) -> String {
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: d)
+        return "\(c.year ?? 0)-\(c.month ?? 0)-\(c.day ?? 0)"
+    }
+
+    /// Whether what a reminder opens is already among `read`.
+    static func done(_ open: String?, _ read: Set<String>) -> Bool {
+        switch open {
+        case "today.dua": return read.contains("cat:أدعية الأيام")
+        case "today.ziyara": return read.contains("cat:زيارات أيام الأسبوع")
+        case let t?: return read.contains(t)
+        case nil: return false
+        }
+    }
+
+    static func link(_ open: String) -> URL? {
+        var c = URLComponents(); c.scheme = "tasmee3"
+        switch open {
+        case "amal", "hadith": c.host = open
+        case "today.dua", "today.ziyara": c.host = "today"; c.queryItems = [URLQueryItem(name: "k", value: String(open.dropFirst(6)))]
+        default: c.host = "open"; c.queryItems = [URLQueryItem(name: "t", value: open)]
+        }
+        return c.url
+    }
+
+    /// What to give over the coming days: the occasion, the night of a'mal, the daily reminder,
+    /// and the panel's own reminders.
     static func plan(from now: Date = Date(), days: Int = 40, all: [Occasion] = Occasions.all, prefs: Prefs = .saved,
-                     calendar cal: Calendar = .current) -> [Planned] {
+                     calendar cal: Calendar = .current,
+                     reminders: [Config.Reminder] = Config.current?.reminders ?? [], read: Set<String> = Notices.opened()) -> [Planned] {
         var out: [Planned] = []
         let start = cal.startOfDay(for: now)
         for i in 0..<days {
@@ -89,9 +128,16 @@ enum Notices {
             }
             if prefs.daily {
                 let name = Today.days[cal.component(.weekday, from: day) - 1]
-                list.append(Planned(at: at(prefs.dailyTime), title: "دعاء يوم \(name)", body: "اقرأه اليوم من حفظك، ولو مقطعاً منه."))
+                list.append(Planned(at: at(prefs.dailyTime), title: "دعاء يوم \(name)", body: "اقرأه اليوم من حفظك، ولو مقطعاً منه.", open: "today.dua"))
             }
-            out += list.prefix(max(0, prefs.max)).filter { $0.at > now }
+            if prefs.extra {
+                let w = cal.component(.weekday, from: day)
+                for r in reminders where (r.days?.isEmpty ?? true) || (r.days?.contains(w) ?? false) {
+                    if i == 0 && r.unread == true && done(r.open, read) { continue }
+                    list.append(Planned(at: at(r.time), title: r.title, body: r.body ?? "", open: r.open))
+                }
+            }
+            out += list.filter { $0.at > now }
         }
         // iOS keeps 64 at most.
         return Array(out.sorted { $0.at < $1.at }.prefix(60))
@@ -107,6 +153,7 @@ enum Notices {
             for (i, p) in plan().enumerated() {
                 let c = UNMutableNotificationContent()
                 c.title = p.title; c.body = p.body; c.sound = .default
+                if let o = p.open { c.userInfo = ["open": o] }
                 let when = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: p.at)
                 center.add(UNNotificationRequest(identifier: "n\(i)", content: c, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false)))
             }
@@ -122,6 +169,19 @@ enum Notices {
                 done(ok)
             }
         }
+    }
+}
+
+/// A tap on a notice opens what it is about.
+final class NoticeTaps: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = NoticeTaps()
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler done: @escaping () -> Void) {
+        if let o = response.notification.request.content.userInfo["open"] as? String, let url = Notices.link(o) {
+            // After the screen is up, when the app was started by the tap.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { UIApplication.shared.open(url) }
+        }
+        done()
     }
 }
 

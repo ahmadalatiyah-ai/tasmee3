@@ -35,20 +35,23 @@ class Config(val v: Int, val notice: Notice?, val sections: List<Sections.Sectio
     /** The «اليوم» card: its own rows hidden ("dua", "night", "ziyara"), and rows added. */
     val todayHide: Set<String> = emptySet(), val todayExtra: List<Today.Extra> = emptyList(),
     /** Theme colours by name, ARGB: dark to light; either may be null. */
-    val colors: Map<String, Pair<Long?, Long?>> = emptyMap()) {
+    val colors: Map<String, Pair<Long?, Long?>> = emptyMap(),
+    /** Reminders the panel adds. */
+    val reminders: List<Reminder> = emptyList()) {
+    /** [time]: minutes after midnight; [days]: 1 = Sunday, empty = daily; [open]: what a tap opens. */
+    data class Reminder(val title: String, val body: String, val time: Int, val days: Set<Int>, val open: String?, val unread: Boolean)
     /** [until]: milliseconds since 1970; after it the daily rotation is back. */
     data class HadithDay(val title: String, val until: Long?)
     /** What a setting is for a reader who has not chosen it; null leaves the app's own. [look]: 0 auto, 1 light, 2 dark. */
     data class Defaults(val fontSize: Int? = null, val tashkeel: Boolean? = null, val look: Int? = null, val textFont: String? = null,
-                        val joined: Boolean? = null, val strict: Boolean? = null, val useHints: Boolean? = null, val notifyMax: Int? = null) {
+                        val joined: Boolean? = null, val strict: Boolean? = null, val useHints: Boolean? = null) {
         companion object {
             fun parse(o: JSONObject?) = Defaults(
                 o?.optDouble("fontSize")?.takeIf { it >= 20 && it <= 56 }?.toInt(),
                 o?.opt("showTashkeel") as? Boolean,
                 listOf("auto", "light", "dark").indexOf(o?.optString("appearance")).takeIf { it >= 0 },
                 o?.optString("textFont")?.takeIf { it == "amiri" || it == "scheherazade" },
-                o?.opt("joinLines") as? Boolean, o?.opt("strict") as? Boolean, o?.opt("useHints") as? Boolean,
-                (o?.opt("notifyMax") as? Int)?.takeIf { it in 1..3 })
+                o?.opt("joinLines") as? Boolean, o?.opt("strict") as? Boolean, o?.opt("useHints") as? Boolean)
         }
     }
     /** [until]: milliseconds since 1970, shown until then; null, until it is taken down. */
@@ -61,6 +64,15 @@ class Config(val v: Int, val notice: Notice?, val sections: List<Sections.Sectio
     companion object {
         /** "#RRGGBB" as opaque ARGB; anything else is null. */
         fun shade(s: String?): Long? = s?.takeIf { it.length == 7 && it[0] == '#' }?.drop(1)?.toLongOrNull(16)?.let { 0xFF000000 or it }
+
+        private fun reminders(a: JSONArray?) = (0 until (a?.length() ?: 0)).mapNotNull { i ->
+            val o = a!!.optJSONObject(i) ?: return@mapNotNull null
+            val title = o.optString("title"); val time = o.optInt("time", -1)
+            val d = o.optJSONArray("days")
+            if (title.isBlank() || time !in 0..1439) null
+            else Reminder(title, o.optString("body"), time, (0 until (d?.length() ?: 0)).map { d!!.optInt(it) }.toSet(),
+                o.optString("open").takeIf { it.isNotBlank() }, o.optBoolean("unread"))
+        }
 
         private fun strings(a: JSONArray?) = (0 until (a?.length() ?: 0)).map { a!!.optString(it) }.toSet()
 
@@ -124,7 +136,8 @@ class Config(val v: Int, val notice: Notice?, val sections: List<Sections.Sectio
                 o.optJSONObject("today")?.optJSONArray("extra")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) }
                     .filter { it.optString("label").isNotBlank() && it.optString("title").isNotBlank() }
                     .mapNotNull { with(Amal) { runCatching { Today.Extra(it.optString("label"), it.optString("title"), it.whole("weekday"), it.whole("m"), it.whole("d")) }.getOrNull() } } }.orEmpty(),
-                o.optJSONObject("colors")?.let { c -> c.keys().asSequence().associateWith { k -> c.optJSONObject(k).let { shade(it?.optString("dark")) to shade(it?.optString("light")) } } }.orEmpty())
+                o.optJSONObject("colors")?.let { c -> c.keys().asSequence().associateWith { k -> c.optJSONObject(k).let { shade(it?.optString("dark")) to shade(it?.optString("light")) } } }.orEmpty(),
+                reminders(o.optJSONArray("reminders")))
         }.getOrNull()
     }
 }
