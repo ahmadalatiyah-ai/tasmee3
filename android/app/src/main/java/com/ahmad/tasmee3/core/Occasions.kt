@@ -43,6 +43,9 @@ object Notices {
         else -> "tasmee3://open?t=" + java.net.URLEncoder.encode(open, "UTF-8").replace("+", "%20")
     }
 
+    /** A night's notice comes this many minutes after maghrib, so it follows the adhan. */
+    const val AFTER_MAGHRIB = 5L
+
     /**
      * The coming notices, soonest first. With them the panel's own reminders.
      * An occasion is announced when it begins: at [maghrib] of the day before it.
@@ -58,14 +61,14 @@ object Notices {
             val n = Amal.hijri(day.plusDays(1), offset)
             fun at(min: Int) = day.atTime(min / 60, min % 60)
             val list = mutableListOf<Planned>()
-            if (prefs.occasions) for (o in all) if (o.kind != "amal" && o.m == n.m && o.d == n.d) list += Planned(maghrib(day), o.title, o.body)
-            if (prefs.amal) for (o in all) if (o.kind == "amal" && o.m == n.m && o.d == n.d) list += Planned(at(16 * 60), "الليلة " + o.title, o.body)
+            if (prefs.occasions) for (o in all) if (o.kind != "amal" && o.m == n.m && o.d == n.d) list += Planned(maghrib(day).plusMinutes(AFTER_MAGHRIB), o.title, o.body)
+            if (prefs.amal) for (o in all) if (o.kind == "amal" && o.m == n.m && o.d == n.d) list += Planned(maghrib(day).plusMinutes(AFTER_MAGHRIB), "الليلة " + o.title, o.body)
             if (prefs.daily) list += Planned(at(prefs.dailyTime), "دعاء يوم ${Today.days[day.dayOfWeek.value % 7]}", "اقرأه اليوم من حفظك، ولو مقطعاً منه.", "today.dua")
             if (prefs.extra) {
                 val w = day.dayOfWeek.value % 7 + 1
                 for (r in reminders) if (r.days.isEmpty() || w in r.days) {
                     if (i == 0 && r.unread && done(r.open, read)) continue
-                    list += Planned(at(r.time), r.title, r.body, r.open)
+                    list += Planned(r.after?.let { maghrib(day).plusMinutes(it.toLong()) } ?: at(r.time), r.title, r.body, r.open)
                 }
             }
             out += list.filter { it.at > now }

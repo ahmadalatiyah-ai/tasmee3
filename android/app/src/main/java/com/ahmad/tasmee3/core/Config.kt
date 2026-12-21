@@ -39,7 +39,8 @@ class Config(val v: Int, val notice: Notice?, val sections: List<Sections.Sectio
     /** Reminders the panel adds. */
     val reminders: List<Reminder> = emptyList()) {
     /** [time]: minutes after midnight; [days]: 1 = Sunday, empty = daily; [open]: what a tap opens. */
-    data class Reminder(val title: String, val body: String, val time: Int, val days: Set<Int>, val open: String?, val unread: Boolean)
+    /** [time]: minutes after midnight; [after]: minutes after maghrib of the day instead (a night's du'a). */
+    data class Reminder(val title: String, val body: String, val time: Int, val days: Set<Int>, val open: String?, val unread: Boolean, val after: Int? = null)
     /** [until]: milliseconds since 1970; after it the daily rotation is back. */
     data class HadithDay(val title: String, val until: Long?)
     /** What a setting is for a reader who has not chosen it; null leaves the app's own. [look]: 0 auto, 1 light, 2 dark. */
@@ -67,11 +68,11 @@ class Config(val v: Int, val notice: Notice?, val sections: List<Sections.Sectio
 
         private fun reminders(a: JSONArray?) = (0 until (a?.length() ?: 0)).mapNotNull { i ->
             val o = a!!.optJSONObject(i) ?: return@mapNotNull null
-            val title = o.optString("title"); val time = o.optInt("time", -1)
+            val title = o.optString("title"); val time = o.optInt("time", -1); val after = o.optInt("after", -1).takeIf { it in 0..180 }
             val d = o.optJSONArray("days")
-            if (title.isBlank() || time !in 0..1439) null
+            if (title.isBlank() || (after == null && time !in 0..1439)) null
             else Reminder(title, o.optString("body"), time, (0 until (d?.length() ?: 0)).map { d!!.optInt(it) }.toSet(),
-                o.optString("open").takeIf { it.isNotBlank() }, o.optBoolean("unread"))
+                o.optString("open").takeIf { it.isNotBlank() }, o.optBoolean("unread"), after)
         }
 
         private fun strings(a: JSONArray?) = (0 until (a?.length() ?: 0)).map { a!!.optString(it) }.toSet()

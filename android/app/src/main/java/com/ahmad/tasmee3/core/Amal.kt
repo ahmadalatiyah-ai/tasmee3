@@ -80,7 +80,7 @@ object Amal {
     fun day(all: List<AmalItem>, offset: Int, shift: Int = 0, now: LocalDateTime = LocalDateTime.now()): Day {
         val base = now.toLocalDate().plusDays(shift.toLong())
         val d = hijri(base, offset)
-        val n = hijri(if (now.hour < 4) base else base.plusDays(1), offset)
+        val n = hijri(if (Sun.beforeFajr(now.atZone(java.time.ZoneId.systemDefault()))) base else base.plusDays(1), offset)
         return Day(d, n,
             all.filter { it.k == "night" && it.m == n.m && it.n == n.d },
             all.filter { it.k == "day" && it.m == d.m && it.n == d.d },

@@ -111,7 +111,7 @@ enum Amal {
 
     static func day(_ shift: Int = 0, now: Date = Date()) -> Day {
         let cal = Calendar.current
-        let early = cal.component(.hour, from: now) < 4
+        let early = now < Sun.fajr(now, calendar: cal)
         // As the «اليوم» card names them: today, and the night still on before dawn or coming after.
         let base = cal.date(byAdding: .day, value: shift, to: now) ?? now
         let d = hijri(base)

@@ -45,8 +45,10 @@ enum Config {
     }
     struct Reminder: Decodable {
         let title: String; var body: String? = nil
-        /// Minutes after midnight.
-        let time: Int
+        /// Minutes after midnight (not given when `after` is).
+        var time: Int? = nil
+        /// Minutes after maghrib of that day: for a night's du'a, which begins at maghrib.
+        var after: Int? = nil
         var days: [Int]? = nil
         /// What a tap opens: "today.dua", "today.ziyara", "amal", "hadith" or a text's title.
         var open: String? = nil

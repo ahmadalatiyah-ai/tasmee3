@@ -27,20 +27,25 @@ class OccasionsTest {
         val own = Notices.plan(now, 10, all, Notices.Prefs(), 0, reminders = listOf(r))
         assertTrue(own.filter { it.title == "كميل" }.all { it.at.dayOfWeek == java.time.DayOfWeek.THURSDAY })
         assertTrue(own.any { it.title == "كميل" })
+        // A night's du'a comes after maghrib of its eve (Thursday evening is the night of Friday), five minutes after.
+        val eveR = com.ahmad.tasmee3.core.Config.Reminder("ليلة", "", 0, setOf(5), null, false, 5)
+        val after = Notices.plan(now, 10, all, Notices.Prefs(), 0, reminders = listOf(eveR)).first { it.title == "ليلة" }
+        assertEquals(java.time.DayOfWeek.THURSDAY, after.at.dayOfWeek)
+        assertEquals(java.time.LocalTime.of(18, 5), after.at.toLocalTime())
         val eve = birth.minusDays(1)
         val two = Notices.plan(now, 10, all, Notices.Prefs(), 0)
-        assertEquals(listOf(eve.atTime(8, 0), eve.atTime(18, 0)), two.filter { it.at.toLocalDate() == eve }.map { it.at })
+        assertEquals(listOf(eve.atTime(8, 0), eve.atTime(18, 5)), two.filter { it.at.toLocalDate() == eve }.map { it.at })
         assertTrue(two.none { it.title == joy.title && it.at.toLocalDate() == birth })
         // With the sun's maghrib for Kuwait: a little after five on the eve.
         val kw = java.time.ZoneId.of("Asia/Kuwait")
         val sun = Notices.plan(now, 10, all, Notices.Prefs(), 0) {
             LocalDateTime.ofInstant(java.time.Instant.ofEpochSecond(com.ahmad.tasmee3.core.Sun.maghrib(it.atTime(12, 0).atZone(kw).toEpochSecond(), 29.33, 47.98)!!), kw) }
         val at = sun.first { it.title == joy.title }.at
-        assertTrue(at.toLocalDate() == eve && at.toLocalTime() > java.time.LocalTime.of(17, 0) && at.toLocalTime() < java.time.LocalTime.of(17, 20))
+        assertTrue(at.toLocalDate() == eve && at.toLocalTime() > java.time.LocalTime.of(17, 0) && at.toLocalTime() < java.time.LocalTime.of(17, 25))
         assertTrue(two.groupBy { it.at.toLocalDate() }.all { it.value.size <= 2 })
         // The night's a'mal are announced the afternoon before, not on the day itself.
         val night = two.filter { it.title.startsWith("الليلة ") && it.at.toLocalDate() in birth..birth.plusDays(2) }
-        assertEquals(listOf(LocalDateTime.of(2026, 12, 23, 16, 0)), night.map { it.at })
+        assertEquals(listOf(LocalDateTime.of(2026, 12, 23, 18, 5)), night.map { it.at })
         // What has passed today is not set.
         assertTrue(Notices.plan(now.withHour(12), 1, all, Notices.Prefs(), 0).isEmpty())
     }
