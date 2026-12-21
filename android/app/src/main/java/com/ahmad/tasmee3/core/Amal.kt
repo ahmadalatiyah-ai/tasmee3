@@ -62,6 +62,11 @@ object Amal {
     /** Whether a day (or the night before it) has a'mal of its own. */
     fun hasItems(all: List<AmalItem>, m: Int, d: Int) = all.any { it.m == m && it.n == d && (it.k == "day" || it.k == "night") }
 
+    /** The ticks' keys of a month's own days and nights, up to day [through]. As Amal.monthKeys on iOS. */
+    fun monthKeys(all: List<AmalItem>, y: Int, m: Int, through: Int): List<String> = (1..maxOf(1, through)).flatMap { d ->
+        listOf("night", "day").flatMap { k -> all.filter { it.k == k && it.m == m && it.n == d }.indices.map { "${HDate(y, m, d).key}|$k|$it" } }
+    }
+
     class Day(val day: HDate, val night: HDate, val nightItems: List<AmalItem>, val dayItems: List<AmalItem>,
               val monthItems: List<AmalItem>, val sahar: List<AmalItem>) {
         val isEmpty get() = nightItems.isEmpty() && dayItems.isEmpty() && monthItems.isEmpty() && sahar.isEmpty()

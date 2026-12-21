@@ -216,5 +216,20 @@ private fun AmalCalendar(model: AppModel, start: Amal.HDate, onPick: (Amal.HDate
             }
         }
         Text("النقطة: يوم أو ليلة لها أعمال خاصة", color = Theme.sub, fontSize = 12.sp)
+        // How much of the month's own a'mal is ticked: the days gone by of this month, all of a past one.
+        val now = y == today.y && m == today.m
+        val keys = if (now || y < today.y || (y == today.y && m < today.m)) Amal.monthKeys(model.amal, y, m, if (now) today.d else Amal.length(y, m)) else emptyList()
+        if (keys.isNotEmpty()) {
+            val done = model.settings.amalDone.split("\n").toSet()
+            val n = keys.count { it in done }
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Theme.card).padding(14.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(6.dp)) {
+                Text(if (now) "التزامك في ${Amal.months[m - 1]} حتى اليوم" else "التزامك في ${Amal.months[m - 1]}", color = Theme.soft, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                    Bar(n.toFloat() / keys.size, Theme.raised, Modifier.weight(1f))
+                    Text("${arNum(n * 100 / keys.size)}٪", color = Theme.teal, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Text("${arNum(n)} من ${arNum(keys.size)} من أعمال الأيام والليالي", color = Theme.sub, fontSize = 12.sp)
+            }
+        }
     }
 }

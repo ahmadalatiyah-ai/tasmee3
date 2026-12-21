@@ -90,6 +90,16 @@ enum Amal {
         all.contains { $0.m == m && $0.n == d && ($0.k == "day" || $0.k == "night") }
     }
 
+    /// The ticks' keys of a month's own days and nights, up to day `through`.
+    static func monthKeys(y: Int, m: Int, through: Int) -> [String] {
+        (1...max(1, through)).flatMap { d -> [String] in
+            let date = HDate(y: y, m: m, d: d)
+            return ["night", "day"].flatMap { k in
+                all.filter { $0.k == k && $0.m == m && $0.n == d }.indices.map { "\(date.key)|\(k)|\($0)" }
+            }
+        }
+    }
+
     /// A day's a'mal, `shift` days from today: that day, and the night that comes after it
     /// (which, in the Hijri reckoning, belongs to the next day). Before dawn it is the night still on.
     struct Day {
@@ -299,7 +309,31 @@ struct AmalCalendar: View {
     let onPick: (Amal.HDate) -> Void
     @State private var y = 0
     @State private var m = 1
+    @AppStorage("amalDone") private var doneList = ""
     private let today = Amal.hijri(Date())
+
+    /// How much of the month's own a'mal is ticked: the days gone by of this month, all of a past one.
+    @ViewBuilder private var commitment: some View {
+        let now = (y, m) == (today.y, today.m)
+        let past = y < today.y || (y == today.y && m < today.m)
+        let keys = now || past ? Amal.monthKeys(y: y, m: m, through: now ? today.d : Amal.length(y: y, m: m)) : []
+        if !keys.isEmpty {
+            let done = Set(doneList.split(separator: "\n").map(String.init))
+            let n = keys.filter(done.contains).count
+            VStack(alignment: .leading, spacing: 6) {
+                Text(now ? "التزامك في \(Amal.months[m - 1]) حتى اليوم" : "التزامك في \(Amal.months[m - 1])")
+                    .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.soft)
+                HStack(spacing: 10) {
+                    ProgressView(value: Double(n), total: Double(keys.count)).tint(Theme.teal)
+                    Text("\(arNum(n * 100 / keys.count))٪").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.teal)
+                }
+                Text("\(arNum(n)) من \(arNum(keys.count)) من أعمال الأيام والليالي").font(.system(size: 12)).foregroundColor(Theme.sub)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14).background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
+            .accessibilityElement(children: .combine)
+        }
+    }
 
     var body: some View {
         ScrollView {
@@ -348,6 +382,7 @@ struct AmalCalendar: View {
                     }
                 }
                 Text("النقطة: يوم أو ليلة لها أعمال خاصة").font(.system(size: 12)).foregroundColor(Theme.sub)
+                commitment
             }
             .padding(20)
         }

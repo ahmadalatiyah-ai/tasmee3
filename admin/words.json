@@ -712,6 +712,14 @@
 "HadithView.swift"
 ],
 [
+"مطويّة",
+"HadithView.swift"
+],
+[
+"مفتوحة",
+"HadithView.swift"
+],
+[
 "من أقسام أختارها",
 "HadithView.swift"
 ],
@@ -1164,6 +1172,14 @@
 "RangeSheet.swift"
 ],
 [
+"امسح أخطائي",
+"RangeSheet.swift"
+],
+[
+"امسح أخطائي في هذا النص",
+"RangeSheet.swift"
+],
+[
 "بالأصفر",
 "RangeSheet.swift"
 ],
@@ -1182,6 +1198,10 @@
 [
 "من مقطع",
 "RangeSheet.swift"
+],
+[
+"الصفحة",
+"ReadingScreen.kt"
 ],
 [
 "أدوات",
@@ -1224,6 +1244,14 @@
 "ReadingView.swift"
 ],
 [
+"اعرض الآيات متتابعة",
+"ReadingView.swift"
+],
+[
+"اعرض صفحات المصحف",
+"ReadingView.swift"
+],
+[
 "اعرض كل مقطع وحده",
 "ReadingView.swift"
 ],
@@ -1237,6 +1265,10 @@
 ],
 [
 "اكشف الكلمة",
+"ReadingView.swift"
+],
+[
+"الرثاء والشعر",
 "ReadingView.swift"
 ],
 [
@@ -1285,10 +1317,6 @@
 ],
 [
 "مغلقة",
-"ReadingView.swift"
-],
-[
-"مفتوحة",
 "ReadingView.swift"
 ],
 [

@@ -53,7 +53,24 @@ struct Sections: Decodable {
     }
 
     /// The panel's sections (published/config), or those the app came with.
-    static var current: [Section] { Config.current?.sections ?? shipped }
+    static var current: [Section] { Config.current?.sections.map { merged($0, with: shipped) } ?? shipped }
+
+    /// The panel's sections, with what this build has that the panel's list doesn't know yet:
+    /// a new sub-section goes under the section of its name, a new section after the others.
+    static func merged(_ panel: [Section], with shipped: [Section]) -> [Section] {
+        let known = Set(panel.flatMap(\.cats))
+        var out = panel
+        for s in shipped {
+            let fresh = s.subs.filter { !$0.cats.contains(where: known.contains) }
+            if fresh.isEmpty { continue }
+            if let i = out.firstIndex(where: { $0.name == s.name }) {
+                out[i] = Section(name: out[i].name, today: out[i].today, subs: out[i].subs + fresh, hidden: out[i].hidden)
+            } else {
+                out.append(Section(name: s.name, today: s.today, subs: fresh))
+            }
+        }
+        return out
+    }
 
     /// The sections that have texts, with only their sub-sections that have texts, then a
     /// section for each other category, in the order the texts come.

@@ -186,6 +186,12 @@ struct ReadingView: View {
     @AppStorage(Pref.haptics) private var haptics = true
     @AppStorage(Pref.reveal) private var reveal = "word"
     @AppStorage(Pref.joined) private var joined = false
+    /// The Qur'an as the pages of the mushaf, line for line.
+    @AppStorage("quranPages") private var paged = false
+    @State private var pageWidth: CGFloat = 0
+    /// Poetry: a verse to a row, its two halves side by side where they fit.
+    private var isPoem: Bool { item.cat == "الرثاء والشعر" && hadith == nil }
+    private var asPages: Bool { paged && hadith == nil && item.marks != nil && Mushaf.ready }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -325,7 +331,15 @@ struct ReadingView: View {
                 .accessibilityLabel("رجوع")
                 TitleText(item.title, 18, ui: .bold)
                 Spacer(minLength: 0)
-                if hadith == nil {
+                if hadith == nil, item.marks != nil, Mushaf.ready {
+                    Button { paged.toggle() } label: {
+                        Image(systemName: paged ? "book.fill" : "book")
+                            .font(.system(size: 16, weight: .semibold)).foregroundColor(paged ? Theme.teal : Theme.soft)
+                            .frame(width: 44, height: 44).background(Circle().fill(Theme.raised))
+                    }
+                    .accessibilityLabel(paged ? "اعرض الآيات متتابعة" : "اعرض صفحات المصحف")
+                }
+                if hadith == nil, !asPages, !isPoem {
                     Button { withAnimation(.easeInOut(duration: 0.2)) { joined.toggle() } } label: {
                         Image(systemName: joined ? "text.justify.right" : "list.bullet")
                             .font(.system(size: 16, weight: .semibold)).foregroundColor(joined ? Theme.teal : Theme.soft)
@@ -425,7 +439,14 @@ struct ReadingView: View {
                         Text(verbatim: h.by).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.teal)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    if joined && hadith == nil {
+                    if asPages {
+                        ForEach(pages, id: \.0) { p in page(p.1, rows: p.2) }
+                    } else if isPoem {
+                        let segs = segments
+                        ForEach(Array(stride(from: 0, to: segs.count, by: 2)), id: \.self) { k in
+                            verse(segs[k], k + 1 < segs.count ? segs[k + 1] : nil)
+                        }
+                    } else if joined && hadith == nil {
                         ForEach(paragraphs, id: \.0) { p in paragraph(p.1) }
                     } else {
                         ForEach(segments, id: \.0) { seg in
@@ -454,8 +475,9 @@ struct ReadingView: View {
             .background {
                 GeometryReader { g in
                     Color.clear
-                        .onAppear { tracker.viewportHeight = g.size.height }
+                        .onAppear { tracker.viewportHeight = g.size.height; pageWidth = g.size.width }
                         .onChange(of: g.size.height) { h in tracker.viewportHeight = h }
+                        .onChange(of: g.size.width) { w in pageWidth = w }
                 }
             }
             .onPreferenceChange(CursorFrameKey.self) { f in tracker.cursorFrame = f }
@@ -466,6 +488,9 @@ struct ReadingView: View {
             }
             // (Lines joined or apart: the screen stays where the cursor is.)
             .onChange(of: joined) { _ in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { jump(to: session.cursor, proxy: proxy) }
+            }
+            .onChange(of: paged) { _ in
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { jump(to: session.cursor, proxy: proxy) }
             }
             .onAppear {
@@ -499,6 +524,93 @@ struct ReadingView: View {
             words += ids.count
         }
         return out
+    }
+
+    // MARK: pages of the mushaf
+
+    /// A row of a page: a surah's name, its basmala, or a line of the mushaf (word ids, and an
+    /// ayah's number as its negative where the ayah ends).
+    private struct PageRow: Identifiable {
+        let id: String
+        var head = ""
+        var basmala = false
+        var ids: [Int] = []
+        var items: [Int] = []
+    }
+
+    /// The words as the mushaf's pages and lines. A surah's name and basmala go on the page of
+    /// the ayah after them.
+    private var pages: [(String, Int, [PageRow])] {
+        let surahs = Catalog.quran().prefix(114).map(\.title)
+        var out: [(String, Int, [PageRow])] = []
+        // Each line's surah: the one named at or before it (a juz' names them; a surah is itself).
+        // By line, not by what is loaded: a range may leave out the line that carries the name.
+        var named = (surahs.firstIndex(of: item.title) ?? 0) + 1
+        let surahOf: [Int] = item.lines.indices.map { i in
+            if let h = item.heads, i < h.count, !h[i].isEmpty, let k = surahs.firstIndex(of: h[i]) { named = k + 1 }
+            return named
+        }
+        var waiting: [PageRow] = [], line = -1
+        for (key, ids) in segments {
+            let si = ids.first.map { session.words[$0].seg } ?? -1
+            let mark = item.marks.flatMap { si >= 0 && si < $0.count ? $0[si] : nil } ?? 0
+            let head = item.heads.flatMap { si >= 0 && si < $0.count ? $0[si] : nil } ?? ""
+            let surah = si >= 0 && si < surahOf.count ? surahOf[si] : named
+            if !head.isEmpty { waiting.append(PageRow(id: "h·" + key, head: head)) }
+            if mark == 0 { waiting.append(PageRow(id: "b·" + key, basmala: true, ids: ids)); continue }
+            let shown = ids.filter { !session.words[$0].glue }
+            let places = Mushaf.places(surah: surah, ayah: mark, count: shown.count) ?? Array(repeating: max(line, (out.last?.1 ?? 1) * 16), count: shown.count)
+            for (k, id) in shown.enumerated() {
+                let at = places[k]
+                if out.isEmpty || out[out.count - 1].1 != at / 16 { out.append(("pg·\(at / 16)", at / 16, [])); line = -1 }
+                if !waiting.isEmpty { out[out.count - 1].2 += waiting; waiting = []; line = -1 }
+                if at != line { out[out.count - 1].2.append(PageRow(id: "l·\(at)·\(id)")); line = at }
+                let r = out[out.count - 1].2.count - 1
+                out[out.count - 1].2[r].ids.append(id)
+                out[out.count - 1].2[r].items.append(id)
+                // The words written together with this one go with it.
+                var j = id + 1
+                while j < session.words.count, session.words[j].glue { out[out.count - 1].2[r].ids.append(j); j += 1 }
+            }
+            if let r = out.last?.2.indices.last { out[out.count - 1].2[r].items.append(-mark) }
+        }
+        return out
+    }
+
+    /// A page: its lines one under another, each across the whole width as the mushaf sets them,
+    /// and the page's number under them.
+    private func page(_ number: Int, rows: [PageRow]) -> some View {
+        // A size at which a line of the mushaf fits the width; a line still too wide is drawn smaller.
+        let size = max(11, min(fontSize, (pageWidth - 36) / 17.5))
+        return VStack(spacing: 2) {
+            ForEach(rows) { row in
+                if !row.head.isEmpty { SurahHead(title: row.head).padding(.vertical, 4) }
+                else if row.basmala { basmala(row.ids) }
+                else {
+                    ViewThatFits(in: .horizontal) {
+                        ForEach([1, 0.86, 0.72, 0.6], id: \.self) { k in pageLine(row, size: size * k) }
+                    }
+                }
+            }
+            Text(arNum(number)).font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.sub)
+                .padding(.top, 8).accessibilityLabel("الصفحة \(arNum(number))")
+            Rectangle().fill(Theme.line).frame(height: 1).padding(.top, 4)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    /// A line of the mushaf: its words spread from edge to edge. The few words of a line cut
+    /// short (where the part read begins or ends) stay together in the middle.
+    private func pageLine(_ row: PageRow, size: CGFloat) -> some View {
+        let spread = row.items.count > 4
+        return HStack(spacing: spread ? 0 : 7) {
+            ForEach(Array(row.items.enumerated()), id: \.element) { k, it in
+                if k > 0, spread { Spacer(minLength: 3) }
+                if it < 0 { AyahMark(n: -it, size: size) } else { wordView(it, size: size).id(it) }
+            }
+        }
+        .frame(maxWidth: spread ? .infinity : nil)
+        .fixedSize(horizontal: !spread, vertical: false)
     }
 
     /// The basmala at the head of a surah (not al-Fatiha's, which is its first ayah, numbered).
@@ -553,6 +665,41 @@ struct ReadingView: View {
         }
     }
 
+    /// A verse: its first half at the leading edge and its second at the trailing one, on one
+    /// row where the screen is wide enough, else the second under the first.
+    private func verse(_ a: (String, [Int]), _ b: (String, [Int])?) -> some View {
+        let si = a.1.first.map { session.words[$0].seg } ?? -1
+        let note = item.notes.flatMap { si >= 0 && si < $0.count ? $0[si] : nil } ?? ""
+        func half(_ h: (String, [Int]), wraps: Bool) -> some View {
+            Group {
+                if wraps {
+                    FlowLayout(spacing: 7, lineSpacing: 2) { ForEach(h.1.filter { !session.words[$0].glue }, id: \.self) { wordView($0).id($0) } }
+                } else {
+                    HStack(spacing: 7) { ForEach(h.1.filter { !session.words[$0].glue }, id: \.self) { wordView($0).id($0) } }
+                        .fixedSize()
+                }
+            }
+            .id(h.0)
+        }
+        return VStack(spacing: 12) {
+            if !note.isEmpty { LineNote(text: note) }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 0) {
+                    half(a, wraps: false)
+                    Spacer(minLength: 36)
+                    if let b { half(b, wraps: false) }
+                }
+                VStack(spacing: 0) {
+                    half(a, wraps: true).frame(maxWidth: .infinity, alignment: .leading)
+                    if let b { half(b, wraps: true).frame(maxWidth: .infinity, alignment: .trailing).padding(.leading, 44) }
+                }
+            }
+            .frame(maxWidth: 640)
+            .frame(maxWidth: .infinity)
+        }
+        .padding(.bottom, 4)
+    }
+
     private func segment(_ ids: [Int]) -> some View {
         let si = ids.first.map { session.words[$0].seg } ?? -1
         let mark = item.marks.flatMap { si >= 0 && si < $0.count ? $0[si] : nil } ?? 0
@@ -576,7 +723,7 @@ struct ReadingView: View {
         }
     }
 
-    private func wordView(_ i: Int) -> some View {
+    private func wordView(_ i: Int, size: CGFloat? = nil) -> some View {
         var w = session.words[i]
         // A word written together with this one on screen: shown as one, covered until both
         // are read, and marked as the next word while either is.
@@ -594,7 +741,7 @@ struct ReadingView: View {
         let hold = holdSeg == w.seg && !w.prior && !w.revealed
         return WordView(word: w, isCursor: cursor, hint: hint, peek: peek,
                         weak: highlightWeak && weakSet.contains(w.gid), chronic: highlightWeak && chronicSet.contains(w.gid),
-                        size: fontSize, tashkeel: tashkeel, hold: hold, quranFont: quranFont, noColor: noColor)
+                        size: size ?? fontSize, tashkeel: tashkeel, hold: hold, quranFont: quranFont, noColor: noColor)
             .equatable()
             .contentShape(Rectangle())
             .contextMenu {
@@ -610,7 +757,9 @@ struct ReadingView: View {
     /// word far away has no view yet to scroll to: first to the part that holds it, then to it.
     private func jump(to c: Int, proxy: ScrollViewProxy) {
         let w = onScreen(c)
-        let part = joined && hadith == nil
+        let part = asPages
+            ? pages.first { $0.2.contains { $0.ids.contains(w) } }?.0
+            : joined && hadith == nil && !isPoem
             ? paragraphs.first { $0.1.contains { $0.contains(w) } }?.0
             : segments.first { $0.1.contains(w) }?.0
         // (The text stays lit while it moves: dimmed and lit again, it was seen to blink.)

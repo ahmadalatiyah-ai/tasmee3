@@ -449,6 +449,9 @@ private struct DoorsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
 
+    /// The groups folded away under their headings, a line each.
+    @AppStorage("foldedDoors") private var foldedList = ""
+    private var folded: Set<String> { Set(foldedList.split(separator: "\n").map(String.init)) }
     private struct Groups: Decodable { let groups: [Config.Doors.Group] }
     private static let shipped: [Config.Doors.Group] = Bundle.main.url(forResource: "hadithGroups", withExtension: "json")
         .flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode(Groups.self, from: $0) }?.groups ?? []
@@ -490,10 +493,25 @@ private struct DoorsSheet: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(sections, id: \.0) { name, doors in
-                        Text(name).font(.system(size: 14, weight: .bold)).foregroundColor(Theme.teal)
-                            .padding(.top, 16).padding(.bottom, 4)
-                            .accessibilityAddTraits(.isHeader)
-                        ForEach(doors, id: \.0) { door, n in
+                        // Folded only while not searching: a search shows every door it finds.
+                        let shut = query.isEmpty && folded.contains(name)
+                        Button {
+                            var f = folded
+                            if f.remove(name) == nil { f.insert(name) }
+                            withAnimation(.easeInOut(duration: 0.2)) { foldedList = f.sorted().joined(separator: "\n") }
+                        } label: {
+                            HStack {
+                                Text(name).font(.system(size: 14, weight: .bold)).foregroundColor(Theme.teal)
+                                Spacer()
+                                Image(systemName: "chevron.down").font(.system(size: 12, weight: .bold)).foregroundColor(Theme.teal)
+                                    .rotationEffect(.degrees(shut ? 90 : 0))
+                            }
+                            .frame(minHeight: 44).contentShape(Rectangle())
+                        }
+                        .padding(.top, 8)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityValue(shut ? "مطويّة" : "مفتوحة")
+                        ForEach(shut ? [] : doors, id: \.0) { door, n in
                             Button { onPick(door); dismiss() } label: {
                                 HStack {
                                     Text(door).font(.system(size: 16.5)).foregroundColor(Theme.ink)

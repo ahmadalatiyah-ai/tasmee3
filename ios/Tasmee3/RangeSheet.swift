@@ -42,6 +42,7 @@ struct RangeSheet: View {
     }
 
     var body: some View {
+        ScrollView {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
                 Text("النطاق والتقدم").font(.system(size: 20, weight: .bold))
@@ -126,9 +127,9 @@ struct RangeSheet: View {
                 outline("النص كاملاً") { onFull(); dismiss() }
                 outline("مسح التقدم", danger: true) { confirmClear = true }
             }
-            Spacer(minLength: 0)
         }
         .padding(20)
+        }
         .foregroundColor(Theme.ink)
         .readable()
         .background(Theme.sheet.ignoresSafeArea())

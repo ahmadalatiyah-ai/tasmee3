@@ -1,0 +1,41 @@
+package com.ahmad.tasmee3.core
+
+import org.json.JSONObject
+
+/**
+ * Where each word of the Qur'an sits in the Madina mushaf (604 pages of 15 lines), from
+ * mushaf.json. A place is `page * 16 + line`. The same as ios/Tasmee3/Mushaf.swift.
+ */
+class Mushaf(json: String) {
+    private val file = JSONObject(json)
+    private val ayat = file.getJSONArray("ayat")
+    private val runs = file.getJSONArray("runs")
+    /** Per surah, once asked for: the place of each of its words, and where each ayah starts in them. */
+    private val kept = HashMap<Int, Pair<IntArray, IntArray>>()
+
+    private fun surah(s: Int): Pair<IntArray, IntArray>? {
+        if (s < 1 || s > runs.length() || s > ayat.length()) return null
+        return kept.getOrPut(s) {
+            val r = runs.getJSONArray(s - 1)
+            val places = ArrayList<Int>()
+            for (i in 0 until r.length() - 1 step 2) repeat(r.getInt(i + 1)) { places += r.getInt(i) }
+            val a = ayat.getJSONArray(s - 1)
+            val starts = IntArray(a.length() + 1)
+            for (i in 0 until a.length()) starts[i + 1] = starts[i] + a.getInt(i)
+            places.toIntArray() to starts
+        }
+    }
+
+    /**
+     * The places of the [count] words the app shows for ayah [a] of surah [s]. Where the app
+     * splits an ayah into one word more or fewer than the mushaf's count, they are spread over it.
+     */
+    fun places(s: Int, a: Int, count: Int): List<Int>? {
+        val (places, starts) = surah(s) ?: return null
+        if (count <= 0 || a < 1 || a >= starts.size) return null
+        val from = starts[a - 1]
+        val n = starts[a] - from
+        if (n <= 0 || from + n > places.size) return null
+        return List(count) { places[from + minOf(n - 1, it * n / count)] }
+    }
+}
