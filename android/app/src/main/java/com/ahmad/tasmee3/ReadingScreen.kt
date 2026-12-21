@@ -147,7 +147,7 @@ fun ReadingScreen(model: AppModel, item: TextItem) {
                 Icon(painterResource(R.drawable.ic_quran), if (set.quranPages) "اعرض الآيات متتابعة" else "اعرض صفحات المصحف",
                     tint = if (set.quranPages) Theme.teal else Theme.soft, modifier = Modifier.size(20.dp))
             }
-            if (model.hadith == null && !paged && item.cat != POEMS) RoundButton(if (set.joined) Icons.Filled.Menu else Icons.AutoMirrored.Filled.List,
+            if (model.hadith == null && !paged && !item.cat.isPoem()) RoundButton(if (set.joined) Icons.Filled.Menu else Icons.AutoMirrored.Filled.List,
                 if (set.joined) "اعرض كل مقطع وحده" else "اجعل الأسطر متصلة") { set.joined = !set.joined }
             Box {
                 RoundButton(Icons.Filled.MoreVert, "خيارات") { menu = true }
@@ -253,7 +253,7 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
     }
     // «الأسطر متصلة»: segments run on in one paragraph, broken only where a segment has a note
     // or a surah begins, and every so often in a long text so it is still laid out a part at a time.
-    val poem = item.cat == POEMS && model.hadith == null
+    val poem = item.cat.isPoem() && model.hadith == null
     val joined = set.joined && model.hadith == null && !poem
     val rows: List<List<IntRange>> = remember(segments, joined) {
         if (poem) segments.chunked(2) else if (!joined) segments.map { listOf(it) } else {
@@ -532,7 +532,7 @@ private class PageRow(val head: String = "", val basmala: IntRange? = null, val 
 }
 /** What the list was, for the next one to open at the same place. */
 private class ListPlace { var list: LazyListState? = null; var segments: Any? = null; var top: (Int) -> Int = { -1 }; var followed = -1; var shown = false }
-const val POEMS = "الرثاء والشعر"
+fun String.isPoem() = this == "الرثاء والشعر" || this == "الشعر الشعبي"
 
 /**
  * A verse, in its poem's one shape: its halves facing each other at the two edges ([side]),

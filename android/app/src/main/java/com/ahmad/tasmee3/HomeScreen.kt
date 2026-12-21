@@ -401,7 +401,7 @@ private fun TodayCard(model: AppModel, kind: String) {
     val items = Today.items(kind, model.texts, hide = model.config?.todayHide.orEmpty(), extra = model.config?.todayExtra.orEmpty(), hm = amal.day.m, hd = amal.day.d)
     val noAmal = model.off("amal")
     var showAmal by remember { mutableStateOf(false) }
-    if (showAmal) AmalSheet(model) { showAmal = false }
+    if (showAmal || model.amalAsked) AmalSheet(model) { showAmal = false; model.amalAsked = false }
     if (items.isEmpty() && (noAmal || amal.isEmpty)) return
     Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 12.dp).fillMaxWidth().tourTarget(model, "today")
         .clip(RoundedCornerShape(18.dp)).background(Theme.card).border(1.dp, Theme.line, RoundedCornerShape(18.dp))

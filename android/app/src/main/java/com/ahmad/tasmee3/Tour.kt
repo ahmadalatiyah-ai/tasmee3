@@ -183,7 +183,6 @@ fun rememberNoticesSwitch(model: AppModel, done: (Boolean) -> Unit): () -> Unit 
 }
 
 const val NOTICES_REFUSED = "الإشعارات غير مسموحة لهذا التطبيق. يمكنك السماح بها من إعدادات الجهاز ثم تشغيلها من إعدادات التطبيق."
-val noticeCounts = listOf(1 to "إشعار واحد", 2 to "إشعاران", 3 to "ثلاثة")
 
 /** After the home tour: what the notices are, and the choice to have them, before the phone asks. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -197,7 +196,6 @@ private fun NoticesOffer(model: AppModel, onDone: () -> Unit) {
             Text("هل تريد أن يذكّرك التطبيق؟", fontSize = 21.sp, fontWeight = FontWeight.Bold)
             Text("يذكّرك بدعاء اليوم، وبمناسبات أهل البيت عليهم السلام، وبليالي الأعمال قبل حلولها. تختار ما تشاء منها وتوقفها متى شئت من الإعدادات.",
                 color = Theme.soft, fontSize = 15.sp, lineHeight = 23.sp)
-            Section("أكثر ما يصلك في اليوم") { Segments(noticeCounts, model.settings.notifyMax) { model.settings.notifyMax = it } }
             if (refused) Text(NOTICES_REFUSED, color = Theme.orange, fontSize = 13.sp, lineHeight = 19.sp)
             BigButton("فعّل الإشعارات", Look.TEAL, Modifier.fillMaxWidth(), onClick = turnOn)
             Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onDone), Alignment.Center) {

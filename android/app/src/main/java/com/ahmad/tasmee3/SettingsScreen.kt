@@ -174,10 +174,7 @@ fun SettingsScreen(model: AppModel) {
                         }
                     }
                 }
-                if (set.notifyOn && !refused) {
-                    Text("أكثر ما يصلك في اليوم", color = Theme.sub, fontSize = 12.5.sp)
-                    Segments(noticeCounts, set.notifyMax) { set.notifyMax = it }
-                }
+                if (set.notifyOn && !refused) Card { ToggleRow("تذكيرات أخرى", "الأدعية والزيارات والسور في أوقاتها", set.notifyExtra) { set.notifyExtra = it } }
                 Card { ToggleRow("مظاهر المناسبات", "بطاقة في الصفحة الرئيسية يوم المناسبة، ومظهر داكن في أيام الحزن", set.occasionThemes) { set.occasionThemes = it } }
                 if (timing) TimeDialog(set.notifyDailyTime, onPick = { set.notifyDailyTime = it }) { timing = false }
             }

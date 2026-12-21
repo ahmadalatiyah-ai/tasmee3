@@ -198,7 +198,7 @@ struct ReadingView: View {
     /// its widest verse fits so, else every verse's second half under its first.
     @State private var poemSide = false
     /// Poetry: a verse to a row, its two halves side by side where they fit.
-    private var isPoem: Bool { item.cat == "الرثاء والشعر" && hadith == nil }
+    private var isPoem: Bool { (item.cat == "الرثاء والشعر" || item.cat == "الشعر الشعبي") && hadith == nil }
     private var asPages: Bool { paged && hadith == nil && item.marks != nil && Mushaf.ready }
 
     var body: some View {

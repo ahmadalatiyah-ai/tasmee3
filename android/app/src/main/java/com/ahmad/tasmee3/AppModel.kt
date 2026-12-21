@@ -367,6 +367,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun open(t: TextItem) {
+        settings.markOpened(t.title, "cat:" + t.cat)
         speech.stop()
         leftBeside()
         hadith = null
@@ -442,11 +443,19 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     /** From a widget: a text by its title, or the narrations. Kept until the texts are loaded. */
     var link: android.net.Uri? = null
+    /** A tap on a reminder of the a'mal: the home screen opens their sheet. */
+    var amalAsked by mutableStateOf(false)
+
     fun follow(uri: android.net.Uri? = link) {
         link = uri
         if (uri?.scheme != "tasmee3" || texts.isEmpty()) return
         link = null
-        if (uri.host == "hadith") { if (!off("hadith")) { if (screen != Screen.HOME) { if (reading) leave(); close() }; inHadith = true } }
+        if (uri.host == "amal") { if (!off("amal")) { if (screen != Screen.HOME) { if (reading) leave(); close() }; inHadith = false; amalAsked = true } }
+        else if (uri.host == "today") {
+            val k = if (uri.getQueryParameter("k") == "ziyara") "ziyarat" else "duas"
+            com.ahmad.tasmee3.core.Today.items(k, texts).firstOrNull()?.second?.let { if (over != null) close(); inHadith = false; open(it) }
+        }
+        else if (uri.host == "hadith") { if (!off("hadith")) { if (screen != Screen.HOME) { if (reading) leave(); close() }; inHadith = true } }
         else texts.firstOrNull { it.title == uri.getQueryParameter("t") }?.let {
             if (over != null) close()
             inHadith = false

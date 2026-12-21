@@ -69,7 +69,7 @@ struct SettingsView: View {
     @AppStorage(Notices.amalKey) private var notifyAmal = true
     @AppStorage(Notices.dailyKey) private var notifyDaily = true
     @AppStorage(Notices.dailyTimeKey) private var notifyTime = 8 * 60
-    @AppStorage(Notices.maxKey) private var notifyMax = 2
+    @AppStorage(Notices.extraKey) private var notifyExtra = true
     @AppStorage(Occasions.themesKey) private var themes = true
     @AppStorage(Tour.homeKey) private var tourHome = true
     @AppStorage(Tour.readingKey) private var tourReading = true
@@ -209,16 +209,7 @@ struct SettingsView: View {
                                         .padding(.horizontal, 16).frame(minHeight: 56)
                                 }
                                 divider
-                                VStack(alignment: .leading, spacing: 8) {
-                                    Text("أكثر ما يصلك في اليوم").font(.system(size: 15))
-                                    HStack(spacing: 6) {
-                                        ForEach(1...3, id: \.self) { n in
-                                            segButton(n == 1 ? "إشعار واحد" : n == 2 ? "إشعاران" : "ثلاثة", on: notifyMax == n) { notifyMax = n }
-                                        }
-                                    }
-                                    .padding(4).background(RoundedRectangle(cornerRadius: 14).fill(Theme.box))
-                                }
-                                .padding(16)
+                                toggle("تذكيرات أخرى", "الأدعية والزيارات والسور في أوقاتها", $notifyExtra)
                             }
                             divider
                             toggle("مظاهر المناسبات", "بطاقة في الصفحة الرئيسية يوم المناسبة، ومظهر داكن في أيام الحزن", $themes)
