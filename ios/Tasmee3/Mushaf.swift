@@ -30,4 +30,16 @@ enum Mushaf {
     }
 
     static var ready: Bool { file != nil }
+
+    private struct Glyphs: Decodable { let s: [[String]] }
+    private static let glyphFile: Glyphs? = Bundle.main.url(forResource: "mushafGlyphs", withExtension: "json")
+        .flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode(Glyphs.self, from: $0) }
+
+    /// The glyphs of ayah `a` of surah `s` in its page's font: one for each of its words, then the
+    /// sign that ends it. Nil unless the app shows the ayah in as many words as the mushaf counts.
+    static func glyphs(surah s: Int, ayah a: Int, count: Int) -> [String]? {
+        guard let f = glyphFile, s >= 1, s <= f.s.count, a >= 1, a <= f.s[s - 1].count else { return nil }
+        let g = f.s[s - 1][a - 1].split(separator: "|").map(String.init)
+        return g.count == count + 1 ? g : nil
+    }
 }

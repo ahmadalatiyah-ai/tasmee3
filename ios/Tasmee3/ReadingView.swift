@@ -16,14 +16,18 @@ struct WordView: View, Equatable {
     var hold = false
     /// Colour of the uncovered word, when it isn't the usual one for its state.
     var tint: Color? = nil
+    /// In the mushaf's pages: the word as its page's font draws it, and that font's name.
+    var glyph: String? = nil
+    var glyphFont = ""
 
     /// Height every word takes on screen, hidden or shown, so lines don't jump when a
     /// box turns into text.
-    private var wordHeight: CGFloat { (size * 1.7).rounded() }
+    private var wordHeight: CGFloat { (size * (glyph == nil ? 1.7 : 1.6)).rounded() }
     private var textSize: CGFloat { size }
     /// The Qur'an's font (`Pref.quranFont`).
     var quranFont = "khatt"
     private var shownText: String {
+        if let glyph { return glyph }
         let s = word.display(amiri: quranFont == "amiri")
         return tashkeel ? s : AR.stripDiacritics(s)
     }
@@ -90,7 +94,7 @@ struct WordView: View, Equatable {
     /// over it and never takes part in layout, so uncovering a word cannot move anything.
     private var wordBody: some View {
         Text(verbatim: shownText)
-            .font(word.shown.isEmpty ? Theme.text(textSize) : Theme.quran(textSize, font: quranFont))
+            .font(glyph != nil ? .custom(glyphFont, size: textSize) : word.shown.isEmpty ? Theme.text(textSize) : Theme.quran(textSize, font: quranFont))
             .underline(noColor && !stateName.isEmpty)
             .lineLimit(1)
             .fixedSize()
@@ -123,7 +127,7 @@ struct WordView: View, Equatable {
                 }
             }
             .animation(.easeOut(duration: 0.18), value: covered)
-        .padding(.horizontal, 2)
+        .padding(.horizontal, glyph == nil ? 2 : 0)
         .overlay(alignment: .bottom) {
             RoundedRectangle(cornerRadius: 1.5)
                 .fill(isCursor && !covered && !peek ? Theme.teal : Color.clear)
@@ -183,6 +187,7 @@ struct ReadingView: View {
     @State private var pinchFrom: Double?
     @AppStorage(Pref.tashkeel) private var tashkeel = true
     @AppStorage(Pref.quranFont) private var quranFont = "khatt"
+    @ObservedObject private var fonts = MushafFonts.shared
     @AppStorage(Pref.haptics) private var haptics = true
     @AppStorage(Pref.reveal) private var reveal = "word"
     @AppStorage(Pref.joined) private var joined = false
@@ -547,6 +552,9 @@ struct ReadingView: View {
         var items: [Int] = []
         /// The row that closes a page: its number.
         var number = 0
+        /// A line's page, and its items' glyphs in that page's font ("" where there is none).
+        var page = 0
+        var codes: [String] = []
     }
 
     /// The words as the mushaf's pages and lines. A surah's name and basmala go on the page of
@@ -572,19 +580,24 @@ struct ReadingView: View {
             if mark == 0 { waiting.append(PageRow(id: "b·" + key, basmala: true, ids: ids)); continue }
             let shown = ids.filter { !session.words[$0].glue }
             let places = Mushaf.places(surah: surah, ayah: mark, count: shown.count) ?? Array(repeating: max(line, (out.last?.1 ?? 1) * 16), count: shown.count)
+            let glyphs = Mushaf.glyphs(surah: surah, ayah: mark, count: shown.count)
             for (k, id) in shown.enumerated() {
                 let at = places[k]
                 if out.isEmpty || out[out.count - 1].1 != at / 16 { out.append(("pg·\(at / 16)", at / 16, [])); line = -1 }
                 if !waiting.isEmpty { out[out.count - 1].2 += waiting; waiting = []; line = -1 }
-                if at != line { out[out.count - 1].2.append(PageRow(id: "l·\(at)·\(id)")); line = at }
+                if at != line { out[out.count - 1].2.append(PageRow(id: "l·\(at)·\(id)", page: at / 16)); line = at }
                 let r = out[out.count - 1].2.count - 1
                 out[out.count - 1].2[r].ids.append(id)
                 out[out.count - 1].2[r].items.append(id)
+                out[out.count - 1].2[r].codes.append(glyphs?[k] ?? "")
                 // The words written together with this one go with it.
                 var j = id + 1
                 while j < session.words.count, session.words[j].glue { out[out.count - 1].2[r].ids.append(j); j += 1 }
             }
-            if let r = out.last?.2.indices.last { out[out.count - 1].2[r].items.append(-mark) }
+            if let r = out.last?.2.indices.last {
+                out[out.count - 1].2[r].items.append(-mark)
+                out[out.count - 1].2[r].codes.append(glyphs?.last ?? "")
+            }
         }
         return out
     }
@@ -607,7 +620,27 @@ struct ReadingView: View {
             .frame(maxWidth: .infinity).padding(.bottom, 10)
         } else if !row.head.isEmpty { SurahHead(title: row.head, framed: true).padding(.vertical, 4) }
         else if row.basmala { basmala(row.ids, size: size * 1.05) }
-        else { pageLine(row, size: size * fit(row, size: size)).frame(maxWidth: .infinity) }
+        else if fonts.ready.contains(row.page), !row.codes.contains("") {
+            // In the page's own font every full line is as wide as every other (14.5 times the
+            // size): the size that makes that the width of the screen. A short line stays in the middle.
+            glyphLine(row, size: (pageWidth - 36) / 14.6).frame(maxWidth: .infinity)
+        }
+        else { pageLine(row, size: size * fit(row, size: size)).frame(maxWidth: .infinity).onAppear { fonts.want(row.page) } }
+    }
+
+    /// A line in its page's font, as printed: the words one against the next, each ayah's sign after it.
+    private func glyphLine(_ row: PageRow, size: CGFloat) -> some View {
+        let font = MushafFonts.name(row.page)
+        return HStack(spacing: 0) {
+            ForEach(Array(row.items.enumerated()), id: \.element) { k, it in
+                if it < 0 {
+                    Text(verbatim: row.codes[k]).font(.custom(font, size: size)).foregroundColor(Theme.ink)
+                        .fixedSize().frame(height: (size * 1.6).rounded())
+                        .accessibilityLabel("آية \(arNum(-it))")
+                } else { wordView(it, size: size, glyph: row.codes[k], glyphFont: font).id(it) }
+            }
+        }
+        .fixedSize()
     }
 
     /// How much smaller a line must be drawn to fit the width: measured once, not tried on screen.
@@ -751,7 +784,7 @@ struct ReadingView: View {
         }
     }
 
-    private func wordView(_ i: Int, size: CGFloat? = nil) -> some View {
+    private func wordView(_ i: Int, size: CGFloat? = nil, glyph: String? = nil, glyphFont: String = "") -> some View {
         var w = session.words[i]
         // A word written together with this one on screen: shown as one, covered until both
         // are read, and marked as the next word while either is.
@@ -769,7 +802,7 @@ struct ReadingView: View {
         let hold = holdSeg == w.seg && !w.prior && !w.revealed
         return WordView(word: w, isCursor: cursor, hint: hint, peek: peek,
                         weak: highlightWeak && weakSet.contains(w.gid), chronic: highlightWeak && chronicSet.contains(w.gid),
-                        size: size ?? fontSize, tashkeel: tashkeel, hold: hold, quranFont: quranFont, noColor: noColor)
+                        size: size ?? fontSize, tashkeel: tashkeel, hold: hold, glyph: glyph, glyphFont: glyphFont, quranFont: quranFont, noColor: noColor)
             .equatable()
             .contentShape(Rectangle())
             .contextMenu {
