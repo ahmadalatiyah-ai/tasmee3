@@ -879,6 +879,61 @@ function doorsCard(c) {
       } }, "انشر الأبواب")));
 }
 
+// The reminders offered ready: [name of the notice, what a tap opens, minutes, weekdays (1 = Sunday, none = daily), skipped once read].
+const REMINDERS = [
+  ["دعاء اليوم", "today.dua", 480, [], true], ["زيارة اليوم", "today.ziyara", 540, [], true],
+  ["أعمال اليوم والليلة", "amal", 960, [], false],
+  ["دعاء كميل ليلة الجمعة", "دعاء كميل بن زياد", 1200, [5], true], ["دعاء الندبة صباح الجمعة", "دعاء الندبة", 420, [6], true],
+  ["دعاء التوسل ليلة الأربعاء", "دعاء التوسل", 1200, [3], true], ["حديث الكساء", "دعاء الكِساء", 1080, [5], true],
+  ["دعاء العهد", "دعاء العهد", 330, [], true], ["دعاء الصباح", "دعاء الصباح", 360, [], true],
+  ["زيارة عاشوراء", "زيارة عاشوراء", 1260, [], true], ["سورة يس", "سورة يس", 345, [], true],
+  ["سورة الكهف يوم الجمعة", "سورة الكهف", 600, [6], true], ["سورة الواقعة", "سورة الواقعة", 1320, [], true],
+  ["سورة الملك قبل النوم", "سورة الملك", 1350, [], true], ["رواية اليوم", "hadith", 720, [], true],
+  ["راجع ما حفظت", "", 1230, [], false],
+];
+const WEEK = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+function remindersCard(c) {
+  const have = c.reminders ?? [], clock = (m) => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+  const rows = [];
+  const row = (r, on, custom) => {
+    const box = h("input", { type: "checkbox", checked: on });
+    const title = h("input.grow", { value: r.title ?? "", placeholder: "نص الإشعار" });
+    const body = h("input.grow", { value: r.body ?? "", placeholder: "سطر ثانٍ (اختياري)" });
+    const open = h("input", { value: r.open ?? "", placeholder: "اسم النص الذي يفتحه", style: "width:12rem" });
+    const time = h("input", { type: "time", value: clock(r.time ?? 480), style: "width:7rem" });
+    const day = h("select", { style: "width:auto" }, ...["كل يوم", ...WEEK].map((t, i) => h("option", { value: String(i), selected: String((r.days ?? [])[0] ?? 0) === String(i) }, t)));
+    const unread = h("input", { type: "checkbox", checked: !!r.unread });
+    rows.push({ box, title, body, open, time, day, unread });
+    return h("div.row", { style: "padding:.45rem 0;border-top:1px solid var(--line);flex-wrap:wrap;gap:.4rem" }, box, title, day, time,
+      h("label", {}, unread, " لا يُرسل إن قُرئ"), ...(custom ? [body, open] : []));
+  };
+  const same = (a, b) => (a.open ?? "") === b[1] && (b[1] !== "" || a.title === b[0]);
+  const ready = REMINDERS.map((p) => {
+    const cur = have.find((r) => same(r, p));
+    return row(cur ?? { title: p[0], open: p[1], time: p[2], days: p[3], unread: p[4] }, !!cur, false);
+  });
+  const own = h("div", {}, ...have.filter((r) => !REMINDERS.some((p) => same(r, p))).map((r) => row(r, true, true)));
+  return h("div.card", {}, h("h2", {}, "التذكيرات"),
+    h("p.hint", {}, "المعلَّم عليه يصل إلى الناس على أجهزتهم. غيّر النص واليوم والوقت كما تشاء، ثم انشر. من أوقف «تذكيرات أخرى» في تطبيقه لا تصله."),
+    ...ready, own,
+    h("div.row", { style: "margin-top:.8rem" }, h("button", { onclick: () => own.append(row({}, true, true)) }, "تذكير جديد تكتبه"), h("span.grow"),
+      h("button.go", { onclick: () => {
+        const out = [];
+        for (const r of rows) {
+          if (!r.box.checked) continue;
+          const t = r.title.value.trim(), [hh, mm] = r.time.value.split(":").map(Number);
+          if (!t || !(hh >= 0)) return toast("لكل تذكير معلَّم نص ووقت");
+          const d = Number(r.day.value), x = { title: t, time: hh * 60 + mm };
+          if (r.body.value.trim()) x.body = r.body.value.trim();
+          if (r.open.value.trim()) x.open = r.open.value.trim();
+          if (d) x.days = [d];
+          if (r.unread.checked) x.unread = true;
+          out.push(x);
+        }
+        saveConfig({ reminders: out.length ? out : null }, "نشر التذكيرات");
+      } }, "انشر التذكيرات")));
+}
+
 function drawConfig() {
   const c = S.config;
   if (S.cfgSections === undefined || S.cfgV !== c.v) {
@@ -983,11 +1038,10 @@ function drawConfig() {
   const font = pick(df.textFont, [["", "كما في التطبيق"], ["amiri", "أميري"], ["scheherazade", "شهرزاد"]]);
   const yesNo = (v) => pick(v, [["", "كما في التطبيق"], ["true", "مفعّل"], ["false", "موقوف"]]);
   const join = yesNo(df.joinLines), strict = yesNo(df.strict), hints = yesNo(df.useHints);
-  const nmax = pick(df.notifyMax, [["", "كما في التطبيق"], ["1", "إشعار واحد"], ["2", "إشعاران"], ["3", "ثلاثة"]]);
   const dfRow = (name, el) => h("div.row", { style: "padding:.45rem 0;border-top:1px solid var(--line)" }, h("span.grow", {}, name), el);
   const defaults = h("div.card", {}, h("h2", {}, "الإعدادات الافتراضية"),
     h("p.hint", {}, "ما يجده من لم يغيّر الإعداد بنفسه. من اختار شيئاً في إعدادات تطبيقه يبقى اختياره."),
-    dfRow("حجم الخط (٢٠ – ٥٦)", size), dfRow("التشكيل", tash), dfRow("المظهر", look), dfRow("خط الأدعية", font), dfRow("الأسطر متصلة كالكتاب", join), dfRow("الوضع الصارم", strict), dfRow("التلميحات", hints), dfRow("عدد الإشعارات في اليوم", nmax),
+    dfRow("حجم الخط (٢٠ – ٥٦)", size), dfRow("التشكيل", tash), dfRow("المظهر", look), dfRow("خط الأدعية", font), dfRow("الأسطر متصلة كالكتاب", join), dfRow("الوضع الصارم", strict), dfRow("التلميحات", hints),
     h("div.row", { style: "margin-top:.8rem" }, h("span.grow"),
       h("button.go", { onclick: () => {
         const d = {}, n = Number(size.value);
@@ -996,7 +1050,6 @@ function drawConfig() {
         if (look.value) d.appearance = look.value;
         if (font.value) d.textFont = font.value;
         for (const [k, el] of [["joinLines", join], ["strict", strict], ["useHints", hints]]) if (el.value) d[k] = el.value === "true";
-        if (nmax.value) d.notifyMax = Number(nmax.value);
         saveConfig({ defaults: Object.keys(d).length ? d : null }, "نشر الإعدادات الافتراضية");
       } }, "انشر الإعدادات الافتراضية")));
   // The oldest version still fit to use.
@@ -1191,7 +1244,7 @@ function drawConfig() {
 
   // Each card folds under its title, so the page is a short list; what is open stays open when the page is drawn again.
   S.cfgOpen ??= {};
-  const cards = [preview, laterCard, notice, hijri, features, defaults, minCard, hadithDay, tourCard, wordsCard, colorsCard, todayCard, amalCard, sections, occasionsCard(c), doorsCard(c)];
+  const cards = [preview, laterCard, notice, hijri, features, remindersCard(c), defaults, minCard, hadithDay, tourCard, wordsCard, colorsCard, todayCard, amalCard, sections, occasionsCard(c), doorsCard(c)];
   for (const card of cards) {
     const t = card.querySelector("h2"), k = t.textContent;
     card.classList.add("fold"); card.classList.toggle("shut", !S.cfgOpen[k]);

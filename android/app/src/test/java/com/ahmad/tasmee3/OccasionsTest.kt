@@ -22,11 +22,12 @@ class OccasionsTest {
         val now = LocalDateTime.of(2026, 12, 16, 0, 0)
         val birth = LocalDate.of(2026, 12, 22)
         val joy = all.first { it.m == 7 && it.d == 13 && it.kind == "joy" }
-        // With room for one notice only, the occasion is the one kept.
-        val one = Notices.plan(now, 10, all, Notices.Prefs(max = 1), 0)
+        // The panel's reminders join them on their weekdays, and today's is not given once read.
+        val r = com.ahmad.tasmee3.core.Config.Reminder("كميل", "", 1200, setOf(5), "دعاء كميل بن زياد", true)
+        val own = Notices.plan(now, 10, all, Notices.Prefs(), 0, reminders = listOf(r))
+        assertTrue(own.filter { it.title == "كميل" }.all { it.at.dayOfWeek == java.time.DayOfWeek.THURSDAY })
+        assertTrue(own.any { it.title == "كميل" })
         val eve = birth.minusDays(1)
-        assertEquals(listOf(joy.title), one.filter { it.at.toLocalDate() == eve }.map { it.title })
-        assertEquals(10, one.size)
         val two = Notices.plan(now, 10, all, Notices.Prefs(), 0)
         assertEquals(listOf(eve.atTime(8, 0), eve.atTime(18, 0)), two.filter { it.at.toLocalDate() == eve }.map { it.at })
         assertTrue(two.none { it.title == joy.title && it.at.toLocalDate() == birth })
