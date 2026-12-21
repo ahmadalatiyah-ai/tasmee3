@@ -189,6 +189,8 @@ struct ReadingView: View {
     /// The Qur'an as the pages of the mushaf, line for line.
     @AppStorage("quranPages") private var paged = false
     @State private var pageWidth: CGFloat = 0
+    /// Poetry: a verse to a row, its two halves side by side where they fit.
+    private var isPoem: Bool { item.cat == "الرثاء والشعر" && hadith == nil }
     private var asPages: Bool { paged && hadith == nil && item.marks != nil && Mushaf.ready }
 
     var body: some View {
@@ -335,7 +337,7 @@ struct ReadingView: View {
                     }
                     .accessibilityLabel(paged ? "اعرض الآيات متتابعة" : "اعرض صفحات المصحف")
                 }
-                if hadith == nil, !asPages {
+                if hadith == nil, !asPages, !isPoem {
                     Button { withAnimation(.easeInOut(duration: 0.2)) { joined.toggle() } } label: {
                         Image(systemName: joined ? "text.justify.right" : "list.bullet")
                             .font(.system(size: 16, weight: .semibold)).foregroundColor(joined ? Theme.teal : Theme.soft)
@@ -437,6 +439,11 @@ struct ReadingView: View {
                     }
                     if asPages {
                         ForEach(pages, id: \.0) { p in page(p.1, rows: p.2) }
+                    } else if isPoem {
+                        let segs = segments
+                        ForEach(Array(stride(from: 0, to: segs.count, by: 2)), id: \.self) { k in
+                            verse(segs[k], k + 1 < segs.count ? segs[k + 1] : nil)
+                        }
                     } else if joined && hadith == nil {
                         ForEach(paragraphs, id: \.0) { p in paragraph(p.1) }
                     } else {
@@ -651,6 +658,41 @@ struct ReadingView: View {
         }
     }
 
+    /// A verse: its first half at the leading edge and its second at the trailing one, on one
+    /// row where the screen is wide enough, else the second under the first.
+    private func verse(_ a: (String, [Int]), _ b: (String, [Int])?) -> some View {
+        let si = a.1.first.map { session.words[$0].seg } ?? -1
+        let note = item.notes.flatMap { si >= 0 && si < $0.count ? $0[si] : nil } ?? ""
+        func half(_ h: (String, [Int]), wraps: Bool) -> some View {
+            Group {
+                if wraps {
+                    FlowLayout(spacing: 7, lineSpacing: 2) { ForEach(h.1.filter { !session.words[$0].glue }, id: \.self) { wordView($0).id($0) } }
+                } else {
+                    HStack(spacing: 7) { ForEach(h.1.filter { !session.words[$0].glue }, id: \.self) { wordView($0).id($0) } }
+                        .fixedSize()
+                }
+            }
+            .id(h.0)
+        }
+        return VStack(spacing: 12) {
+            if !note.isEmpty { LineNote(text: note) }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 0) {
+                    half(a, wraps: false)
+                    Spacer(minLength: 36)
+                    if let b { half(b, wraps: false) }
+                }
+                VStack(spacing: 0) {
+                    half(a, wraps: true).frame(maxWidth: .infinity, alignment: .leading)
+                    if let b { half(b, wraps: true).frame(maxWidth: .infinity, alignment: .trailing).padding(.leading, 44) }
+                }
+            }
+            .frame(maxWidth: 640)
+            .frame(maxWidth: .infinity)
+        }
+        .padding(.bottom, 4)
+    }
+
     private func segment(_ ids: [Int]) -> some View {
         let si = ids.first.map { session.words[$0].seg } ?? -1
         let mark = item.marks.flatMap { si >= 0 && si < $0.count ? $0[si] : nil } ?? 0
@@ -710,7 +752,7 @@ struct ReadingView: View {
         let w = onScreen(c)
         let part = asPages
             ? pages.first { $0.2.contains { $0.ids.contains(w) } }?.0
-            : joined && hadith == nil
+            : joined && hadith == nil && !isPoem
             ? paragraphs.first { $0.1.contains { $0.contains(w) } }?.0
             : segments.first { $0.1.contains(w) }?.0
         // (The text stays lit while it moves: dimmed and lit again, it was seen to blink.)
