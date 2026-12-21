@@ -4,6 +4,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -206,7 +209,19 @@ fun LineNote(text: String) {
 
 /** The name of a surah where it begins inside a juz'. */
 @Composable
-fun SurahHead(title: String) {
+fun SurahHead(title: String, framed: Boolean = false) {
+    // In the mushaf's pages: the name in a band across the page, a frame within a frame with a
+    // medallion at each end, as printed mushafs head a surah.
+    if (framed) {
+        val ink = Theme.ink.copy(alpha = 0.75f)
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).border(1.6.dp, ink).padding(3.dp).border(1.dp, ink, RoundedCornerShape(4.dp))
+            .padding(horizontal = 10.dp, vertical = 6.dp).semantics { heading() }, verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(26.dp).border(1.dp, ink, CircleShape).padding(7.dp).border(1.dp, ink, CircleShape))
+            Plain(title, Modifier.weight(1f), color = Theme.ink, fontFamily = Theme.amiri, fontWeight = FontWeight.Bold, fontSize = 19.sp, textAlign = TextAlign.Center, maxLines = 1)
+            Box(Modifier.size(26.dp).border(1.dp, ink, CircleShape).padding(7.dp).border(1.dp, ink, CircleShape))
+        }
+        return
+    }
     Box(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 12.dp).border(1.2.dp, Theme.gold.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
         .padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
         Plain(title, color = Theme.teal, fontFamily = Theme.amiri, fontWeight = FontWeight.Bold, fontSize = 22.sp)
