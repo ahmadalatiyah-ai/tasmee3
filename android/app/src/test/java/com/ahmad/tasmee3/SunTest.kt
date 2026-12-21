@@ -23,6 +23,15 @@ class SunTest {
         assertTrue(t.hour == 17 && t.minute in 0..20)
     }
 
+    /** Kuwait in December: fajr (16°) is a little before 5:15, and a time between it and the next maghrib belongs to the day, not the night before. */
+    @Test fun fajrKuwait() {
+        val d = LocalDate.of(2026, 12, 20)
+        val f = Instant.ofEpochSecond(Sun.fajr(d, kw, zones)).atZone(kw)
+        println("Kuwait fajr 2026-12-20: ${f.toLocalTime()}")
+        assertEquals(d, f.toLocalDate())
+        assertTrue(f.hour == 5 && f.minute in 0..30 || f.hour == 4 && f.minute >= 50)
+    }
+
     @Test fun noSunsetAtThePole() = assertNull(Sun.maghrib(LocalDate.of(2026, 6, 21).atTime(12, 0).atZone(kw).toEpochSecond(), 80.0, 47.98))
 
     /** The occasion of the 22nd runs from maghrib on the 21st to maghrib on the 22nd. */

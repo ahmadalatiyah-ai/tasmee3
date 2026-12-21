@@ -142,7 +142,7 @@ enum Today {
     /// The name of the day, and of the night that is coming (or that it still is, before dawn).
     static func names(_ date: Date = Date(), calendar: Calendar = .current) -> (day: String, night: String) {
         let w = calendar.component(.weekday, from: date) - 1
-        let early = calendar.component(.hour, from: date) < 4
+        let early = date < Sun.fajr(date, calendar: calendar)
         return (days[w], days[early ? w : (w + 1) % 7])
     }
 
