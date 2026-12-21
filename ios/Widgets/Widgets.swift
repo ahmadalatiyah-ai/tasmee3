@@ -247,7 +247,7 @@ struct StreakView: View {
             }
         }
         .environment(\.layoutDirection, .rightToLeft)
-        .foregroundColor(Look.ink)
+        .foregroundColor(family == .accessoryCircular ? .primary : Look.ink)
         .ground(family == .accessoryCircular ? .clear : Look.bg)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: "\(Look.num(s)) أيام متتالية" + (today ? "، سمّعت اليوم" : "")))
@@ -258,6 +258,8 @@ private extension View {
     /// iOS 17 wants the ground named as the container's; before it, the view paints its own.
     @ViewBuilder func ground(_ c: Color) -> some View {
         if #available(iOSApplicationExtension 17.0, *) { containerBackground(c, for: .widget) }
+        // (A Lock Screen widget has no room to give away, and no ground of its own.)
+        else if c == .clear { self }
         else { padding(14).background(c) }
     }
 }

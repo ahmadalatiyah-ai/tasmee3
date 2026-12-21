@@ -541,18 +541,23 @@ struct ReadingView: View {
     private var pages: [(String, Int, [PageRow])] {
         let surahs = Catalog.quran().prefix(114).map(\.title)
         var out: [(String, Int, [PageRow])] = []
-        var waiting: [PageRow] = [], surah = (surahs.firstIndex(of: item.title) ?? 0) + 1, line = -1
+        // Each line's surah: the one named at or before it (a juz' names them; a surah is itself).
+        // By line, not by what is loaded: a range may leave out the line that carries the name.
+        var named = (surahs.firstIndex(of: item.title) ?? 0) + 1
+        let surahOf: [Int] = item.lines.indices.map { i in
+            if let h = item.heads, i < h.count, !h[i].isEmpty, let k = surahs.firstIndex(of: h[i]) { named = k + 1 }
+            return named
+        }
+        var waiting: [PageRow] = [], line = -1
         for (key, ids) in segments {
             let si = ids.first.map { session.words[$0].seg } ?? -1
             let mark = item.marks.flatMap { si >= 0 && si < $0.count ? $0[si] : nil } ?? 0
             let head = item.heads.flatMap { si >= 0 && si < $0.count ? $0[si] : nil } ?? ""
-            if !head.isEmpty {
-                surah = (surahs.firstIndex(of: head) ?? surah - 1) + 1
-                waiting.append(PageRow(id: "h·" + key, head: head))
-            }
+            let surah = si >= 0 && si < surahOf.count ? surahOf[si] : named
+            if !head.isEmpty { waiting.append(PageRow(id: "h·" + key, head: head)) }
             if mark == 0 { waiting.append(PageRow(id: "b·" + key, basmala: true, ids: ids)); continue }
             let shown = ids.filter { !session.words[$0].glue }
-            let places = Mushaf.places(surah: surah, ayah: mark, count: shown.count) ?? Array(repeating: max(line, 16), count: shown.count)
+            let places = Mushaf.places(surah: surah, ayah: mark, count: shown.count) ?? Array(repeating: max(line, (out.last?.1 ?? 1) * 16), count: shown.count)
             for (k, id) in shown.enumerated() {
                 let at = places[k]
                 if out.isEmpty || out[out.count - 1].1 != at / 16 { out.append(("pg·\(at / 16)", at / 16, [])); line = -1 }
@@ -581,7 +586,7 @@ struct ReadingView: View {
                 else if row.basmala { basmala(row.ids) }
                 else {
                     ViewThatFits(in: .horizontal) {
-                        ForEach([1, 0.92, 0.84, 0.76, 0.68, 0.6], id: \.self) { k in pageLine(row, size: size * k) }
+                        ForEach([1, 0.86, 0.72, 0.6], id: \.self) { k in pageLine(row, size: size * k) }
                     }
                 }
             }
