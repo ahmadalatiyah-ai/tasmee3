@@ -1,5 +1,7 @@
 package com.ahmad.tasmee3
 
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.animateContentSize
@@ -294,17 +296,19 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
                 if (head.isNotEmpty()) waiting += PageRow(head = head) else if (item.heads == null && si == 0) waiting += PageRow(head = item.title)
                 if (mark == 0) { waiting += PageRow(basmala = r).also { it.first = r.first }; continue }
                 val shown = r.filter { it < s.words.size && !s.words[it].glue }
+                val glyphs = mushaf.glyphs(surah, mark, shown.size)
                 val places = mushaf.places(surah, mark, shown.size) ?: List(shown.size) { maxOf(line, (out.lastOrNull()?.number ?: 1) * 16) }
                 shown.forEachIndexed { k, id ->
                     val at = places[k]
                     if (out.isEmpty() || out.last().number != at / 16) { out += MushafPage(at / 16, id); line = -1 }
                     val p = out.last()
                     if (waiting.isNotEmpty()) { p.rows += waiting; waiting = mutableListOf(); line = -1 }
-                    if (at != line) { p.rows += PageRow().also { it.first = id }; line = at }
+                    if (at != line) { p.rows += PageRow().also { it.first = id; it.page = at / 16 }; line = at }
                     p.rows.last().items += id
+                    p.rows.last().codes += glyphs?.get(k) ?: ""
                     p.last = r.last
                 }
-                out.lastOrNull()?.rows?.lastOrNull()?.items?.add(-mark)
+                out.lastOrNull()?.rows?.lastOrNull()?.let { it.items += -mark; it.codes += glyphs?.last() ?: "" }
             }
             out
         }
@@ -317,15 +321,33 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
         else rows.indexOfFirst { g -> g.any { c in it } }
     // Lines joined or apart, pages or not: the list is made anew, at the word that was at the top of the old one.
     val kept = remember { ListPlace() }
-    val list = remember(rows, pages) {
+    val opened = remember(rows, pages) {
         val was = if (kept.segments === segments) kept.list?.firstVisibleItemIndex?.let(kept.top) ?: -1 else -1
-        LazyListState(maxOf(0, holder(if (was >= 0) was else s.cursor)))
+        LazyListState(maxOf(0, holder(if (was >= 0) was else s.cursor))) to was
     }
+    val list = opened.first
+    /** The word that was at the top of the old list, and where it is in this one. */
+    val wanted = opened.second
+    val wantSpot = remember(list) { CursorSpot() }
     kept.list = list; kept.segments = segments
-    kept.top = { i -> if (paged) flat.drop(i).firstOrNull { it.first >= 0 }?.first ?: -1 else rows.getOrNull(i)?.first()?.first ?: -1 }
+    // (Of a long joined row, the word as far into its words as the top of the screen is into the row.)
+    kept.top = { i -> if (paged) flat.drop(i).firstOrNull { it.first >= 0 }?.first ?: -1 else rows.getOrNull(i)?.let { g ->
+        val info = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == i }
+        if (info == null || info.size <= 0) g.first().first
+        else g.first().first + ((g.last().last - g.first().first).toLong() * (-info.offset).coerceIn(0, info.size) / info.size).toInt()
+    } ?: -1 }
     var width by remember { mutableIntStateOf(0) }
     val spot = remember { CursorSpot() }
     var top by remember { mutableStateOf(0f) }
+    // The words change places unseen and come back in their new ones: moved in sight, the text was seen to shake.
+    LaunchedEffect(list) {
+        if (kept.shown) try {
+            fade.snapTo(0f)
+            delay(50)
+            if (!paged && wantSpot.id >= 0) list.scrollBy(wantSpot.top - top - 20f)
+        } finally { withContext(NonCancellable) { fade.animateTo(1f, tween(200)) } }
+        kept.shown = true
+    }
     var height by remember { mutableIntStateOf(0) }
     val cursor = s.cursor
 
@@ -362,7 +384,7 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
 
     // A word as it is drawn. A word written together with it on screen is shown as one with it,
     // covered until both are read, and marked as the next word while either is.
-    val word: @Composable (Int, Float) -> Unit = { i, size ->
+    val word: @Composable (Int, Float, String?, FontFamily?) -> Unit = { i, size, glyph, glyphFont ->
         val now = model.live.now
                     var w: Word = now.words[i]
                     var atCursor = i == cursor
@@ -384,16 +406,21 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
                         DropdownMenuItem({ Text("إبلاغ عن الكلمة", color = Theme.ink) }, { held = -1; onReport(w) })
                     }
                     WordView(w, atCursor, model.hint, model.peek, w.gid in weak, size, set.tashkeel,
-                        if (atCursor) Modifier.onGloballyPositioned {
+                        (if (atCursor) Modifier.onGloballyPositioned {
                             spot.id = i; spot.top = it.positionInRoot().y; spot.bottom = spot.top + it.size.height
-                        } else Modifier,
-                        hold = w.seg == holdSeg && !w.prior && !w.revealed, quranFont = set.quranFont, chronic = w.gid in chronic)
+                        } else Modifier).then(if (wanted in i until j) Modifier.onGloballyPositioned { wantSpot.id = i; wantSpot.top = it.positionInRoot().y } else Modifier),
+                        hold = w.seg == holdSeg && !w.prior && !w.revealed, quranFont = set.quranFont, chronic = w.gid in chronic,
+                        glyph = glyph, glyphFont = glyphFont)
                     }
     }
 
+    // A poem keeps one shape from its first verse to its last: halves side by side only where
+    // its widest verse fits so, else every verse's second half under its first.
+    var poemWide by remember { mutableIntStateOf(0) }
+    val poemSide = with(LocalDensity.current) { poemWide > 0 && poemWide + 36.dp.roundToPx() <= minOf(width - 36.dp.roundToPx(), 640.dp.roundToPx()) }
     LazyColumn(
         modifier.fillMaxWidth().onGloballyPositioned { top = it.positionInRoot().y; height = it.size.height; width = it.size.width }
-            .pinchToSize(set).graphicsLayer { alpha = fade.value },
+            .pinchToSize({ set.fontSize }) { set.fontSize = it }.graphicsLayer { alpha = fade.value },
         state = list, contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = below), verticalArrangement = Arrangement.spacedBy(if (paged) 2.dp else 14.dp),
     ) {
         // Above the first segment, inside its row, so that a row's number stays its segment's.
@@ -414,8 +441,27 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
                             spot.id = cursor; spot.top = it.positionInRoot().y; spot.bottom = spot.top + it.size.height
                         } else Modifier)
                 }
-                else -> PageLine(row.items.size > 4) {
-                    for (it in row.items) if (it < 0) AyahMark(-it, size) else word(it, size)
+                else -> {
+                    val font = MushafFonts.ready[row.page]
+                    if (font != null && "" !in row.codes) {
+                        // In the page's own font every full line is as wide as every other (14.5 times
+                        // the size): the size that makes that the width of the screen. A short line stays in the middle.
+                        val g = with(LocalDensity.current) { (width.toDp().value - 36) / 14.6f }
+                        PageLine(false, tight = true) {
+                            row.items.forEachIndexed { k, it ->
+                                if (it < 0) Box(Modifier.height((g * 1.6f).dp).semantics { contentDescription = "آية " + arNum(-it) }, Alignment.Center) {
+                                    Plain(row.codes[k], color = Theme.ink, fontFamily = font, fontSize = with(LocalDensity.current) { g.dp.toSp() },
+                                        maxLines = 1, softWrap = false, modifier = Modifier.wrapContentHeight(unbounded = true))
+                                } else word(it, g, row.codes[k], font)
+                            }
+                        }
+                    } else {
+                        val context = LocalContext.current
+                        LaunchedEffect(row.page) { MushafFonts.want(context, row.page) }
+                        PageLine(row.items.size > 4) {
+                            for (it in row.items) if (it < 0) AyahMark(-it, size) else word(it, size, null, null)
+                        }
+                    }
                 }
             }
         } else
@@ -432,9 +478,9 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
                     if (cursor in r) Modifier.onGloballyPositioned {
                         spot.id = cursor; spot.top = it.positionInRoot().y; spot.bottom = spot.top + it.size.height
                     } else Modifier)
-            } else if (poem) Verse {
-                for (range in group) WordFlow(fit = true) {
-                    for (i in range) if (i < now.words.size && !now.words[i].glue) word(i, set.fontSize.toFloat())
+            } else if (poem) Verse(poemSide) {
+                for (range in group) WordFlow(fit = poemSide, centered = !poemSide) {
+                    for (i in range) if (i < now.words.size && !now.words[i].glue) word(i, set.fontSize.toFloat(), null, null)
                 }
             } else run {
             WordFlow((if (basmala) Modifier else Modifier.fillMaxWidth()).then(if (model.peek && !joined && !basmala && cursor in group.first()) Modifier.drawBehind {
@@ -448,7 +494,7 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
                 // Where each segment starts, small and faint, so «النطاق» can still be found;
                 // the Qur'an has its ayah numbers instead.
                 if (joined && item.marks == null) SegMark(si + 1)
-                for (i in range) if (i < now.words.size && !now.words[i].glue) word(i, set.fontSize.toFloat())
+                for (i in range) if (i < now.words.size && !now.words[i].glue) word(i, set.fontSize.toFloat(), null, null)
                 // The ayah's number, as in the mushaf: always shown, never read.
                 if (mark > 0) AyahMark(mark, set.fontSize.toFloat())
               }
@@ -457,34 +503,54 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
         }
         model.hadith?.let { item("src") { Plain(it.src, color = Theme.sub, fontSize = 13.sp) } }
     }
+    // Unseen and never placed: the poem's widest verses each on one line, measured to learn that width.
+    // (Letters stand in for width when choosing which to try: the three longest are measured.)
+    if (poem) {
+        val widest = remember(rows) { rows.sortedByDescending { g -> g.sumOf { r -> r.sumOf { s.words.getOrNull(it)?.txt?.length ?: 0 } } }.take(3) }
+        Layout({
+            val now = model.live.now
+            for (g in widest) Row {
+                for (range in g) for (i in range) if (i < now.words.size && !now.words[i].glue) word(i, set.fontSize.toFloat(), null, null)
+            }
+        }) { ms, _ ->
+            // (A verse's two halves: its words, a gap of 7dp after each but the halves' last.)
+            val gap = 7.dp.roundToPx()
+            poemWide = ms.mapIndexed { k, m -> m.measure(Constraints()).width + gap * maxOf(widest[k].sumOf { it.count() } - 2, 0) }.maxOrNull() ?: 0
+            layout(0, 0) {}
+        }
+    }
 }
 
 /** A row of a page of the mushaf: a surah's name, its basmala, or a line (word ids, and an ayah's number as its negative where the ayah ends). */
 private class PageRow(val head: String = "", val basmala: IntRange? = null, val number: Int = 0) {
     val items = mutableListOf<Int>()
+    /** A line's page, and its items' glyphs in that page's font ("" where there is none). */
+    var page = 0
+    val codes = mutableListOf<String>()
     /** Its first word; -1 for a surah's name and for the row that closes a page with its number. */
     var first = -1
 }
 /** What the list was, for the next one to open at the same place. */
-private class ListPlace { var list: LazyListState? = null; var segments: Any? = null; var top: (Int) -> Int = { -1 }; var followed = -1 }
+private class ListPlace { var list: LazyListState? = null; var segments: Any? = null; var top: (Int) -> Int = { -1 }; var followed = -1; var shown = false }
 const val POEMS = "الرثاء والشعر"
 
 /**
- * A verse: its first half at the start edge and its second at the end edge, on one row where
- * the screen is wide enough, else the second under the first.
+ * A verse, in its poem's one shape: its halves facing each other at the two edges ([side]),
+ * or both in the middle with the second under the first.
  */
 @Composable
-private fun Verse(content: @Composable () -> Unit) {
+private fun Verse(side: Boolean, content: @Composable () -> Unit) {
     Layout(content, Modifier.fillMaxWidth()) { measurables, constraints ->
-        val w = constraints.maxWidth
+        val full = constraints.maxWidth
+        val w = minOf(full, 640.dp.roundToPx())
+        val x0 = (full - w) / 2
         val a = measurables[0].measure(Constraints(maxWidth = w))
-        // (A measurable is measured once: how wide the second half would be on one line is asked first.)
-        val side = measurables.size < 2 || a.width + measurables[1].maxIntrinsicWidth(Constraints.Infinity) + 36.dp.roundToPx() <= w
-        val b = measurables.getOrNull(1)?.measure(Constraints(maxWidth = if (side) w else w - 44.dp.roundToPx()))
-        layout(w, if (side) maxOf(a.height, b?.height ?: 0) else a.height + b!!.height) {
-            // (Absolute places: the start edge is the right one.)
-            a.place(w - a.width, 0)
-            b?.place(0, if (side) 0 else a.height)
+        val b = measurables.getOrNull(1)?.measure(Constraints(maxWidth = w))
+        val bh = b?.height ?: 0
+        layout(full, if (side) maxOf(a.height, bh) else a.height + bh + 18.dp.roundToPx()) {
+            // (Absolute places: the start edge is the right one. Stacked, each half fills the width and centres its own lines.)
+            a.place(if (side) x0 + w - a.width else x0, 0)
+            b?.place(x0, if (side) 0 else a.height)
         }
     }
 }
@@ -495,14 +561,15 @@ private class MushafPage(val number: Int, val first: Int) { var last = first; va
  * the part read begins or ends) stay together in the middle; a line too wide is drawn smaller.
  */
 @Composable
-private fun PageLine(spread: Boolean, content: @Composable () -> Unit) {
+private fun PageLine(spread: Boolean, tight: Boolean = false, content: @Composable () -> Unit) {
     Layout(content, Modifier.fillMaxWidth()) { measurables, constraints ->
         val ps = measurables.map { it.measure(Constraints()) }
         val w = constraints.maxWidth
         val total = ps.sumOf { it.width }
-        val least = 3.dp.roundToPx() * (ps.size - 1)
+        // (In the page's own font the words stand one against the next.)
+        val least = if (tight) 0 else 3.dp.roundToPx() * (ps.size - 1)
         val k = if (total + least > w && total > 0) (w - least).toFloat() / total else 1f
-        val gap = if (ps.size < 2) 0f else if (spread || k < 1f) (w - total * k) / (ps.size - 1) else 7.dp.toPx()
+        val gap = if (ps.size < 2) 0f else if (spread || k < 1f) (w - total * k) / (ps.size - 1) else if (tight) 0f else 7.dp.toPx()
         val h = ps.maxOfOrNull { it.height } ?: 0
         layout(w, h) {
             // From the right, as the line is read.
@@ -569,19 +636,19 @@ fun MicButton(speech: SpeechEngine, enabled: Boolean = true, size: Int = 76) {
 
 /** Two fingers make the text larger or smaller, and the words wrap again to fit. One finger still
  *  scrolls: only events with two pointers down are taken. */
-private fun Modifier.pinchToSize(set: Settings) = pointerInput(Unit) {
+internal fun Modifier.pinchToSize(get: () -> Int, put: (Int) -> Unit) = pointerInput(Unit) {
     awaitEachGesture {
         awaitFirstDown(requireUnconsumed = false)
-        var from = set.fontSize.toFloat()
+        var from = get().toFloat()
         var scale = 1f
         var pinching = false
         do {
             val e = awaitPointerEvent()
             if (e.changes.count { it.pressed } >= 2) {
-                if (!pinching) { pinching = true; from = set.fontSize.toFloat(); scale = 1f }
+                if (!pinching) { pinching = true; from = get().toFloat(); scale = 1f }
                 scale *= e.calculateZoom()
                 val size = (from * scale).roundToInt().coerceIn(Settings.FONT_RANGE)
-                if (size != set.fontSize) set.fontSize = size
+                if (size != get()) put(size)
                 e.changes.forEach { it.consume() }
             }
         } while (e.changes.any { it.pressed })

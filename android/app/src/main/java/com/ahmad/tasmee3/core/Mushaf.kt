@@ -6,7 +6,7 @@ import org.json.JSONObject
  * Where each word of the Qur'an sits in the Madina mushaf (604 pages of 15 lines), from
  * mushaf.json. A place is `page * 16 + line`. The same as ios/Tasmee3/Mushaf.swift.
  */
-class Mushaf(json: String) {
+class Mushaf(json: String, glyphs: String? = null) {
     private val file = JSONObject(json)
     private val ayat = file.getJSONArray("ayat")
     private val runs = file.getJSONArray("runs")
@@ -37,5 +37,18 @@ class Mushaf(json: String) {
         val n = starts[a] - from
         if (n <= 0 || from + n > places.size) return null
         return List(count) { places[from + minOf(n - 1, it * n / count)] }
+    }
+
+    private val glyphFile = glyphs?.let { JSONObject(it).getJSONArray("s") }
+
+    /**
+     * The glyphs of ayah [a] of surah [s] in its page's font (mushafGlyphs.json): one for each of
+     * its words, then the sign that ends it. Null unless the app shows the ayah in as many words
+     * as the mushaf counts.
+     */
+    fun glyphs(s: Int, a: Int, count: Int): List<String>? {
+        val f = glyphFile ?: return null
+        if (s < 1 || s > f.length() || a < 1 || a > f.getJSONArray(s - 1).length()) return null
+        return f.getJSONArray(s - 1).getString(a - 1).split("|").takeIf { it.size == count + 1 }
     }
 }

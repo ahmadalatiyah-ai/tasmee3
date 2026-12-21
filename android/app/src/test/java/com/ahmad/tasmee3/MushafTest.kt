@@ -8,7 +8,7 @@ import org.junit.Test
 import java.io.File
 
 class MushafTest {
-    private val mushaf = Mushaf(File("../../ios/Tasmee3/mushaf.json").readText())
+    private val mushaf = Mushaf(File("../../ios/Tasmee3/mushaf.json").readText(), File("../../ios/Tasmee3/mushafGlyphs.json").readText())
     private val surahs = Texts.quranFrom(File("../../ios/Tasmee3/quran.json").readText()).filter { it.part == 0 }
 
     /** Every ayah the app shows has its place, and a surah's pages only go forward. */
@@ -27,5 +27,24 @@ class MushafTest {
             }
         }
         assertEquals(604, mushaf.places(114, 6, 3)!!.last() / 16)
+    }
+
+    /** Every ayah has its glyphs in its page's font: one for each word, then the sign that ends it. */
+    @Test fun everyAyahHasItsGlyphs() {
+        assertEquals(2, mushaf.glyphs(36, 1, 1)!!.size)
+        assertEquals(null, mushaf.glyphs(36, 1, 2))
+        var same = 0; var all = 0
+        surahs.forEachIndexed { k, t ->
+            val words = Session().apply { load(t, null) }.words
+            t.marks!!.forEachIndexed { si, mark ->
+                if (mark == 0) return@forEachIndexed
+                all++
+                val n = words.count { it.seg == si && !it.glue }
+                val g = mushaf.glyphs(k + 1, mark, n)
+                if (g != null) { same++; assertTrue("${t.title} $mark", g.size >= 2 && g.all { it.isNotEmpty() }) }
+            }
+        }
+        // (A handful of ayat are split by the app into one word more or fewer: those keep the app's font.)
+        assertTrue("$same of $all", all == 6236 && same >= 6225)
     }
 }

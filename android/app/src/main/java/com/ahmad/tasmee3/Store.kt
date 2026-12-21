@@ -320,7 +320,10 @@ object Texts {
      * notice is kept in quran.json. Always shown, whatever list has been published.
      */
     fun mushaf(context: Context): Mushaf? =
-        runCatching { Mushaf(context.assets.open("mushaf.json").bufferedReader().use { it.readText() }) }.getOrNull()
+        runCatching {
+            Mushaf(context.assets.open("mushaf.json").bufferedReader().use { it.readText() },
+                runCatching { context.assets.open("mushafGlyphs.json").bufferedReader().use { it.readText() } }.getOrNull())
+        }.getOrNull()
 
     fun quran(context: Context): List<TextItem> =
         runCatching { quranFrom(context.assets.open("quran.json").bufferedReader().use { it.readText() }) }.getOrDefault(emptyList())
