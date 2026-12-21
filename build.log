@@ -1,0 +1,60 @@
+[32m==>[0m [1mDownloading bottle manifests[0m
+✔︎ Bottle Manifest xcodegen (2.49.1)
+[32m==>[0m [1mFetching downloads for: [32mxcodegen[39m[0m
+✔︎ Bottle xcodegen (2.49.1)
+[34m==>[0m [1mPouring xcodegen--2.49.1.arm64_sequoia.bottle.tar.gz[0m
+🍺  /opt/homebrew/Cellar/xcodegen/2.49.1: 38 files, 9.8MB
+⚙️  Generating plists...
+⚙️  Generating project...
+⚙️  Writing project...
+Created project at /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3.xcodeproj
+exit=65
+** BUILD FAILED **
+/Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Bench.swift:94:28: error: cannot find 'SpeechTranscriber' in scope
+/Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Bench.swift:94:67: error: cannot infer key path type from context; consider explicitly specifying a root type
+/Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Bench.swift:95:28: error: cannot find 'DictationTranscriber' in scope
+/Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Bench.swift:95:70: error: cannot infer key path type from context; consider explicitly specifying a root type
+/Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Bench.swift:97:107: error: cannot infer key path type from context; consider explicitly specifying a root type
+/Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Bench.swift:97:67: error: cannot find 'SpeechTranscriber' in scope
+/Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Glass.swift:8:13: error: cannot find 'glassEffect' in scope
+/Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Glass.swift:8:26: error: cannot infer contextual base in reference to member 'regular'
+                           ^~~~~~~~~~~~~~~~~~~~
+/Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Bench.swift:95:70: error: cannot infer key path type from context; consider explicitly specifying a root type
+            let dt = await DictationTranscriber.supportedLocales.map(\.identifier).sorted()
+                                                                     ^
+                                                                      <#Root#>
+/Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Bench.swift:97:67: error: cannot find 'SpeechTranscriber' in scope
+            lines.append("SpeechTranscriber installed: " + (await SpeechTranscriber.installedLocales).map(\.identifier).sorted().joined(separator: " "))
+                                                                  ^~~~~~~~~~~~~~~~~
+/Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Bench.swift:97:107: error: cannot infer key path type from context; consider explicitly specifying a root type
+            lines.append("SpeechTranscriber installed: " + (await SpeechTranscriber.installedLocales).map(\.identifier).sorted().joined(separator: " "))
+                                                                                                          ^
+                                                                                                           <#Root#>
+
+SwiftCompile normal arm64 Compiling\ Account.swift,\ AccountView.swift,\ AddTextView.swift,\ Amal.swift,\ Arabic.swift,\ ArabicEar.swift,\ Bench.swift,\ Catalog.swift,\ Config.swift,\ ContentView.swift,\ Contribute.swift,\ Glass.swift,\ HadithPlan.swift,\ HadithView.swift,\ Look.swift,\ Mushaf.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Account.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/AccountView.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/AddTextView.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Amal.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Arabic.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/ArabicEar.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Bench.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Catalog.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Config.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/ContentView.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Contribute.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Glass.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/HadithPlan.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/HadithView.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Look.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Mushaf.swift (in target 'Tasmee3' from project 'Tasmee3')
+Command SwiftCompile failed with a nonzero exit code
+
+** BUILD FAILED **
+
+
+The following build commands failed:
+	SwiftCompile normal x86_64 Compiling\ Account.swift,\ AccountView.swift,\ AddTextView.swift,\ Amal.swift,\ Arabic.swift,\ ArabicEar.swift,\ Bench.swift,\ Catalog.swift,\ Config.swift,\ ContentView.swift,\ Contribute.swift,\ Glass.swift,\ HadithPlan.swift,\ HadithView.swift,\ Look.swift,\ Mushaf.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Account.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/AccountView.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/AddTextView.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Amal.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Arabic.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/ArabicEar.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Bench.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Catalog.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Config.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/ContentView.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Contribute.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Glass.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/HadithPlan.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/HadithView.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Look.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Mushaf.swift (in target 'Tasmee3' from project 'Tasmee3')
+	SwiftCompile normal x86_64 /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Account.swift (in target 'Tasmee3' from project 'Tasmee3')
+	SwiftCompile normal x86_64 /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/AccountView.swift (in target 'Tasmee3' from project 'Tasmee3')
+	SwiftCompile normal x86_64 /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/AddTextView.swift (in target 'Tasmee3' from project 'Tasmee3')
+	SwiftCompile normal x86_64 /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Amal.swift (in target 'Tasmee3' from project 'Tasmee3')
+	SwiftCompile normal x86_64 /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Arabic.swift (in target 'Tasmee3' from project 'Tasmee3')
+	SwiftCompile normal x86_64 /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/ArabicEar.swift (in target 'Tasmee3' from project 'Tasmee3')
+	SwiftCompile normal x86_64 /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Bench.swift (in target 'Tasmee3' from project 'Tasmee3')
+	SwiftCompile normal x86_64 /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Catalog.swift (in target 'Tasmee3' from project 'Tasmee3')
+	SwiftCompile normal x86_64 /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Config.swift (in target 'Tasmee3' from project 'Tasmee3')
+	SwiftCompile normal x86_64 /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/ContentView.swift (in target 'Tasmee3' from project 'Tasmee3')
+	SwiftCompile normal x86_64 /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Contribute.swift (in target 'Tasmee3' from project 'Tasmee3')
+	SwiftCompile normal x86_64 /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Glass.swift (in target 'Tasmee3' from project 'Tasmee3')
+	SwiftCompile normal x86_64 /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/HadithPlan.swift (in target 'Tasmee3' from project 'Tasmee3')
+	SwiftCompile normal x86_64 /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/HadithView.swift (in target 'Tasmee3' from project 'Tasmee3')
+	SwiftCompile normal x86_64 /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Look.swift (in target 'Tasmee3' from project 'Tasmee3')
+	SwiftCompile normal x86_64 /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Mushaf.swift (in target 'Tasmee3' from project 'Tasmee3')
+	SwiftCompile normal arm64 Compiling\ Account.swift,\ AccountView.swift,\ AddTextView.swift,\ Amal.swift,\ Arabic.swift,\ ArabicEar.swift,\ Bench.swift,\ Catalog.swift,\ Config.swift,\ ContentView.swift,\ Contribute.swift,\ Glass.swift,\ HadithPlan.swift,\ HadithView.swift,\ Look.swift,\ Mushaf.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Account.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/AccountView.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/AddTextView.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Amal.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Arabic.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/ArabicEar.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Bench.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Catalog.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Config.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/ContentView.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Contribute.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Glass.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/HadithPlan.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/HadithView.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Look.swift /Users/runner/work/tasmee3/tasmee3/ios/Tasmee3/Mushaf.swift (in target 'Tasmee3' from project 'Tasmee3')
+	Building project Tasmee3 with scheme Tasmee3
+(19 failures)
