@@ -15,7 +15,10 @@ object Sun {
     private fun sinD(d: Double) = sin(rad(d))
 
     /** Unix seconds of maghrib on the day whose local noon is [noon] (unix seconds); null where the sun does not go that low. */
-    fun maghrib(noon: Long, lat: Double, lon: Double): Long? {
+    fun maghrib(noon: Long, lat: Double, lon: Double): Long? = event(noon, lat, lon, 4.0, false)
+
+    /** The sun [angle]° below the horizon, going down (evening) or up (morning). */
+    fun event(noon: Long, lat: Double, lon: Double, angle: Double, rising: Boolean): Long? {
         val jd = noon / 86400.0 + 2440587.5
         val j = (jd - 2451545.0 + lon / 360).roundToLong() - lon / 360
         val m = (357.5291 + 0.98560028 * j).mod(360.0)
@@ -24,9 +27,9 @@ object Sun {
         val transit = 2451545.0 + j + 0.0053 * sinD(m) - 0.0069 * sinD(2 * l)
         val sinDec = sinD(l) * sinD(23.44)
         val cosDec = cos(asin(sinDec))
-        val cosW = (sinD(-4.0) - sinD(lat) * sinDec) / (cos(rad(lat)) * cosDec)
+        val cosW = (sinD(-angle) - sinD(lat) * sinDec) / (cos(rad(lat)) * cosDec)
         if (abs(cosW) > 1) return null
-        return ((transit + acos(cosW) * 180 / PI / 360 - 2440587.5) * 86400).roundToLong()
+        return ((transit + (if (rising) -1 else 1) * acos(cosW) * 180 / PI / 360 - 2440587.5) * 86400).roundToLong()
     }
 
     /** Where the zone's city is: [lat, lon]. A zone not in the table: latitude 30, on its offset's meridian. */
@@ -40,6 +43,19 @@ object Sun {
         val (lat, lon) = place(zones, zone, noon)
         return maghrib(noon.toEpochSecond(), lat, lon) ?: day.atTime(18, 0).atZone(zone).toEpochSecond()
     }
+
+    /** The phone's zones table, set once at start; unset, a zone's city is taken at latitude 30. */
+    @Volatile var zones: JSONObject? = null
+
+    /** Unix seconds of fajr on [day] in [zone]: the sun 16° below the horizon (the Ja'fari reckoning); 4:00 where it never gets that low. */
+    fun fajr(day: LocalDate, zone: ZoneId, zones: JSONObject? = this.zones): Long {
+        val noon = day.atTime(12, 0).atZone(zone)
+        val (lat, lon) = place(zones, zone, noon)
+        return event(noon.toEpochSecond(), lat, lon, 16.0, true) ?: day.atTime(4, 0).atZone(zone).toEpochSecond()
+    }
+
+    /** The night's still on: before fajr of [now]'s day. */
+    fun beforeFajr(now: ZonedDateTime) = now.toEpochSecond() < fajr(now.toLocalDate(), now.zone)
 
     /** The day whose occasion is on: today until maghrib, tomorrow after it. */
     fun occasionDay(now: ZonedDateTime, zones: JSONObject?): LocalDate {

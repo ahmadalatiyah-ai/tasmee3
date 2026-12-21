@@ -101,6 +101,9 @@ enum Notices {
         return c.url
     }
 
+    /// A night's notice comes this long after maghrib, so it follows the adhan.
+    static let afterMaghrib: TimeInterval = 5 * 60
+
     /// What to give over the coming days: the occasion, the night of a'mal, the daily reminder,
     /// and the panel's own reminders.
     static func plan(from now: Date = Date(), days: Int = 40, all: [Occasion] = Occasions.all, prefs: Prefs = .saved,
@@ -118,12 +121,12 @@ enum Notices {
             if prefs.occasions {
                 // An occasion begins at maghrib of the day before, as its card and look do.
                 for o in all where o.kind != "amal" && o.m == n.m && o.d == n.d {
-                    list.append(Planned(at: Sun.maghrib(day, calendar: cal), title: o.title, body: o.body ?? ""))
+                    list.append(Planned(at: Sun.maghrib(day, calendar: cal).addingTimeInterval(Self.afterMaghrib), title: o.title, body: o.body ?? ""))
                 }
             }
             if prefs.amal {
                 for o in all where o.kind == "amal" && o.m == n.m && o.d == n.d {
-                    list.append(Planned(at: at(16 * 60), title: "الليلة " + o.title, body: o.body ?? ""))
+                    list.append(Planned(at: Sun.maghrib(day, calendar: cal).addingTimeInterval(Self.afterMaghrib), title: "الليلة " + o.title, body: o.body ?? ""))
                 }
             }
             if prefs.daily {
@@ -134,7 +137,8 @@ enum Notices {
                 let w = cal.component(.weekday, from: day)
                 for r in reminders where (r.days?.isEmpty ?? true) || (r.days?.contains(w) ?? false) {
                     if i == 0 && r.unread == true && done(r.open, read) { continue }
-                    list.append(Planned(at: at(r.time), title: r.title, body: r.body ?? "", open: r.open))
+                    let when = r.after.map { Sun.maghrib(day, calendar: cal).addingTimeInterval(Double($0) * 60) } ?? at(r.time ?? 480)
+                    list.append(Planned(at: when, title: r.title, body: r.body ?? "", open: r.open))
                 }
             }
             out += list.filter { $0.at > now }

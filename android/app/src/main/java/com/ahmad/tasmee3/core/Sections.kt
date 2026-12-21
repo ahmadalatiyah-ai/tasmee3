@@ -123,7 +123,7 @@ object Today {
     /** The name of the day, and of the night that is coming (or that it still is, before dawn). */
     fun names(now: Calendar = Calendar.getInstance()): Pair<String, String> {
         val w = now.get(Calendar.DAY_OF_WEEK) - 1
-        val early = now.get(Calendar.HOUR_OF_DAY) < 4
+        val early = Sun.beforeFajr(java.time.ZonedDateTime.ofInstant(now.toInstant(), now.timeZone.toZoneId()))
         return days[w] to days[if (early) w else (w + 1) % 7]
     }
 

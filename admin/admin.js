@@ -883,8 +883,8 @@ function doorsCard(c) {
 const REMINDERS = [
   ["دعاء اليوم", "today.dua", 480, [], true], ["زيارة اليوم", "today.ziyara", 540, [], true],
   ["أعمال اليوم والليلة", "amal", 960, [], false],
-  ["دعاء كميل ليلة الجمعة", "دعاء كميل بن زياد", 1200, [5], true], ["دعاء الندبة صباح الجمعة", "دعاء الندبة", 420, [6], true],
-  ["دعاء التوسل ليلة الأربعاء", "دعاء التوسل", 1200, [3], true], ["حديث الكساء", "دعاء الكِساء", 1080, [5], true],
+  ["دعاء كميل ليلة الجمعة", "دعاء كميل بن زياد", 0, [5], true, 5], ["دعاء الندبة صباح الجمعة", "دعاء الندبة", 420, [6], true],
+  ["دعاء التوسل ليلة الأربعاء", "دعاء التوسل", 0, [3], true, 5], ["حديث الكساء ليلة الجمعة", "دعاء الكِساء", 0, [5], true, 5],
   ["دعاء العهد", "دعاء العهد", 330, [], true], ["دعاء الصباح", "دعاء الصباح", 360, [], true],
   ["زيارة عاشوراء", "زيارة عاشوراء", 1260, [], true], ["سورة يس", "سورة يس", 345, [], true],
   ["سورة الكهف يوم الجمعة", "سورة الكهف", 600, [6], true], ["سورة الواقعة", "سورة الواقعة", 1320, [], true],
@@ -892,6 +892,7 @@ const REMINDERS = [
   ["راجع ما حفظت", "", 1230, [], false],
 ];
 const WEEK = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+// [title, open, minutes, weekdays, unread-only, minutes after maghrib (then the night's du'a: its weekday is the eve's)]
 function remindersCard(c) {
   const have = c.reminders ?? [], clock = (m) => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
   const rows = [];
@@ -901,16 +902,25 @@ function remindersCard(c) {
     const body = h("input.grow", { value: r.body ?? "", placeholder: "سطر ثانٍ (اختياري)" });
     const open = h("input", { value: r.open ?? "", placeholder: "اسم النص الذي يفتحه", style: "width:12rem" });
     const time = h("input", { type: "time", dir: "ltr", value: clock(r.time ?? 480), style: "width:7rem" });
+    const night = h("input", { type: "checkbox", checked: r.after != null });
+    const mins = h("input", { type: "number", min: "0", max: "180", dir: "ltr", value: String(r.after ?? 5), style: "width:4.5rem" });
     const day = h("select", { style: "width:auto" }, ...["كل يوم", ...WEEK].map((t, i) => h("option", { value: String(i), selected: String((r.days ?? [])[0] ?? 0) === String(i) }, t)));
+    // A night begins at the maghrib of the day before: its name is the next weekday's («ليلة الجمعة» is Thursday evening).
+    const fit = () => {
+      [...day.options].forEach((o, i) => { o.textContent = i === 0 ? "كل يوم" : night.checked ? "ليلة " + WEEK[i % 7] : WEEK[i - 1]; });
+      time.style.display = night.checked ? "none" : ""; after.style.display = night.checked ? "" : "none";
+    };
+    const after = h("span", {}, "بعد أذان المغرب بـ ", mins, " دقيقة");
+    night.onchange = fit; setTimeout(fit);
     const unread = h("input", { type: "checkbox", checked: !!r.unread });
-    rows.push({ box, title, body, open, time, day, unread });
-    return h("div.row", { style: "padding:.45rem 0;border-top:1px solid var(--line);flex-wrap:wrap;gap:.4rem" }, box, title, day, time,
+    rows.push({ box, title, body, open, time, day, unread, night, mins });
+    return h("div.row", { style: "padding:.45rem 0;border-top:1px solid var(--line);flex-wrap:wrap;gap:.4rem" }, box, title, h("label", {}, night, " ليلة"), day, time, after,
       h("label", {}, unread, " لا يُرسل إن قُرئ"), ...(custom ? [body, open] : []));
   };
   const same = (a, b) => (a.open ?? "") === b[1] && (b[1] !== "" || a.title === b[0]);
   const ready = REMINDERS.map((p) => {
     const cur = have.find((r) => same(r, p));
-    return row(cur ?? { title: p[0], open: p[1], time: p[2], days: p[3], unread: p[4] }, !!cur, false);
+    return row(cur ?? { title: p[0], open: p[1], time: p[2], days: p[3], unread: p[4], after: p[5] }, !!cur, false);
   });
   const own = h("div", {}, ...have.filter((r) => !REMINDERS.some((p) => same(r, p))).map((r) => row(r, true, true)));
   return h("div.card", {}, h("h2", {}, "التذكيرات"),
@@ -921,9 +931,10 @@ function remindersCard(c) {
         const out = [];
         for (const r of rows) {
           if (!r.box.checked) continue;
-          const t = r.title.value.trim(), [hh, mm] = r.time.value.split(":").map(Number);
-          if (!t || !(hh >= 0)) return toast("لكل تذكير معلَّم نص ووقت");
-          const d = Number(r.day.value), x = { title: t, time: hh * 60 + mm };
+          const t = r.title.value.trim(), [hh, mm] = r.time.value.split(":").map(Number), n = r.night.checked;
+          if (!t || (!n && !(hh >= 0))) return toast("لكل تذكير معلَّم نص ووقت");
+          const d = Number(r.day.value), x = { title: t };
+          if (n) x.after = Math.min(180, Math.max(0, Math.round(Number(r.mins.value) || 0))); else x.time = hh * 60 + mm;
           if (r.body.value.trim()) x.body = r.body.value.trim();
           if (r.open.value.trim()) x.open = r.open.value.trim();
           if (d) x.days = [d];
