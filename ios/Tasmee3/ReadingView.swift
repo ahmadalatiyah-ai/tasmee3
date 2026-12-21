@@ -194,6 +194,9 @@ struct ReadingView: View {
     /// The Qur'an as the pages of the mushaf, line for line.
     @AppStorage("quranPages") private var paged = false
     @State private var pageWidth: CGFloat = 0
+    /// A poem keeps one shape from its first verse to its last: halves side by side only where
+    /// its widest verse fits so, else every verse's second half under its first.
+    @State private var poemSide = false
     /// Poetry: a verse to a row, its two halves side by side where they fit.
     private var isPoem: Bool { item.cat == "الرثاء والشعر" && hadith == nil }
     private var asPages: Bool { paged && hadith == nil && item.marks != nil && Mushaf.ready }
@@ -457,6 +460,7 @@ struct ReadingView: View {
                         ForEach(pageRows) { row in pageRow(row) }
                     } else if isPoem {
                         let segs = segments
+                        poemProbe(segs)
                         ForEach(Array(stride(from: 0, to: segs.count, by: 2)), id: \.self) { k in
                             verse(segs[k], k + 1 < segs.count ? segs[k + 1] : nil)
                         }
@@ -731,39 +735,64 @@ struct ReadingView: View {
         }
     }
 
-    /// A verse: its first half at the leading edge and its second at the trailing one, on one
-    /// row where the screen is wide enough, else the second under the first.
+    private func halfWords(_ h: (String, [Int])) -> [Int] { h.1.filter { !session.words[$0].glue } }
+
+    /// Unseen, and as wide as the verses: the poem's widest verses on one row, to learn whether they fit.
+    private func poemProbe(_ segs: [(String, [Int])]) -> some View {
+        let verses = stride(from: 0, to: segs.count, by: 2).map { k in halfWords(segs[k]) + (k + 1 < segs.count ? halfWords(segs[k + 1]) : []) }
+        // (Letters stand in for width when choosing which to try: the three longest are measured.)
+        let widest = verses.sorted { a, b in
+            a.reduce(0) { $0 + session.words[$1].display.count } > b.reduce(0) { $0 + session.words[$1].display.count }
+        }.prefix(3)
+        return ViewThatFits(in: .horizontal) {
+            ZStack {
+                ForEach(Array(widest.enumerated()), id: \.offset) { _, v in
+                    HStack(spacing: 7) { ForEach(v, id: \.self) { wordView($0) } }.padding(.trailing, 36 - 7).fixedSize()
+                }
+            }
+            .preference(key: PoemSideKey.self, value: true)
+            Color.clear.preference(key: PoemSideKey.self, value: false)
+        }
+        .frame(maxWidth: 640).frame(maxWidth: .infinity).frame(height: 0).clipped().hidden()
+        .accessibilityHidden(true)
+        .onPreferenceChange(PoemSideKey.self) { poemSide = $0 }
+    }
+
+    /// A verse, in the poem's one shape: its halves facing each other at the two edges, or both
+    /// in the middle with the second under the first.
     private func verse(_ a: (String, [Int]), _ b: (String, [Int])?) -> some View {
         let si = a.1.first.map { session.words[$0].seg } ?? -1
         let note = item.notes.flatMap { si >= 0 && si < $0.count ? $0[si] : nil } ?? ""
-        func half(_ h: (String, [Int]), wraps: Bool) -> some View {
+        func half(_ h: (String, [Int])) -> some View {
             Group {
-                if wraps {
-                    FlowLayout(spacing: 7, lineSpacing: 2) { ForEach(h.1.filter { !session.words[$0].glue }, id: \.self) { wordView($0).id($0) } }
+                if poemSide {
+                    HStack(spacing: 7) { ForEach(halfWords(h), id: \.self) { wordView($0).id($0) } }.fixedSize()
                 } else {
-                    HStack(spacing: 7) { ForEach(h.1.filter { !session.words[$0].glue }, id: \.self) { wordView($0).id($0) } }
-                        .fixedSize()
+                    FlowLayout(spacing: 7, lineSpacing: 2, centered: true) { ForEach(halfWords(h), id: \.self) { wordView($0).id($0) } }
                 }
             }
             .id(h.0)
         }
         return VStack(spacing: 12) {
             if !note.isEmpty { LineNote(text: note) }
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 0) {
-                    half(a, wraps: false)
-                    Spacer(minLength: 36)
-                    if let b { half(b, wraps: false) }
-                }
-                VStack(spacing: 0) {
-                    half(a, wraps: true).frame(maxWidth: .infinity, alignment: .leading)
-                    if let b { half(b, wraps: true).frame(maxWidth: .infinity, alignment: .trailing).padding(.leading, 44) }
+            Group {
+                if poemSide {
+                    HStack(spacing: 0) {
+                        half(a)
+                        Spacer(minLength: 36)
+                        if let b { half(b) }
+                    }
+                } else {
+                    VStack(spacing: 0) {
+                        half(a)
+                        if let b { half(b) }
+                    }
                 }
             }
             .frame(maxWidth: 640)
             .frame(maxWidth: .infinity)
         }
-        .padding(.bottom, 4)
+        .padding(.bottom, poemSide ? 4 : 18)
     }
 
     private func segment(_ ids: [Int]) -> some View {

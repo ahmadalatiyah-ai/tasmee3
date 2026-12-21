@@ -1,5 +1,6 @@
 package com.ahmad.tasmee3
 
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -47,8 +48,9 @@ import com.ahmad.tasmee3.core.Word
  * reaches both edges (up to [maxStretch] extra per gap).
  */
 @Composable
-/** [fit]: one line only as wide as its words (the basmala), not the whole width. */
-fun WordFlow(modifier: Modifier = Modifier, spacing: Dp = 7.dp, lineSpacing: Dp = 2.dp, maxStretch: Dp = 26.dp, fit: Boolean = false, content: @Composable () -> Unit) {
+/** [fit]: one line only as wide as its words (the basmala), not the whole width.
+ *  [centered]: each line in the middle, unstretched (the half of a verse). */
+fun WordFlow(modifier: Modifier = Modifier, spacing: Dp = 7.dp, lineSpacing: Dp = 2.dp, maxStretch: Dp = 26.dp, fit: Boolean = false, centered: Boolean = false, content: @Composable () -> Unit) {
     Layout(content, modifier) { measurables, constraints ->
         val gap = spacing.roundToPx()
         val words = measurables.map { it.measure(Constraints()) }
@@ -69,11 +71,11 @@ fun WordFlow(modifier: Modifier = Modifier, spacing: Dp = 7.dp, lineSpacing: Dp 
             rows.forEachIndexed { n, r ->
                 val gaps = r.count() - 1
                 var extra = 0f
-                if (n < rows.size - 1 && gaps > 0) {
+                if (!centered && n < rows.size - 1 && gaps > 0) {
                     val left = width - r.sumOf { words[it].width } - gap * gaps
                     extra = (maxOf(left, 0).toFloat() / gaps).coerceAtMost(maxStretch.toPx())
                 }
-                var at = 0f
+                var at = if (centered) maxOf(width - r.sumOf { words[it].width } - gap * gaps, 0) / 2f else 0f
                 for (i in r) {
                     words[i].placeRelative(at.toInt(), y)
                     at += words[i].width + gap + extra
@@ -98,6 +100,8 @@ fun WordView(
     quranFont: String = "khatt",
     /** Got wrong time after time: red until read right on three days. */
     chronic: Boolean = false,
+    /** In the mushaf's pages: the word as its page's font draws it, and that font. */
+    glyph: String? = null, glyphFont: FontFamily? = null,
 ) {
     val fontSize = with(LocalDensity.current) { size.dp.toSp() }
     val held = hold && !peek && word.state == WState.SHOWN
@@ -125,10 +129,10 @@ fun WordView(
         weak -> Theme.weakBg
         else -> Theme.box
     }
-    Row(modifier.height((size * 1.7f).dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.height((size * if (glyph != null) 1.6f else 1.7f).dp), verticalAlignment = Alignment.CenterVertically) {
         if (word.open) Bracket("[")
         Box(
-            Modifier.padding(horizontal = 2.dp)
+            Modifier.padding(horizontal = if (glyph != null) 0.dp else 2.dp)
                 .then(if (covered) Modifier.clearAndSetSemantics {} else Modifier)
                 .then(if (peek && isCursor) Modifier.drawBehind {
                     val x = 5.dp.toPx()
@@ -137,8 +141,8 @@ fun WordView(
                 } else if (!peek && (weak || chronic) && !covered && word.state == WState.SHOWN) Modifier.background(if (chronic) Theme.redBg else Theme.weakBg.copy(alpha = 0.6f), RoundedCornerShape(6.dp)) else Modifier),
             Alignment.Center,
         ) {
-            Plain(word.display(quranFont == "amiri").let { if (tashkeel) it else AR.stripDiacritics(it) }, color = color,
-                fontFamily = if (word.shown.isEmpty()) Theme.amiri else Theme.quran(quranFont), fontSize = fontSize,
+            Plain(glyph ?: word.display(quranFont == "amiri").let { if (tashkeel) it else AR.stripDiacritics(it) }, color = color,
+                fontFamily = if (glyph != null) glyphFont else if (word.shown.isEmpty()) Theme.amiri else Theme.quran(quranFont), fontSize = fontSize,
                 maxLines = 1, softWrap = false, modifier = Modifier.wrapContentHeight(unbounded = true).alpha(1f - cover))
             if (cover > 0f) Box(
                 Modifier.matchParentSize().alpha(cover), Alignment.Center,

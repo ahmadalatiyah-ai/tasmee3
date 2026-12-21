@@ -91,6 +91,8 @@ fun SettingsScreen(model: AppModel) {
                         Slider(set.fontSize.toFloat(), { set.fontSize = it.roundToInt() }, Modifier.weight(1f), valueRange = Settings.FONT_RANGE.first.toFloat()..Settings.FONT_RANGE.last.toFloat(),
                             colors = SliderDefaults.colors(thumbColor = Theme.ink, activeTrackColor = Theme.teal, inactiveTrackColor = Theme.box))
                         Text("أ", color = Theme.sub, fontFamily = Theme.amiri, fontSize = 28.sp)
+                        // (The number itself: the size is matched to the control panel's by it, not by eye.)
+                        Text(arNum(set.fontSize), color = Theme.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }

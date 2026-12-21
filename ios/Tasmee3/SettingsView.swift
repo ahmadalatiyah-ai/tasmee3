@@ -116,6 +116,10 @@ struct SettingsView: View {
                                 Text("أ").font(Theme.text(16)).foregroundColor(Theme.sub)
                                 Slider(value: $fontSize, in: Pref.fontRange, step: 1).tint(Theme.teal)
                                 Text("أ").font(Theme.text(28)).foregroundColor(Theme.sub)
+                                // (The number itself: the size is matched to the control panel's by it, not by eye.)
+                                Text(arNum(Int(fontSize))).font(.system(size: 17, weight: .semibold)).monospacedDigit()
+                                    .foregroundColor(Theme.ink).frame(minWidth: 30)
+                                    .accessibilityLabel("حجم الخط \(arNum(Int(fontSize)))")
                             }
                         }
                         .padding(16)
