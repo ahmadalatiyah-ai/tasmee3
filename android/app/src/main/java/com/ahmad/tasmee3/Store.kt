@@ -2,6 +2,7 @@ package com.ahmad.tasmee3
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.ahmad.tasmee3.core.Mushaf
 import com.ahmad.tasmee3.core.Session
 import com.ahmad.tasmee3.core.TextItem
 import com.ahmad.tasmee3.core.WState
@@ -173,6 +174,8 @@ class Settings(context: Context) {
     var tashkeel by Kept(true, d::getBoolean, { panel.tashkeel }) { k, v -> putBoolean(k, v) }
     /** The lines of a du'a or ziyara one after another, as in a book, rather than each on its own. */
     var joined by Kept(false, d::getBoolean, { panel.joined }) { k, v -> putBoolean(k, v) }
+    /** The Qur'an as the pages of the mushaf, line for line. */
+    var quranPages by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }
     /** Days added to the Umm al-Qura date, where the month was seen a day earlier or later. */
     var hijriOffset by Kept(0, d::getInt) { k, v -> putInt(k, v) }
     /** "auto" (as the control panel sets it), or "-1", "0", "1" days from Umm al-Qura. A correction
@@ -316,6 +319,9 @@ object Texts {
      * The Qur'an, from the Tanzil Project (tanzil.net), copied verbatim as its terms ask; the
      * notice is kept in quran.json. Always shown, whatever list has been published.
      */
+    fun mushaf(context: Context): Mushaf? =
+        runCatching { Mushaf(context.assets.open("mushaf.json").bufferedReader().use { it.readText() }) }.getOrNull()
+
     fun quran(context: Context): List<TextItem> =
         runCatching { quranFrom(context.assets.open("quran.json").bufferedReader().use { it.readText() }) }.getOrDefault(emptyList())
 
