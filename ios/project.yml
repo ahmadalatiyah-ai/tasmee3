@@ -60,12 +60,15 @@ targets:
     sources:
       - path: Widgets
       - path: Tasmee3/WidgetData.swift
+      - path: Tasmee3/Fonts/Amiri-Regular.ttf
+      - path: Tasmee3/Fonts/Amiri-Bold.ttf
     info:
       path: Widgets/Info.plist
       properties:
         CFBundleDisplayName: "تسميع"
         CFBundleShortVersionString: "1.0"
         CFBundleVersion: "1"
+        UIAppFonts: [Amiri-Regular.ttf, Amiri-Bold.ttf]
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     entitlements:

@@ -254,7 +254,7 @@ struct ContentView: View {
             }
             .padding(.horizontal, 14)
             .frame(height: 48)
-            .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
+            .glass(RoundedRectangle(cornerRadius: 24))
             .padding(.horizontal, 20)
             .padding(.top, 12)
             if inQuran { quranModes.padding(.top, 12) } else { catTabs.tourTarget("chips") }
