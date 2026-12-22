@@ -18,6 +18,8 @@ struct ContentView: View {
     @Namespace private var subMark
     @State private var pop: Occasion?
     @State private var offerNotices = false
+    /// Asking whether the mushaf's pages may come on mobile data.
+    @State private var askMobile = false
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var deleting: TextItem?
     @State private var wordCounts: [String: Int] = [:]
@@ -106,13 +108,15 @@ struct ContentView: View {
         .sheet(isPresented: $offerNotices) {
             NoticesOffer { offerNotices = false }.presentationDetents([.fraction(0.72), .large])
         }
+        .sheet(isPresented: $askMobile) { MushafOffer().presentationDetents([.height(340)]) }
         .onAppear(perform: setup)
         .onAppear(perform: greet)
         .onChange(of: phase) { now in 
-            if now == .active { checkCatalog(); greet() }
+            if now == .active { checkCatalog(); greet(); if inQuran { MushafFonts.shared.enter { askMobile = true } } }
             if now != .inactive { account.sync() }
             if now == .background { feedWidgets() }
         }
+        .onChange(of: cat) { _ in if inQuran { MushafFonts.shared.enter { askMobile = true } } }
         .onChange(of: reading) { on in
             if !on { showNewList(); account.sync(); feedWidgets(); Notices.schedule() }
         }
