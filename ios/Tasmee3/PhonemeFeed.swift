@@ -54,8 +54,7 @@ final class PhonemeFeed {
     }
 
     /// What was heard and not yet judged is let go (the reader was taken elsewhere).
-    private var buzz: Character?
-    func reset() { buf = []; lastWritten = nil; buzz = nil }
+    func reset() { buf = []; lastWritten = nil }
 
     // MARK: the text's words as they sound
 
@@ -168,12 +167,6 @@ final class PhonemeFeed {
             // «الفضلَ والفضيلة» has, they are two.)
             defer { lastWritten = c }
             guard let f = Self.fold(c, quran: quran), c != lastWritten else { continue }
-            // (A sound drawn out long is written as one letter many times, «ززززز»: no word has the same
-            // letter three times running, so such a run is the buzz of a held vowel, not a word: dropped,
-            // so it is not marked wrong.)
-            if f == buzz { continue }
-            if buf.count >= 2, buf[buf.count - 1] == f, buf[buf.count - 2] == f { buf.removeLast(2); buzz = f; continue }
-            buzz = nil
             buf.append(f); any = true
         }
         if any { lastSound = now }
