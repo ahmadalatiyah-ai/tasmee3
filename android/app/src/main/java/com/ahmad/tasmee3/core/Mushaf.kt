@@ -10,6 +10,11 @@ class Mushaf(json: String, glyphs: String? = null) {
     private val file = JSONObject(json)
     private val ayat = file.getJSONArray("ayat")
     private val runs = file.getJSONArray("runs")
+    private val ends = file.getJSONArray("ends").let { e -> List(e.length()) { s -> e.getJSONArray(s).let { a -> HashSet<Int>().apply { for (i in 0 until a.length()) add(a.getInt(i)) } } } }
+
+    /** The number that ends ayah [a] of surah [s] did not fit its last word's line: it begins the next one. */
+    fun signIsNext(s: Int, a: Int) = a in ends.getOrElse(s - 1) { emptySet<Int>() }
+
     /** Per surah, once asked for: the place of each of its words, and where each ayah starts in them. */
     private val kept = HashMap<Int, Pair<IntArray, IntArray>>()
 

@@ -29,6 +29,14 @@ class MushafTest {
         assertEquals(604, mushaf.places(114, 6, 3)!!.last() / 16)
     }
 
+    /** The numbers with no room at the end of their line open the next (page 142: ١١٢, not ١١١), as printed. */
+    @Test fun numbersOpenTheNextLine() {
+        assertTrue(mushaf.signIsNext(6, 112)); assertTrue(!mushaf.signIsNext(6, 111)); assertTrue(!mushaf.signIsNext(1, 7))
+        assertEquals(566, (1..114).sumOf { s -> (1..286).count { mushaf.signIsNext(s, it) } })
+        assertEquals(443 * 16 + 13, mushaf.places(36, 52, 12)!![10])   // «وصدق»
+        assertEquals(177 * 16 + 12, mushaf.places(8, 6, 11)!![9])      // «وهم»
+    }
+
     /** Every ayah has its glyphs in its page's font: one for each word, then the sign that ends it. */
     @Test fun everyAyahHasItsGlyphs() {
         assertEquals(2, mushaf.glyphs(36, 1, 1)!!.size)

@@ -9,25 +9,33 @@ import androidx.compose.ui.text.font.FontFamily
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
-import kotlin.concurrent.thread
+import java.util.concurrent.Executors
 
 /**
  * The printed Madina mushaf's own letters: the King Fahd Complex's fonts, one per page, in which
  * every word is a glyph drawn as it stands on that page. A page's font (about 135 KB) is fetched
- * the first time the page is shown and kept; until it is there the page is drawn in the app's
+ * when its text is opened as pages, and kept; until it is there the page is drawn in the app's
  * font. The same as ios/Tasmee3/MushafFonts.swift.
  */
 object MushafFonts {
     /** Pages whose font can be drawn with. */
     val ready = mutableStateMapOf<Int, FontFamily>()
     private val asked = HashSet<Int>()
+    private val faces = HashMap<Int, Typeface>()
+    private val work = Executors.newFixedThreadPool(4)
+
+    /** A line's width in its page's font, at size 1. */
+    fun width(page: Int, codes: List<String>): Float {
+        val p = android.graphics.Paint().apply { typeface = faces[page] ?: return 0f; textSize = 100f }
+        return codes.sumOf { p.measureText(it).toDouble() }.toFloat() / 100
+    }
 
     /** Asks for a page's font: from the device if it was fetched before, else from the network. Main thread. */
     fun want(context: Context, page: Int) {
         if (page !in 1..604 || !asked.add(page)) return
         val dir = File(context.filesDir, "qcf").apply { mkdirs() }
         val file = File(dir, "p$page.ttf")
-        thread {
+        work.execute {
             var font = load(file)
             if (font == null) runCatching {
                 val tmp = File(dir, "p$page.tmp")
@@ -42,7 +50,7 @@ object MushafFonts {
                     }
                 } finally { c.disconnect(); tmp.delete() }
             }
-            Handler(Looper.getMainLooper()).post { font?.let { ready[page] = FontFamily(it) } ?: asked.remove(page) }
+            Handler(Looper.getMainLooper()).post { font?.let { faces[page] = it; ready[page] = FontFamily(it) } ?: asked.remove(page) }
         }
     }
 

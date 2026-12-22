@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The printed Madina mushaf's own letters: the King Fahd Complex's fonts, one per page, in which
 /// every word is a glyph drawn as it stands on that page. A page's font (about 135 KB) is fetched
-/// the first time the page is shown and kept; until it is there the page is drawn in the app's font.
+/// when its text is opened as pages, and kept; until it is there the page is drawn in the app's font.
 final class MushafFonts: ObservableObject {
     static let shared = MushafFonts()
     /// Pages whose font is registered and can be drawn with.
@@ -16,6 +16,13 @@ final class MushafFonts: ObservableObject {
     }()
 
     static func name(_ page: Int) -> String { String(format: "QCF_P%03d", page) }
+
+    /// The fonts of these pages that are on the device, ready before they are drawn: a page drawn first
+    /// in the app's font and then in its own was seen to change under the reader's eyes.
+    func load(_ pages: [Int]) {
+        let got = pages.filter { !ready.contains($0) && register(dir.appendingPathComponent("p\($0).ttf")) }
+        if !got.isEmpty { asked.formUnion(got); ready.formUnion(got) }
+    }
 
     /// Asks for a page's font: from the device if it was fetched before, else from the network.
     func want(_ page: Int) {
