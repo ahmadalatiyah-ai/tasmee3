@@ -60,6 +60,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val settings = Settings(app)
     val speech = SpeechEngine(app)
     val live = LiveSession()
+    /** The engines that hear the reader on the phone itself: du'a and ziyarat, and the Qur'an. */
+    val sounds = SoundsEar(app)
+    val tilawa = TilawaEar(app, viewModelScope, sounds)
     /** The reading, kept so the reader can hear it; a test is not. */
     val voice = Voice(app)
     /** The recording the microphone is writing to now. */
@@ -227,10 +230,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             recorder = quiz?.let { it.voice } ?: voice.takeIf { settings.keepVoice }
             recorder?.begin(quiz?.live?.now ?: live.now)
             // Only a recital is contributed, not a test.
-            if (quiz == null) contribute.begin(live.now, current)
+            if (quiz == null) contribute.begin(live.now, current, when (speech.ear?.invoke()?.takeIf { it.state == Ear.State.READY }) { tilawa -> "tilawa"; sounds -> "sounds"; else -> "google" })
         }
         speech.onAudio = { b, n -> recorder?.add(b, n); contribute.add(b, n) }
         speech.onClose = { recorder?.note(quiz?.live?.now ?: live.now); recorder?.end(); recorder = null; contribute.end(live.now) }
+        // A test is heard by the phone's recogniser, as on iOS.
+        speech.ear = { if (quiz != null) null else current?.let { t -> if (t.marks != null) tilawa.takeIf { settings.tilawa && it.refs(t) != null } else sounds.takeIf { settings.sounds } } }
+        speech.onEar = { e -> current?.let { e.start(live, it, ::heard) { live.act { taskStarted() } } } }
         live.now.onReset = { voice.clear() }
         speech.hints = { hintStrings((quiz?.live ?: live).now) }
         applySettings()
@@ -241,6 +247,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         renames.carry(getApplication<Application>().getSharedPreferences("progress", Application.MODE_PRIVATE),
             all.flatMap { e -> e.old.filter { it !in mine }.map { it to e.text.title } })
         bundled = all.map { it.text }
+        tilawa.surahs = bundled.filter { it.cat == QURAN && it.part == 0 }.map { it.title }
         follow()
         if (cat != ALL && cat != MINE && cat != FAVS && sections.none { it.name == cat }) cat = ALL
         count(bundled)
@@ -284,6 +291,15 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (!settings.keepVoice) voice.clear()
         if (!settings.contribute) contribute.stop()
         live.act { autoSkip = settings.autoSkip; strict = settings.strict }
+        tilawa.second = settings.second
+        if (reading) prepareEars()
+    }
+
+    /** The engine of the text being read is loaded as it opens, to be ready when the reader starts. */
+    private fun prepareEars() {
+        val t = current ?: return
+        if (t.marks == null) { if (settings.sounds) sounds.prepare() }
+        else if (settings.tilawa) { tilawa.prepare(); if (settings.second) sounds.prepare() }
     }
 
     fun show(s: Screen) {
@@ -358,7 +374,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     private fun heard(words: List<String>, final: Boolean) {
         live.act {
-            heardNow = words.takeLast(8).joinToString(" ")
+            heardNow = words.takeLast(8).joinToString(" ") { if (it == Session.UNHEARD) "…" else it }
             feed(words, final)
             if (final) taskStarted()
         }
@@ -378,6 +394,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         load(t, null, null, null)
         resumeAt(if (progress.done(t.title)) 0 else progress.pos(t.title))
         reading = true
+        prepareEars()
     }
 
     /** From the list beside a text being read (a wide screen): what was got wrong in it is kept, as on leaving it. */
@@ -392,6 +409,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         hint = false; peek = false
         load(h.item, null, null, null)
         reading = true
+        prepareEars()
     }
 
     private fun load(t: TextItem, s: Set<Int>?, label: String?, r: IntRange?) {
@@ -425,8 +443,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun clearProgress() {
         val t = current ?: return
+        // (Stopped first: the engine gives its last words then, and they would be saved again.)
+        if (segs == null) speech.stop()
         progress.clear(t.title)
-        if (segs == null) { speech.stop(); live.act { resetProgress() } }
+        if (segs == null) live.act { resetProgress() }
     }
 
     fun leave() {
@@ -477,9 +497,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun listen(run: List<Int>) { speech.stop(); voice.toggle(run) }
 
     fun startOver() {
+        // (The last words heard may finish the text just now: no result page over a text begun again.)
+        val page = over
         speech.stop()
+        over = page
         progress.recordWeak(live.now, covered = !peek)
-        live.act { resetProgress() }
+        live.act { restart() }
         if (segs == null && hadith == null) current?.let { progress.clear(it.title) }
     }
 
@@ -540,5 +563,5 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         return (plain.distinct() + plain.windowed(3, 2).map { it.joinToString(" ") }).take(100)
     }
 
-    override fun onCleared() { speech.release(); voice.clear() }
+    override fun onCleared() { speech.release(); tilawa.release(); sounds.release(); voice.clear() }
 }

@@ -72,11 +72,11 @@ class Contribute(context: Context, private val scope: CoroutineScope, private va
     }
 
     /** The microphone is about to open for a recital of [item]. */
-    fun begin(s: Session, item: TextItem?) {
+    fun begin(s: Session, item: TextItem?, engine: String) {
         if (!on) return
         val n = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(Date())
         info = JSONObject().put("title", item?.title.orEmpty()).put("cat", item?.cat.orEmpty()).put("quran", s.quran)
-            .put("strict", s.strict).put("engine", "google").put("startWord", s.pos).put("app", "أندرويد $version")
+            .put("strict", s.strict).put("engine", engine).put("startWord", s.pos).put("app", "أندرويد $version")
         synchronized(lock) {
             name = n; written = 0
             out = try { dir.mkdirs(); File(dir, "$n.wav").outputStream().buffered().also { it.write(ByteArray(44)) } } catch (e: IOException) { null }

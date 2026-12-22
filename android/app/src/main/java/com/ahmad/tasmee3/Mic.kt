@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import java.io.File
@@ -19,7 +21,7 @@ import kotlin.math.abs
  * recogniser through a pipe (Android 13 and later). Without this the recogniser holds the
  * microphone and the app never gets the sound.
  */
-class Mic(private val onAudio: (ByteArray, Int) -> Unit) {
+class Mic(private val onLost: () -> Unit = {}, private val onAudio: (ByteArray, Int) -> Unit) {
     private var record: AudioRecord? = null
     private var file: InputStream? = null
     @Volatile private var open = false
@@ -56,7 +58,11 @@ class Mic(private val onAudio: (ByteArray, Int) -> Unit) {
         val b = ByteArray(CHUNK)
         while (open) {
             val n = if (f != null) { SystemClock.sleep(100); b.fill(0); f.read(b); CHUNK } else r!!.read(b, 0, CHUNK)
-            if (n <= 0) break
+            if (n <= 0) {
+                // (The system took it; [onLost] on the main thread, unless it was closed meanwhile.)
+                Handler(Looper.getMainLooper()).post { if (open) onLost() }
+                break
+            }
             onAudio(b, n)
             var sum = 0L
             for (i in 0 until n - 1 step 2) sum += abs((b[i + 1].toInt() shl 8) or (b[i].toInt() and 0xFF))

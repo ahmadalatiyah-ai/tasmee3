@@ -88,6 +88,9 @@ class Session {
     private val reach: Int get() = if (autoSkip) 40 else if (quran) FARTHEST else 2
     /** Never move past a word that wasn't heard right or revealed (only optional [ ] text). */
     var strict = false
+    /** The heard words come from a recogniser that doesn't mishear (Tilawa, or the Arabic sounds
+     *  engine): a word not heard was not read, so none is passed over as a recogniser's slip. */
+    var exactInput = false
     /** Title of the loaded text, so progress is only ever saved under the text it belongs to. */
     var title = ""
         private set
@@ -155,6 +158,7 @@ class Session {
 
     fun resetProgress() {
         counted.clear()
+        began = 0
         for (i in words.indices) words[i] = words[i].copy(state = WState.HIDDEN, revealed = false, prior = false, wrong = false)
         errAt.clear(); errPos = -1; heardAtErr.clear(); recentAt = -1
         pos = 0; errs = 0; rp = null; consumed = 0; finished = false; badAt = null
@@ -294,6 +298,9 @@ class Session {
     private fun same(heard: String, i: Int): Boolean {
         if (i >= words.size) return false
         val e = words[i].n
+        // Such a recogniser's words are the text's own, as written: only the word itself is it
+        // («وبعزتك» is not «وبعظمتك», though they look alike).
+        if (exactInput) return heard == e
         // A letter of a surah's opening letters, by its name: that name and nothing close to it
         // («الم» said as one word isn't «ألف»).
         if (AR.isLetterName(words[i].txt) && (words[i].glue || words[i].shown.isNotEmpty())) {
@@ -428,6 +435,58 @@ class Session {
         checkFinish()
     }
 
+    /** The word this reading began at, when not the top. */
+    private var began = 0
+
+    /** «إعادة»: back to where the reader began ([begin]); pressed again there, or begun at the top, to the top. */
+    fun restart() {
+        val s = if (pos > began || errs > 0) began else 0
+        resetProgress()
+        if (s > 0) begin(s)
+    }
+
+    /** The reader began at word [p], not at the top (a long surah, read from any ayah), with
+     *  nothing read yet: the words before it stay hidden and aren't counted. */
+    fun begin(p: Int) {
+        if (p <= pos || p >= words.size || errs != 0 || rp != null ||
+            !words.subList(0, p).all { it.state == WState.HIDDEN || it.state == WState.SHOWN && !it.revealed }) return
+        pos = p; began = p; freshPos = p; fresh = 0; consumed = 0
+        message = "بدأتَ من هنا"
+        logEvent("بدء القراءة من «${words[p].txt}» ($p)")
+    }
+
+    /** Takes back the words from [p] on, passed a moment ago: something was said before word [p]
+     *  that isn't in the text (Tilawa tells it only once the reader is past it). The next word
+     *  heard wrong then stops the reader at [p]. */
+    fun back(p: Int) {
+        if (p < 0 || p >= pos || pos - p > 12 ||
+            !words.subList(p, pos).all { (it.state == WState.SHOWN || it.state == WState.SKIPPED) && !it.prior }) return
+        for (q in p until pos) words[q] = words[q].copy(state = WState.HIDDEN, wrong = false)
+        pos = p; rp = null
+        logEvent("رجوع إلى «${words[p].txt}» ($p): قيلت قبلها كلمة ليست في النص")
+    }
+
+    /** A du'a, not in strict recitation: the reader, held at the red word at `pos`, has read on
+     *  right, and is at word [p]. The words gone past that were read ([read]) are shown; the
+     *  others, said wrong or left out, stay red, one error each, and the reader goes on (see [pass]). */
+    fun goOn(p: Int, read: Set<Int>) {
+        if (!exactInput || quran || strict || p <= pos || p > words.size || words[pos].state != WState.BAD) return
+        val red = (pos until p).filter { !words[it].opt && it !in read }
+        for (q in pos until p) {
+            if (words[q].opt) { set(q, WState.SKIPPED); continue }
+            set(q, WState.SHOWN)
+            if (q !in read) {
+                words[q] = words[q].copy(wrong = true)
+                if (errAt.add(q)) errs += 1
+            }
+        }
+        logEvent("بقيت حمراء ومضى القارئ: ${red.joinToString(" ") { words[it].txt }}")
+        // (What was heard so far is spent: the words heard wrong at the red word aren't for this one.)
+        pos = p; freshPos = p; rp = null; badAt = null; consumed = lastList.size; fresh = consumed
+        message = START
+        skipTrailingOptional(); checkFinish()
+    }
+
     /** Words read so far that need another look: wrong, unheard or revealed (by `id`). */
     val weakIDs: List<Int>
         get() = words.take(pos)
@@ -492,7 +551,8 @@ class Session {
      * from a shifted index, and the shift put the right word back in view, take the mark off.
      */
     private fun reanchor(list: List<String>) {
-        if (pos < 2 || pos >= words.size ||
+        // An engine's words are never revised: nothing to re-anchor.
+        if (exactInput || pos < 2 || pos >= words.size ||
             words[pos - 1].state != WState.SHOWN || words[pos - 2].state != WState.SHOWN) return
         val bad = words[pos].state == WState.BAD
         val base = if (bad) (badAt ?: consumed) else consumed
@@ -661,6 +721,10 @@ class Session {
      */
     private fun resyncPastMissedWord(list: List<String>, k: Int, final: Boolean): Boolean {
         if (k >= list.size) return false
+        // A du'a heard by an engine: what it gives is where the reader is, not guesses at words.
+        // Passing words here on the likeness of common words («التي», «كل شيء» come again and
+        // again) took a line the reader left out as read.
+        if (exactInput && !quran && !autoSkip) return false
         // One word misheard in its place ("ومن" for "وابن") and the next two heard right
         // ("سيد الوصي…"): move on now. The reader sees the red word and may stop, so waiting
         // for more words would leave both waiting. In strict recitation only a short word, or
@@ -886,6 +950,9 @@ class Session {
 
     /** [list] = words returned so far by the current recognition task. [final] = task finished. */
     fun feed(list: List<String>, final: Boolean) {
+        // The engines follow a du'a without its optional [ ] text and never give its words:
+        // passed at once, so the same words after it aren't taken for it.
+        if (exactInput) while (pos < words.size && words[pos].opt) { set(pos, WState.SKIPPED); pos += 1 }
         // Offline, the recogniser starts its list over after every pause ("بسم الله الرحمن
         // الرحيم", then "الكوثر", then "إن"): what it heard before the pause is gone, not
         // revised. Read the new list from its start, as a new task.
@@ -977,7 +1044,7 @@ class Session {
                 }
             }
 
-            if (!same(heard, pos) && resyncPastMissedWord(list, k, final)) {
+            if (!exactInput && !same(heard, pos) && resyncPastMissedWord(list, k, final)) {
                 rp = null; badAt = null
                 consumed = k + 1; k += 1
                 skipTrailingOptional(); checkFinish()
@@ -986,7 +1053,7 @@ class Session {
             }
 
             // recogniser missed one word but heard the next two correctly
-            if (!same(heard, pos) && pos + 2 < words.size) {
+            if (!exactInput && !same(heard, pos) && pos + 2 < words.size) {
                 val h1 = if (k + 1 < list.size) AR.norm(list[k + 1]) else ""
                 val h2 = if (k + 2 < list.size) AR.norm(list[k + 2]) else ""
                 var rs = 0
@@ -1083,6 +1150,8 @@ class Session {
     // endregion
 
     companion object {
+        /** What an engine gives for a word it heard read wrong: a word that is nowhere in any text. */
+        const val UNHEARD = "ززززز"
         const val START = "اضغط الميكروفون وابدأ القراءة"
         private const val FARTHEST = 10
         private val BASMALA = listOf("بسم", "الله", "الرحمن", "الرحيم").joinToString(" ") { AR.norm(it) }
