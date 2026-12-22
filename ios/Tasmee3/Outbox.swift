@@ -158,17 +158,7 @@ struct SuggestView: View {
         NoteSheet(title: "تواصل معنا", ready: !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, onSave: {
             Outbox.shared.add(Report(kind: kind, note: note.trimmingCharacters(in: .whitespacesAndNewlines)))
         }) {
-            HStack(spacing: 6) {
-                ForEach(["اقتراح", "مشكلة", "شكوى"], id: \.self) { k in
-                    Button { kind = k } label: {
-                        Text(k).font(.system(size: 14, weight: .semibold)).foregroundColor(kind == k ? Theme.bg : Theme.soft)
-                            .frame(maxWidth: .infinity, minHeight: 40)
-                            .background(RoundedRectangle(cornerRadius: 11).fill(kind == k ? Theme.ink : Color.clear))
-                    }
-                    .accessibilityAddTraits(kind == k ? .isSelected : [])
-                }
-            }
-            .padding(6).background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
+            GlassSwitch(options: ["اقتراح", "مشكلة", "شكوى"].map { ($0, $0) }, value: kind) { kind = $0 }
             NoteField(text: $note, hint: "اكتب لنا ما لديك…", lines: 7)
         }
     }

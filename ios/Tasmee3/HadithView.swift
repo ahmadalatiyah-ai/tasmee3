@@ -69,6 +69,7 @@ struct HadithView: View {
     @State private var plan = HadithStore.plan
     @State private var planning = false
     @State private var showDoors = false
+    @Namespace private var mark
     @State private var sharing: SharedPicture?
 
     var body: some View {
@@ -154,76 +155,57 @@ struct HadithView: View {
     }
 
     private var list: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundColor(Theme.sub)
-                TextField("", text: $query, prompt: Text("ابحث في الروايات").foregroundColor(Theme.faint)).startsRight()
-                if !query.isEmpty {
-                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundColor(Theme.sub) }
-                        .accessibilityLabel("مسح البحث")
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 12) {
+                if cat == Self.everything, query.isEmpty {
+                    card
+                    if let d = Config.hadithOfDay(Hadiths.all) {
+                        heading("رواية اليوم")
+                        row(d)
+                    }
+                    let due = HadithStore.due.count
+                    if due > 0 {
+                        action("arrow.counterclockwise", "حان وقت المراجعة", "روايات حفظتها وتحتاج أن تسمّعها اليوم: \(arNum(due))") { onTest(.review) }
+                    }
+                    if let n = left.first {
+                        heading("التالية في خطتك")
+                        row(n)
+                        heading("كل الروايات")
+                    }
+                }
+                ForEach(shown) { h in row(h) }
+                if shown.isEmpty {
+                    Text(cat == Self.learnt && query.isEmpty ? "لم تحفظ أي رواية حتى الآن" : "لا توجد رواية فيها هذه الكلمات")
+                        .foregroundColor(Theme.sub).frame(maxWidth: .infinity).padding(.top, 40)
                 }
             }
-            .padding(.horizontal, 14).frame(height: 48)
-            .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
-            .padding(.horizontal, 20).padding(.top, 12)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 30)
+            .shrinksBar()
+        }
+        // Another category starts from its top.
+        .id(cat)
+        .floatingTop {
+            GlassSearch(hint: "ابحث في الروايات", text: $query)
             chips
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 12) {
-                    if cat == Self.everything, query.isEmpty {
-                        card
-                        if let d = Config.hadithOfDay(Hadiths.all) {
-                            heading("رواية اليوم")
-                            row(d)
-                        }
-                        let due = HadithStore.due.count
-                        if due > 0 {
-                            action("arrow.counterclockwise", "حان وقت المراجعة", "روايات حفظتها وتحتاج أن تسمّعها اليوم: \(arNum(due))") { onTest(.review) }
-                        }
-                        if let n = left.first {
-                            heading("التالية في خطتك")
-                            row(n)
-                            heading("كل الروايات")
-                        }
-                    }
-                    ForEach(shown) { h in row(h) }
-                    if shown.isEmpty {
-                        Text(cat == Self.learnt && query.isEmpty ? "لم تحفظ أي رواية حتى الآن" : "لا توجد رواية فيها هذه الكلمات")
-                            .foregroundColor(Theme.sub).frame(maxWidth: .infinity).padding(.top, 40)
-                    }
-                }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 30)
-                .shrinksBar()
-            }
-            // Another category starts from its top.
-            .id(cat)
         }
     }
 
     private var chips: some View {
         ScrollViewReader { bar in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(cats, id: \.self) { c in PlanSheet.chip(c, on: cat == c) { cat = c } }
-                    // The doors are many and will be more: one chip opens them all, and carries the name of the one chosen.
-                    Button { showDoors = true } label: {
-                        HStack(spacing: 6) {
-                            Text(inDoor ? cat : "الأبواب").font(.system(size: 14, weight: .semibold)).lineLimit(1)
-                            Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
-                        }
-                        .foregroundColor(inDoor ? Theme.bg : Theme.soft)
-                        .padding(.horizontal, 15).frame(height: 38)
-                        .background(Capsule().fill(inDoor ? Theme.ink : Theme.card).overlay(Capsule().stroke(inDoor ? Color.clear : Theme.line)))
-                    }
-                    .id("doors")
-                    .accessibilityLabel(inDoor ? "الباب: \(cat)" : "الأبواب")
-                    .accessibilityHint("يفتح قائمة الأبواب")
+            GlassTabs {
+                ForEach(cats, id: \.self) { c in GlassTab(on: cat == c, bar: mark) { cat = c } label: { Text(c) } }
+                // The doors are many and will be more: one tab opens them all, and carries the name of the one chosen.
+                GlassTab(on: inDoor, bar: mark) { showDoors = true } label: {
+                    Text(inDoor ? cat : "الأبواب").lineLimit(1)
+                    Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
                 }
-                .padding(.horizontal, 20)
+                .id("doors")
+                .accessibilityLabel(inDoor ? "الباب: \(cat)" : "الأبواب")
+                .accessibilityHint("يفتح قائمة الأبواب")
             }
             .onChange(of: cat) { c in withAnimation { bar.scrollTo(cats.contains(c) ? c : "doors") } }
         }
-        .padding(.vertical, 12)
         .sheet(isPresented: $showDoors) { DoorsSheet(all: all, current: cat) { cat = $0 } }
     }
 
@@ -430,18 +412,9 @@ struct PlanSheet: View {
             .frame(maxWidth: .infinity, minHeight: 52)
             .background(RoundedRectangle(cornerRadius: 16).fill(Theme.ink))
     }
-
-    static func chip(_ t: String, on: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(t).font(.system(size: 14, weight: .semibold)).foregroundColor(on ? Theme.bg : Theme.soft)
-                .padding(.horizontal, 15).frame(height: 38)
-                .background(Capsule().fill(on ? Theme.ink : Theme.card).overlay(Capsule().stroke(on ? Color.clear : Theme.line)))
-        }
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
 }
 
-/// Every door of the narrations, in a few groups, with a search: opened from the «الأبواب» chip.
+/// Every door of the narrations, in a few groups, with a search: opened from the «الأبواب» tab.
 private struct DoorsSheet: View {
     let all: [Hadith]
     let current: String
@@ -483,13 +456,6 @@ private struct DoorsSheet: View {
                     .padding(.horizontal, 18).frame(minHeight: 44).background(Capsule().fill(Theme.ink))
             }
             .padding(.horizontal, 20).padding(.top, 18)
-            HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass").foregroundColor(Theme.sub)
-                TextField("ابحث عن باب", text: $query).startsRight().font(.system(size: 16)).submitLabel(.search)
-            }
-            .padding(.horizontal, 14).frame(height: 46)
-            .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
-            .padding(.horizontal, 20).padding(.vertical, 12)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(sections, id: \.0) { name, doors in
@@ -534,6 +500,7 @@ private struct DoorsSheet: View {
                 }
                 .padding(.horizontal, 20).padding(.bottom, 30)
             }
+            .floatingTop { GlassSearch(hint: "ابحث عن باب", text: $query) }
         }
         .background(Theme.bg.ignoresSafeArea())
         .foregroundColor(Theme.ink)

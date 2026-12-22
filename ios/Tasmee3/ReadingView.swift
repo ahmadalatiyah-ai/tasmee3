@@ -1082,14 +1082,11 @@ struct ReadingView: View {
                 Image(systemName: icon).font(.system(size: 12, weight: .semibold))
                 Text(t).font(.system(size: 13, weight: .semibold))
             }
-            .foregroundColor(on ? Theme.bg : Theme.soft)
+            .foregroundColor(on ? Theme.teal : Theme.soft)
             .padding(.horizontal, 9)
             .frame(height: 38)
-            .background(
-                RoundedRectangle(cornerRadius: 19)
-                    .fill(on ? Theme.ink : Theme.card)
-                    .overlay(RoundedRectangle(cornerRadius: 19).stroke(on ? Color.clear : Theme.line))
-            )
+            .background(Capsule().fill(on ? Theme.teal.opacity(0.14) : .clear))
+            .contentShape(Capsule())
         }
         .accessibilityAddTraits(on ? .isSelected : [])
     }

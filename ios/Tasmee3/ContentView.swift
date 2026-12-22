@@ -14,6 +14,8 @@ struct ContentView: View {
     @State private var notice = Config.notice()
     @State private var occasion = Occasions.today()
     @Namespace private var tabMark
+    @Namespace private var catMark
+    @Namespace private var subMark
     @State private var pop: Occasion?
     @State private var offerNotices = false
     @Environment(\.accessibilityReduceMotion) private var still
@@ -296,35 +298,15 @@ struct ContentView: View {
             }
             // Another category starts from its top.
             .id(cat + "·" + (sub ?? "") + (byJuz ? "·ج" : ""))
-            .safeAreaInset(edge: .top, spacing: 0) { topBars }
+            .floatingTop { topBars }
         }
     }
 
-    /// The search and the sections: glass bars like the one at the bottom, floating over the list, which passes under them.
-    private var topBars: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundColor(Theme.sub)
-                TextField("", text: $query, prompt: Text(inQuran ? "ابحث عن سورة أو جزء" : "ابحث عن دعاء أو زيارة").foregroundColor(Theme.sub))
-                    .startsRight()
-                    .foregroundColor(Theme.ink)
-                if !query.isEmpty {
-                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundColor(Theme.sub) }
-                        .accessibilityLabel("مسح البحث")
-                }
-            }
-            .padding(.horizontal, 16)
-            .frame(height: 48)
-            .glass(Capsule())
-            .padding(.horizontal, 12)
-            if inQuran { quranModes } else { catTabs.tourTarget("chips") }
-            if !searching, let s = section, s.subs.count > 1 { subTabs(s) }
-        }
-        .padding(.top, 10).padding(.bottom, 12)
-        // The list fades out under the title instead of being cut there.
-        .background(alignment: .top) {
-            LinearGradient(colors: [Theme.bg, Theme.bg.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 22).allowsHitTesting(false)
-        }
+    /// The search and the sections, floating over the list.
+    @ViewBuilder private var topBars: some View {
+        GlassSearch(hint: inQuran ? "ابحث عن سورة أو جزء" : "ابحث عن دعاء أو زيارة", text: $query)
+        if inQuran { GlassSwitch(options: [(false, "السور"), (true, "الأجزاء")], value: byJuz) { byJuz = $0 } } else { catTabs.tourTarget("chips") }
+        if !searching, let s = section, s.subs.count > 1 { subTabs(s) }
     }
 
     @ViewBuilder private var continueCard: some View {
@@ -418,9 +400,9 @@ struct ContentView: View {
 
     private var catTabs: some View {
         ScrollViewReader { bar in
-            glassTabs {
+            GlassTabs {
                 ForEach(cats, id: \.self) { c in
-                    glassTab(on: cat == c, mark: "cat", height: 40) { cat = c } label: {
+                    GlassTab(on: cat == c, bar: catMark) { cat = c } label: {
                         if c == "المفضلة" { Image(systemName: "star.fill").font(.system(size: 12)) }
                         TitleText(c, 14, ui: .semibold)
                     }
@@ -432,31 +414,11 @@ struct ContentView: View {
 
     /// The sub-sections of a section, smaller than the sections above them.
     private func subTabs(_ s: Sections.Section) -> some View {
-        glassTabs {
+        GlassTabs {
             ForEach([nil] + s.subs.map { Optional($0.name) }, id: \.self) { n in
-                glassTab(on: sub == n, mark: "sub", height: 32) { sub = n } label: { Text(n ?? "الكل").font(.system(size: 13.5, weight: .semibold)) }
+                GlassTab(on: sub == n, bar: subMark, height: 32) { sub = n } label: { Text(n ?? "الكل").font(.system(size: 13.5, weight: .semibold)) }
             }
         }
-    }
-
-    /// One glass bar holding a row of buttons, which slides under the finger when it is longer than the screen.
-    private func glassTabs<C: View>(@ViewBuilder _ tabs: () -> C) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 2) { tabs() }.padding(5) }
-            .clipShape(Capsule())
-            .glass(Capsule())
-            .padding(.horizontal, 12)
-    }
-
-    private func glassTab<L: View>(on: Bool, mark: String, height: CGFloat, action: @escaping () -> Void, @ViewBuilder label: () -> L) -> some View {
-        Button { withAnimation(.spring(response: 0.36, dampingFraction: 0.8)) { action() } } label: {
-            HStack(spacing: 5) { label() }
-                .foregroundColor(on ? Theme.teal : Theme.soft)
-                .padding(.horizontal, 15)
-                .frame(height: height)
-                .background { if on { Capsule().fill(Theme.teal.opacity(0.14)).matchedGeometryEffect(id: mark, in: tabMark) } }
-                .contentShape(Capsule())
-        }
-        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private func heading(_ h: String, small: Bool) -> some View {
@@ -578,26 +540,6 @@ struct ContentView: View {
         guard let h = t.heads?.first, let m = t.marks?.first else { return "" }
         // The mark keeps the ayah number apart from the word count that follows it.
         return "من \(h) \(arNum(max(m, 1)))\u{200F}"
-    }
-
-    /// السور or الأجزاء, under the Qur'an.
-    private var quranModes: some View {
-        HStack(spacing: 0) {
-            ForEach([false, true], id: \.self) { juz in
-                Button { byJuz = juz } label: {
-                    Text(juz ? "الأجزاء" : "السور")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(byJuz == juz ? Theme.bg : Theme.soft)
-                        .frame(maxWidth: .infinity, minHeight: 34)
-                        .background(Capsule().fill(byJuz == juz ? Theme.teal : Color.clear))
-                        .contentShape(Rectangle())
-                }
-                .accessibilityAddTraits(byJuz == juz ? .isSelected : [])
-            }
-        }
-        .padding(5)
-        .glass(Capsule())
-        .padding(.horizontal, 12)
     }
 
     private func row(_ t: TextItem) -> some View {

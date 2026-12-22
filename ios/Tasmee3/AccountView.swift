@@ -54,11 +54,7 @@ struct AccountView: View {
             Text("أو بالبريد الإلكتروني").font(.system(size: 12.5)).foregroundColor(Theme.sub).fixedSize()
             Rectangle().fill(Theme.line).frame(height: 1)
         }
-        HStack(spacing: 6) {
-            part("تسجيل الدخول", on: !new) { new = false }
-            part("حساب جديد", on: new) { new = true }
-        }
-        .padding(6).background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
+        GlassSwitch(options: [(false, "تسجيل الدخول"), (true, "حساب جديد")], value: new) { new = $0; problem = nil; note = nil }
         field("البريد الإلكتروني") {
             TextField("", text: $email).keyboardType(.emailAddress).textContentType(.username)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -127,15 +123,6 @@ struct AccountView: View {
                 .contentShape(Rectangle())
         }
         .disabled(busy).opacity(busy ? 0.5 : 1)
-    }
-
-    private func part(_ t: String, on: Bool, _ action: @escaping () -> Void) -> some View {
-        Button { action(); problem = nil; note = nil } label: {
-            Text(t).font(.system(size: 14, weight: .semibold)).foregroundColor(on ? Theme.bg : Theme.soft)
-                .frame(maxWidth: .infinity, minHeight: 40)
-                .background(RoundedRectangle(cornerRadius: 11).fill(on ? Theme.ink : Color.clear))
-        }
-        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private func field<F: View>(_ title: String, @ViewBuilder _ f: () -> F) -> some View {
