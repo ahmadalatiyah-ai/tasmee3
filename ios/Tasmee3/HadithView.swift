@@ -108,10 +108,10 @@ struct HadithView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     if let t = Hadiths.top {
-                        Text(verbatim: t.by).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.onTealSoft)
+                        Text(verbatim: t.by).font(.ui(15, weight: .semibold)).foregroundColor(Theme.onTealSoft)
                         Text(verbatim: t.text).font(Theme.text(29)).lineSpacing(8).foregroundColor(Theme.onTeal)
                             .fixedSize(horizontal: false, vertical: true)
-                        Text(verbatim: t.src).font(.system(size: 13)).foregroundColor(Theme.onTealSoft)
+                        Text(verbatim: t.src).font(.ui(13)).foregroundColor(Theme.onTealSoft)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -119,7 +119,7 @@ struct HadithView: View {
                 .background(Theme.tealCard.overlay(Ornament()))
                 .clipShape(RoundedRectangle(cornerRadius: 24))
                 Text("اختر أربعين رواية تحفظها واحدة بعد أخرى. ويذكّرك التطبيق بمراجعة ما حفظته كلما فتحت هذا القسم.")
-                    .font(.system(size: 15)).lineSpacing(6).foregroundColor(Theme.soft)
+                    .font(.ui(15)).lineSpacing(6).foregroundColor(Theme.soft)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 16)
             }
@@ -127,7 +127,7 @@ struct HadithView: View {
             VStack(spacing: 4) {
                 Button { planning = true } label: { PlanSheet.filled("ابدأ حفظ أربعين حديثاً") }
                 Button { withAnimation { seen = true } } label: {
-                    Text("تصفّح الروايات أولاً").font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.soft)
+                    Text("تصفّح الروايات أولاً").font(.ui(15, weight: .semibold)).foregroundColor(Theme.soft)
                         .frame(maxWidth: .infinity, minHeight: 46).contentShape(Rectangle())
                 }
             }
@@ -198,7 +198,7 @@ struct HadithView: View {
                 // The doors are many and will be more: one tab opens them all, and carries the name of the one chosen.
                 GlassTab(on: inDoor, bar: mark) { showDoors = true } label: {
                     Text(inDoor ? cat : "الأبواب").lineLimit(1)
-                    Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
+                    Image(systemName: "chevron.down").font(.ui(11, weight: .bold))
                 }
                 .id("doors")
                 .accessibilityLabel(inDoor ? "الباب: \(cat)" : "الأبواب")
@@ -210,16 +210,16 @@ struct HadithView: View {
     }
 
     private func heading(_ t: String) -> some View {
-        Text(t).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.sub).padding(.top, 6)
+        Text(t).font(.ui(13, weight: .semibold)).foregroundColor(Theme.sub).padding(.top, 6)
     }
 
     private var card: some View {
         let total = planned.count, known = total - left.count
         return VStack(alignment: .leading, spacing: 10) {
             if let t = Hadiths.top {
-                Text(verbatim: t.by).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.onTealSoft)
+                Text(verbatim: t.by).font(.ui(13, weight: .semibold)).foregroundColor(Theme.onTealSoft)
                 Text(verbatim: t.text).font(Theme.text(21)).lineSpacing(4).foregroundColor(Theme.onTeal)
-                Text(verbatim: t.src).font(.system(size: 12)).foregroundColor(Theme.onTealSoft)
+                Text(verbatim: t.src).font(.ui(12)).foregroundColor(Theme.onTealSoft)
             }
             if plan != nil {
                 HStack(spacing: 10) {
@@ -230,14 +230,14 @@ struct HadithView: View {
                         }
                     }
                     .frame(height: 5)
-                    Text("حفظت \(arNum(known)) من \(arNum(total))").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.onTeal)
+                    Text("حفظت \(arNum(known)) من \(arNum(total))").font(.ui(13, weight: .semibold)).foregroundColor(Theme.onTeal)
                 }
                 .padding(.top, 4)
                 if left.isEmpty { Text("ما شاء الله، أتممت خطتك").font(Theme.text(20, bold: true)).foregroundColor(Theme.onTeal) }
             }
             Button { planning = true } label: {
                 Text(plan == nil ? "ابدأ حفظ أربعين حديثاً" : left.isEmpty ? "ابدأ خطة جديدة" : "غيّر خطتي")
-                    .font(.system(size: 14.5, weight: .bold)).foregroundColor(Theme.onTeal)
+                    .font(.ui(14.5, weight: .bold)).foregroundColor(Theme.onTeal)
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .background(RoundedRectangle(cornerRadius: 13).fill(Color.white.opacity(0.12)))
                     .contentShape(Rectangle())
@@ -253,13 +253,13 @@ struct HadithView: View {
     private func action(_ icon: String, _ title: String, _ sub: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                Image(systemName: icon).font(.system(size: 18, weight: .semibold)).foregroundColor(Theme.gold)
+                Image(systemName: icon).font(.ui(18, weight: .semibold)).foregroundColor(Theme.gold)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.system(size: 15.5, weight: .bold))
-                    Text(sub).font(.system(size: 13)).foregroundColor(Theme.sub).multilineTextAlignment(.leading)
+                    Text(title).font(.ui(15.5, weight: .bold))
+                    Text(sub).font(.ui(13)).foregroundColor(Theme.sub).multilineTextAlignment(.leading)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.forward").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.faint)
+                Image(systemName: "chevron.forward").font(.ui(13, weight: .semibold)).foregroundColor(Theme.faint)
             }
             .padding(16)
             .background(RoundedRectangle(cornerRadius: 18).fill(Theme.card))
@@ -272,15 +272,15 @@ struct HadithView: View {
         Button { onOpen(h) } label: {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text(verbatim: h.by).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.teal)
+                    Text(verbatim: h.by).font(.ui(13, weight: .semibold)).foregroundColor(Theme.teal)
                     Spacer(minLength: 8)
                     if Progress.done(h.title) {
-                        Text("حفظتها ✓").font(.system(size: 12.5, weight: .semibold)).foregroundColor(Theme.gold)
+                        Text("حفظتها ✓").font(.ui(12.5, weight: .semibold)).foregroundColor(Theme.gold)
                     }
                 }
                 Text(verbatim: h.text).font(Theme.text(22)).lineSpacing(4).foregroundColor(Theme.ink)
                     .multilineTextAlignment(.leading)
-                Text(verbatim: h.src).font(.system(size: 12)).foregroundColor(Theme.sub).multilineTextAlignment(.leading)
+                Text(verbatim: h.src).font(.ui(12)).foregroundColor(Theme.sub).multilineTextAlignment(.leading)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
@@ -321,10 +321,10 @@ struct PlanSheet: View {
         let chosen = self.chosen
         VStack(spacing: 0) {
             HStack {
-                Text("ماذا تريد أن تحفظ؟").font(.system(size: 21, weight: .bold))
+                Text("ماذا تريد أن تحفظ؟").font(.ui(21, weight: .bold))
                 Spacer()
                 Button { dismiss() } label: {
-                    Image(systemName: "xmark").font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.soft)
+                    Image(systemName: "xmark").font(.ui(15, weight: .semibold)).foregroundColor(Theme.soft)
                         .frame(width: 44, height: 44).background(Circle().fill(Theme.raised))
                 }
                 .accessibilityLabel("إغلاق")
@@ -355,9 +355,9 @@ struct PlanSheet: View {
             }
             VStack(spacing: 8) {
                 if from != .own, chosen.isEmpty, from == .all || !cats.isEmpty {
-                    Text("حفظت كل الروايات الموجودة هنا.").font(.system(size: 13.5)).foregroundColor(Theme.orange)
+                    Text("حفظت كل الروايات الموجودة هنا.").font(.ui(13.5)).foregroundColor(Theme.orange)
                 } else {
-                    Text("عدد الروايات في خطتك: \(arNum(chosen.count))").font(.system(size: 13.5)).foregroundColor(Theme.sub)
+                    Text("عدد الروايات في خطتك: \(arNum(chosen.count))").font(.ui(13.5)).foregroundColor(Theme.sub)
                 }
                 Button { onDone(chosen); dismiss() } label: { Self.filled("ابدأ الحفظ") }
                     .disabled(chosen.isEmpty).opacity(chosen.isEmpty ? 0.5 : 1)
@@ -377,8 +377,8 @@ struct PlanSheet: View {
             HStack(spacing: 12) {
                 Circle().strokeBorder(on ? Theme.teal : Theme.faint, lineWidth: on ? 6 : 2).frame(width: 20, height: 20)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: 15, weight: .semibold))
-                    Text(sub).font(.system(size: 12.5)).foregroundColor(Theme.sub)
+                    Text(title).font(.ui(15, weight: .semibold))
+                    Text(sub).font(.ui(12.5)).foregroundColor(Theme.sub)
                 }
                 Spacer(minLength: 0)
             }
@@ -393,10 +393,10 @@ struct PlanSheet: View {
     private func tick(_ on: Bool, _ title: String, _ sub: String, text: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                Image(systemName: on ? "checkmark.square.fill" : "square").font(.system(size: 21)).foregroundColor(on ? Theme.teal : Theme.faint)
+                Image(systemName: on ? "checkmark.square.fill" : "square").font(.ui(21)).foregroundColor(on ? Theme.teal : Theme.faint)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(text ? Theme.text(19) : .system(size: 15, weight: .semibold)).multilineTextAlignment(.leading)
-                    Text(sub).font(.system(size: 12.5)).foregroundColor(Theme.sub)
+                    Text(title).font(text ? Theme.text(19) : .ui(15, weight: .semibold)).multilineTextAlignment(.leading)
+                    Text(sub).font(.ui(12.5)).foregroundColor(Theme.sub)
                 }
                 Spacer(minLength: 0)
             }
@@ -408,7 +408,7 @@ struct PlanSheet: View {
     }
 
     static func filled(_ t: String) -> some View {
-        Text(t).font(.system(size: 15.5, weight: .bold)).foregroundColor(Theme.bg)
+        Text(t).font(.ui(15.5, weight: .bold)).foregroundColor(Theme.bg)
             .frame(maxWidth: .infinity, minHeight: 52)
             .background(RoundedRectangle(cornerRadius: 16).fill(Theme.ink))
     }
@@ -450,9 +450,9 @@ private struct DoorsSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("الأبواب").font(.system(size: 22, weight: .bold))
+                Text("الأبواب").font(.ui(22, weight: .bold))
                 Spacer()
-                Button("تم") { dismiss() }.font(.system(size: 15, weight: .bold)).foregroundColor(Theme.bg)
+                Button("تم") { dismiss() }.font(.ui(15, weight: .bold)).foregroundColor(Theme.bg)
                     .padding(.horizontal, 18).frame(minHeight: 44).background(Capsule().fill(Theme.ink))
             }
             .padding(.horizontal, 20).padding(.top, 18)
@@ -467,9 +467,9 @@ private struct DoorsSheet: View {
                             withAnimation(.easeInOut(duration: 0.2)) { foldedList = f.sorted().joined(separator: "\n") }
                         } label: {
                             HStack {
-                                Text(name).font(.system(size: 14, weight: .bold)).foregroundColor(Theme.teal)
+                                Text(name).font(.ui(14, weight: .bold)).foregroundColor(Theme.teal)
                                 Spacer()
-                                Image(systemName: "chevron.down").font(.system(size: 12, weight: .bold)).foregroundColor(Theme.teal)
+                                Image(systemName: "chevron.down").font(.ui(12, weight: .bold)).foregroundColor(Theme.teal)
                                     .rotationEffect(.degrees(shut ? 90 : 0))
                             }
                             .frame(minHeight: 44).contentShape(Rectangle())
@@ -480,10 +480,10 @@ private struct DoorsSheet: View {
                         ForEach(shut ? [] : doors, id: \.0) { door, n in
                             Button { onPick(door); dismiss() } label: {
                                 HStack {
-                                    Text(door).font(.system(size: 16.5)).foregroundColor(Theme.ink)
+                                    Text(door).font(.ui(16.5)).foregroundColor(Theme.ink)
                                     Spacer()
-                                    Text(arNum(n)).font(.system(size: 13)).foregroundColor(Theme.sub)
-                                    Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundColor(Theme.teal)
+                                    Text(arNum(n)).font(.ui(13)).foregroundColor(Theme.sub)
+                                    Image(systemName: "checkmark").font(.ui(13, weight: .bold)).foregroundColor(Theme.teal)
                                         .opacity(door == current ? 1 : 0)
                                 }
                                 .frame(minHeight: 48).contentShape(Rectangle())
@@ -494,7 +494,7 @@ private struct DoorsSheet: View {
                         }
                     }
                     if sections.isEmpty {
-                        Text("لا باب بهذا الاسم").font(.system(size: 15)).foregroundColor(Theme.sub)
+                        Text("لا باب بهذا الاسم").font(.ui(15)).foregroundColor(Theme.sub)
                             .frame(maxWidth: .infinity).padding(.top, 40)
                     }
                 }

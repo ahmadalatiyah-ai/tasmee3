@@ -110,17 +110,17 @@ struct MushafOffer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Image(systemName: "arrow.down.circle").font(.system(size: 30)).foregroundColor(Theme.teal)
-            Text("تنزيل صفحات المصحف").font(.system(size: 21, weight: .bold)).foregroundColor(Theme.ink)
+            Image(systemName: "arrow.down.circle").font(.ui(30)).foregroundColor(Theme.teal)
+            Text("تنزيل صفحات المصحف").font(.ui(21, weight: .bold)).foregroundColor(Theme.ink)
             Text("أنت على بيانات الجوال، وحجم صفحات المصحف المطبوع نحو ٩٠ ميغابايت. تُنزَّل مرة واحدة، ويمكنك القراءة أثناء ذلك.")
-                .font(.system(size: 15)).foregroundColor(Theme.soft).lineSpacing(4).fixedSize(horizontal: false, vertical: true)
+                .font(.ui(15)).foregroundColor(Theme.soft).lineSpacing(4).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             Button { answer(true) } label: {
-                Text("نزّلها الآن").font(.system(size: 16, weight: .bold)).foregroundColor(Theme.onTeal)
+                Text("نزّلها الآن").font(.ui(16, weight: .bold)).foregroundColor(Theme.onTeal)
                     .frame(maxWidth: .infinity, minHeight: 52).background(RoundedRectangle(cornerRadius: 16).fill(Theme.tealButton))
             }
             Button { answer(false) } label: {
-                Text("على الواي فاي فقط").font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.sub)
+                Text("على الواي فاي فقط").font(.ui(15, weight: .semibold)).foregroundColor(Theme.sub)
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
         }

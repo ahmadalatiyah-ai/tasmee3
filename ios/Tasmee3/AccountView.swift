@@ -17,10 +17,10 @@ struct AccountView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("الحساب").font(.system(size: 22, weight: .bold))
+                Text("الحساب").font(.ui(22, weight: .bold))
                 Spacer()
                 Button { dismiss() } label: {
-                    Text("تم").font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.bg)
+                    Text("تم").font(.ui(15, weight: .semibold)).foregroundColor(Theme.bg)
                         .padding(.horizontal, 18).frame(height: 38).background(Capsule().fill(Theme.ink))
                 }
             }
@@ -28,8 +28,8 @@ struct AccountView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     if let e = account.email { signedIn(e) } else { form }
-                    if let problem { Text(problem).font(.system(size: 14)).foregroundColor(Theme.red) }
-                    if let note { Text(note).font(.system(size: 14)).foregroundColor(Theme.teal) }
+                    if let problem { Text(problem).font(.ui(14)).foregroundColor(Theme.red) }
+                    if let note { Text(note).font(.ui(14)).foregroundColor(Theme.teal) }
                 }
                 .padding(20)
             }
@@ -47,11 +47,11 @@ struct AccountView: View {
 
     @ViewBuilder private var form: some View {
         Text("الحساب اختياري. يحفظ موضع قراءتك والكلمات التي أخطأت فيها والنصوص التي أضفتها، لتجدها على كل أجهزتك. ويرى مدير التطبيق بريدك وتاريخ آخر استخدام لك.")
-            .font(.system(size: 14.5)).foregroundColor(Theme.soft).lineSpacing(3)
+            .font(.ui(14.5)).foregroundColor(Theme.soft).lineSpacing(3)
         button("المتابعة بحساب Google", filled: true) { if try await account.signInWithGoogle() { done() } }
         HStack(spacing: 12) {
             Rectangle().fill(Theme.line).frame(height: 1)
-            Text("أو بالبريد الإلكتروني").font(.system(size: 12.5)).foregroundColor(Theme.sub).fixedSize()
+            Text("أو بالبريد الإلكتروني").font(.ui(12.5)).foregroundColor(Theme.sub).fixedSize()
             Rectangle().fill(Theme.line).frame(height: 1)
         }
         GlassSwitch(options: [(false, "تسجيل الدخول"), (true, "حساب جديد")], value: new) { new = $0; problem = nil; note = nil }
@@ -69,26 +69,26 @@ struct AccountView: View {
                 guard address.contains("@") else { throw Account.Problem(text: "اكتب بريدك في الخانة أعلاه، ثم اضغط «نسيت كلمة المرور؟».") }
                 try await account.sendReset(address)
                 note = "إذا كان لهذا البريد حساب، فستصلك رسالة لاختيار كلمة مرور جديدة. قد تصل إلى البريد غير المرغوب فيه."
-            } } label: { Text("نسيت كلمة المرور؟").font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.teal).frame(minHeight: 44) }
+            } } label: { Text("نسيت كلمة المرور؟").font(.ui(15, weight: .semibold)).foregroundColor(Theme.teal).frame(minHeight: 44) }
             .disabled(busy)
             Text("نسيت أي بريد استخدمت؟ ابحث في صناديق بريدك عن رسالة من «تسميع»؛ فهي تصل إلى البريد الذي سجّلت به.")
-                .font(.system(size: 12.5)).foregroundColor(Theme.sub).lineSpacing(2)
+                .font(.ui(12.5)).foregroundColor(Theme.sub).lineSpacing(2)
         }
     }
 
     @ViewBuilder private func signedIn(_ e: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(e).font(.system(size: 16, weight: .semibold)).environment(\.layoutDirection, .leftToRight)
+            Text(e).font(.ui(16, weight: .semibold)).environment(\.layoutDirection, .leftToRight)
             Text(account.syncing ? "جارٍ الحفظ…" : account.syncFailed ? "لم يُحفظ آخر ما قرأت. سيُعاد الحفظ عند توفّر الإنترنت." : "تقدّمك محفوظ في حسابك.")
-                .font(.system(size: 13)).foregroundColor(account.syncFailed && !account.syncing ? Theme.orange : Theme.sub)
+                .font(.ui(13)).foregroundColor(account.syncFailed && !account.syncing ? Theme.orange : Theme.sub)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16).background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
         button("حفظ الآن", filled: false) { account.sync() }
         button("تسجيل الخروج", filled: false) { await account.signOut(); note = nil }
-        Text("عند تسجيل الخروج يبقى تقدّمك على هذا الجهاز.").font(.system(size: 12.5)).foregroundColor(Theme.sub)
+        Text("عند تسجيل الخروج يبقى تقدّمك على هذا الجهاز.").font(.ui(12.5)).foregroundColor(Theme.sub)
         Button { deleting = true } label: {
-            Text("حذف الحساب").font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.red).frame(minHeight: 44)
+            Text("حذف الحساب").font(.ui(15, weight: .semibold)).foregroundColor(Theme.red).frame(minHeight: 44)
         }
         .disabled(busy)
     }
@@ -116,7 +116,7 @@ struct AccountView: View {
 
     private func button(_ t: String, filled: Bool, _ what: @escaping () async throws -> Void) -> some View {
         Button { run(what) } label: {
-            Text(t).font(.system(size: 15.5, weight: .bold)).foregroundColor(filled ? Theme.bg : Theme.ink)
+            Text(t).font(.ui(15.5, weight: .bold)).foregroundColor(filled ? Theme.bg : Theme.ink)
                 .frame(maxWidth: .infinity, minHeight: 50)
                 .background(RoundedRectangle(cornerRadius: 16).fill(filled ? Theme.ink : Color.clear))
                 .overlay(RoundedRectangle(cornerRadius: 16).stroke(filled ? Color.clear : Theme.line))
@@ -127,8 +127,8 @@ struct AccountView: View {
 
     private func field<F: View>(_ title: String, @ViewBuilder _ f: () -> F) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.sub)
-            f().font(.system(size: 16)).padding(.horizontal, 14).frame(height: 50)
+            Text(title).font(.ui(13, weight: .semibold)).foregroundColor(Theme.sub)
+            f().font(.ui(16)).padding(.horizontal, 14).frame(height: 50)
                 .environment(\.layoutDirection, .leftToRight)
                 .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
                 .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.line))

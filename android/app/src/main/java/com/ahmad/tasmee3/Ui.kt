@@ -1,5 +1,6 @@
 package com.ahmad.tasmee3
 
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.onSizeChanged
@@ -177,7 +178,7 @@ fun SearchField(query: String, hint: String, modifier: Modifier = Modifier, onCh
             Icon(Icons.Filled.Search, null, tint = Theme.sub, modifier = Modifier.size(20.dp))
             Box(Modifier.weight(1f)) {
                 if (query.isEmpty()) Text(hint, color = Theme.sub, fontSize = 16.sp)
-                BasicTextField(query, onChange, Modifier.fillMaxWidth(), singleLine = true,
+                BasicTextField(query, onChange, Modifier.fillMaxWidth().semantics { contentDescription = hint }, singleLine = true,
                     textStyle = TextStyle(color = Theme.ink, fontSize = 16.sp), cursorBrush = SolidColor(Theme.teal))
             }
             if (query.isNotEmpty()) Icon(Icons.Filled.Close, "مسح البحث", tint = Theme.sub,
@@ -236,8 +237,8 @@ fun PickList(title: String, options: List<String>, selected: Int, search: (@Comp
 fun Field(value: String, hint: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, error: Boolean = false, singleLine: Boolean = true, minHeight: Int = 220, style: TextStyle = TextStyle(fontSize = 16.sp)) {
     val shape = RoundedCornerShape(14.dp)
     Box(modifier.fillMaxWidth().background(Theme.card, shape).border(BorderStroke(1.dp, if (error) Theme.red else Theme.line), shape).padding(14.dp)) {
-        if (value.isEmpty()) Text(hint, color = Theme.faint, fontSize = 15.sp)
-        BasicTextField(value, onChange, Modifier.fillMaxWidth().then(if (singleLine) Modifier else Modifier.heightIn(min = minHeight.dp)),
+        if (value.isEmpty()) Text(hint, color = Theme.sub, fontSize = 15.sp)
+        BasicTextField(value, onChange, Modifier.fillMaxWidth().semantics { contentDescription = hint }.then(if (singleLine) Modifier else Modifier.heightIn(min = minHeight.dp)),
             singleLine = singleLine, textStyle = style.copy(color = Theme.ink), cursorBrush = SolidColor(Theme.teal))
     }
 }

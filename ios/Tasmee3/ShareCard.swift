@@ -19,7 +19,7 @@ struct ShareCard: View {
             Spacer(minLength: 0)
             Text(verbatim: h.by).font(.system(size: 15, weight: .semibold)).foregroundColor(Self.gold)
                 .multilineTextAlignment(.center)
-            Text(verbatim: h.text).font(Theme.text(size)).lineSpacing(size * 0.3).foregroundColor(Self.ink)
+            Text(verbatim: h.text).font(Theme.text(size, fixed: true)).lineSpacing(size * 0.3).foregroundColor(Self.ink)
                 .multilineTextAlignment(.center).minimumScaleFactor(0.6)
                 .padding(.top, 18)
             Capsule().fill(Self.gold.opacity(0.6)).frame(width: 36, height: 2).padding(.top, 20)
@@ -28,7 +28,7 @@ struct ShareCard: View {
             Spacer(minLength: 0)
             HStack(spacing: 8) {
                 Logo(size: 30, star: Self.gold, bars: Color(hex: 0x7FD8BE))
-                Text("تسميع").font(Theme.text(21, bold: true)).foregroundColor(Self.ink)
+                Text("تسميع").font(Theme.text(21, bold: true, fixed: true)).foregroundColor(Self.ink)
             }
         }
         .padding(.horizontal, 34)

@@ -35,10 +35,10 @@ struct ResultView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text(session.finished ? "النتيجة" : "مراجعة").font(.system(size: 20, weight: .bold))
+                Text(session.finished ? "النتيجة" : "مراجعة").font(.ui(20, weight: .bold))
                 Spacer()
                 Button { dismiss() } label: {
-                    Image(systemName: "xmark").font(.system(size: 15, weight: .semibold))
+                    Image(systemName: "xmark").font(.ui(15, weight: .semibold))
                         .foregroundColor(Theme.soft)
                         .frame(width: 40, height: 40)
                         .background(Circle().fill(Theme.raised))
@@ -52,7 +52,7 @@ struct ResultView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(session.finished ? (session.weakIDs.isEmpty ? "ما شاء الله، بلا أي خطأ" : "أحسنت، أكملت النص") : title)
                             .font(Theme.text(26, bold: true))
-                        Text(summaryLine).font(.system(size: 14)).foregroundColor(Theme.sub)
+                        Text(summaryLine).font(.ui(14)).foregroundColor(Theme.sub)
                     }
 
                     HStack(spacing: 8) {
@@ -64,14 +64,14 @@ struct ResultView: View {
 
                     if weakSegs.isEmpty {
                         Text(session.pos == 0 ? "ابدأ القراءة وستظهر هنا الكلمات التي تحتاج إلى مراجعة." : "لا توجد كلمات تحتاج إلى مراجعة حتى الآن.")
-                            .font(.system(size: 14)).foregroundColor(Theme.sub)
+                            .font(.ui(14)).foregroundColor(Theme.sub)
                             .padding(.top, 10)
                     } else {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("للمراجعة").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.sub)
+                            Text("للمراجعة").font(.ui(13, weight: .semibold)).foregroundColor(Theme.sub)
                             if !voice.runs(weakIDs).isEmpty {
                                 Text("استمع إلى قراءتك، وإن كانت صحيحة فاضغط «قرأتها صحيحة» ليُحذف الخطأ.")
-                                    .font(.system(size: 12.5)).foregroundColor(Theme.sub)
+                                    .font(.ui(12.5)).foregroundColor(Theme.sub)
                             }
                         }
                         VStack(spacing: 0) {
@@ -86,9 +86,9 @@ struct ResultView: View {
                 if !session.weakSegs.isEmpty {
                     Button { onReview(session.weakSegs); dismiss() } label: {
                         HStack(spacing: 6) {
-                            Text("راجع الأخطاء").font(.system(size: 15, weight: .bold))
+                            Text("راجع الأخطاء").font(.ui(15, weight: .bold))
                             Text("(\(arNum(session.weakSegs.count)) \(session.weakSegs.count == 1 ? "مقطع" : "مقاطع"))")
-                                .font(.system(size: 14)).opacity(0.7)
+                                .font(.ui(14)).opacity(0.7)
                         }
                         .foregroundColor(Theme.bg)
                         .frame(maxWidth: .infinity, minHeight: 52)
@@ -119,8 +119,8 @@ struct ResultView: View {
 
     private func stat(_ n: String, _ label: String, _ c: Color) -> some View {
         VStack(spacing: 2) {
-            Text(n).font(.system(size: 24, weight: .bold)).foregroundColor(c)
-            Text(label).font(.system(size: 12)).foregroundColor(Theme.sub)
+            Text(n).font(.ui(24, weight: .bold)).foregroundColor(c)
+            Text(label).font(.ui(12)).foregroundColor(Theme.sub)
         }
         .frame(maxWidth: .infinity, minHeight: 72)
         .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
@@ -149,7 +149,7 @@ struct ResultView: View {
         let marks = [wrong.isEmpty ? nil : "أخطاء: " + wrong.joined(separator: "، "),
                      missed.isEmpty ? nil : "لم تُسمع: " + missed.joined(separator: "، ")].compactMap { $0 }.joined(separator: ". ")
         return VStack(alignment: .leading, spacing: 4) {
-            Text("مقطع \(arNum(seg + 1))").font(.system(size: 12)).foregroundColor(Theme.sub)
+            Text("مقطع \(arNum(seg + 1))").font(.ui(12)).foregroundColor(Theme.sub)
             line.font(quran ? Theme.quran(20, font: quranFont) : Theme.text(20)).lineSpacing(2)
                 .accessibilityValue(marks)
             ForEach(voice.runs(ws.map(\.id).filter(weak.contains)), id: \.self) { runRow($0) }
@@ -167,7 +167,7 @@ struct ResultView: View {
             Button { onListen(); voice.toggle(run) } label: {
                 HStack(spacing: 10) {
                     Image(systemName: on ? "stop.fill" : "play.fill")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.ui(14, weight: .semibold))
                         .foregroundColor(on ? Theme.bg : Theme.teal)
                         .frame(width: 36, height: 36)
                         .background(Circle().fill(on ? Theme.teal : Theme.tealBg))
@@ -179,7 +179,7 @@ struct ResultView: View {
             }
             .accessibilityLabel(on ? "إيقاف" : "استمع إلى قراءتك: \(text)")
             Button { voice.stopPlaying(); withAnimation { session.forgive(run) }; onForgive() } label: {
-                Text("قرأتها صحيحة").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.tealSoft)
+                Text("قرأتها صحيحة").font(.ui(13, weight: .semibold)).foregroundColor(Theme.tealSoft)
                     .padding(.horizontal, 12).frame(minHeight: 36)
                     .background(Capsule().stroke(Theme.line))
                     .contentShape(Capsule())
@@ -191,7 +191,7 @@ struct ResultView: View {
 
     private func outline(_ t: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(t).font(.system(size: 15, weight: .semibold))
+            Text(t).font(.ui(15, weight: .semibold))
                 .foregroundColor(Theme.ink)
                 .frame(maxWidth: .infinity, minHeight: 48)
                 .background(RoundedRectangle(cornerRadius: 16).stroke(Theme.line))

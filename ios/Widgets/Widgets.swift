@@ -31,7 +31,7 @@ private enum Look {
         })
     }
     static let bg = pick(0xFFFCF5, 0x151D20), ink = pick(0x1F2A28, 0xEDE9E0), sub = pick(0x6B7572, 0x9AA5A1)
-    static let teal = pick(0x1B7B64, 0x5FC2A6), gold = pick(0x8E6610, 0xE9C46A), card = pick(0x1F5A4B, 0x16352F)
+    static let teal = pick(0x1A745E, 0x5FC2A6), gold = pick(0x8E6610, 0xE9C46A), card = pick(0x1F5A4B, 0x16352F)
     static let digits = Array("٠١٢٣٤٥٦٧٨٩")
     static func num(_ n: Int) -> String { String(String(n).map { $0.wholeNumberValue.map { digits[$0] } ?? $0 }) }
 }

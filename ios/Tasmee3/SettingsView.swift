@@ -78,10 +78,10 @@ struct SettingsView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("الإعدادات").font(.system(size: 22, weight: .bold))
+                Text("الإعدادات").font(.ui(22, weight: .bold))
                 Spacer()
                 Button { dismiss() } label: {
-                    Text("تم").font(.system(size: 15, weight: .semibold))
+                    Text("تم").font(.ui(15, weight: .semibold))
                         .foregroundColor(Theme.bg)
                         .padding(.horizontal, 18).frame(height: 38)
                         .background(Capsule().fill(Theme.ink))
@@ -103,7 +103,7 @@ struct SettingsView: View {
                     section("حجم الخط") {
                         VStack(spacing: 12) {
                             Text("اَلسَّلامُ عَلَيْكَ يَا أَبَا عَبْدِ اللهِ")
-                                .font(Theme.text(fontSize))
+                                .font(Theme.text(fontSize, fixed: true))
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .lineLimit(1).minimumScaleFactor(0.5)
                             HStack(spacing: 12) {
@@ -111,7 +111,7 @@ struct SettingsView: View {
                                 Slider(value: $fontSize, in: Pref.fontRange, step: 1).tint(Theme.teal)
                                 Text("أ").font(Theme.text(28)).foregroundColor(Theme.sub)
                                 // (The number itself: the size is matched to the control panel's by it, not by eye.)
-                                Text(arNum(Int(fontSize))).font(.system(size: 17, weight: .semibold)).monospacedDigit()
+                                Text(arNum(Int(fontSize))).font(.ui(17, weight: .semibold)).monospacedDigit()
                                     .foregroundColor(Theme.ink).frame(minWidth: 30)
                                     .accessibilityLabel("حجم الخط \(arNum(Int(fontSize)))")
                             }
@@ -131,7 +131,7 @@ struct SettingsView: View {
                     section("الكشف بعد القراءة") {
                         GlassSwitch(options: [("word", "كلمة بكلمة"), ("sentence", "الجملة كاملة")], value: reveal) { reveal = $0 }
                         Text(reveal == "word" ? "تظهر كل كلمة بعد أن تقرأها." : "تظهر كلمات المقطع كلها بعد إتمامه، كي لا تراها أثناء القراءة.")
-                            .font(.system(size: 12.5)).foregroundColor(Theme.sub)
+                            .font(.ui(12.5)).foregroundColor(Theme.sub)
                     }
 
                     section("القراءة") {
@@ -161,9 +161,9 @@ struct SettingsView: View {
                                 divider
                                 Button { ungiving = true } label: {
                                     VStack(alignment: .leading, spacing: 3) {
-                                        Text("احذف ما ساهمتُ به").font(.system(size: 15)).foregroundColor(Theme.ink)
+                                        Text("احذف ما ساهمتُ به").font(.ui(15)).foregroundColor(Theme.ink)
                                         Text(ungiven == nil ? "يحذف كل ما أُرسل من هذا الجهاز" : ungiven == true ? "حُذف ✓" : "تعذّر الحذف، حاول عند توفّر الاتصال")
-                                            .font(.system(size: 12.5)).foregroundColor(Theme.sub).multilineTextAlignment(.leading)
+                                            .font(.ui(12.5)).foregroundColor(Theme.sub).multilineTextAlignment(.leading)
                                     }
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 54)
@@ -192,7 +192,7 @@ struct SettingsView: View {
                                         get: { Calendar.current.startOfDay(for: Date()).addingTimeInterval(Double(notifyTime) * 60) },
                                         set: { let k = Calendar.current.dateComponents([.hour, .minute], from: $0); notifyTime = (k.hour ?? 8) * 60 + (k.minute ?? 0) }),
                                                displayedComponents: .hourAndMinute)
-                                        .font(.system(size: 15)).tint(Theme.teal)
+                                        .font(.ui(15)).tint(Theme.teal)
                                         .padding(.horizontal, 16).frame(minHeight: 56)
                                 }
                                 divider
@@ -207,7 +207,7 @@ struct SettingsView: View {
                     section("التاريخ الهجري") {
                         VStack(alignment: .leading, spacing: 10) {
                             Text("اليوم \(Amal.hijri(Date()).text) \(arNum(Amal.hijri(Date()).y)). «تلقائي» يتبع رؤية الهلال كما تُضبط في التطبيق كل شهر، والباقي بتقويم أم القرى")
-                                .font(.system(size: 13)).foregroundColor(Theme.sub)
+                                .font(.ui(13)).foregroundColor(Theme.sub)
                                 .id(hijriMode)
                             GlassSwitch(options: [("auto", "تلقائي"), ("-1", "يوم قبله"), ("0", "أم القرى"), ("1", "يوم بعده")], value: hijriMode, inCard: true) { hijriMode = $0 }
                         }
@@ -238,10 +238,10 @@ struct SettingsView: View {
                             divider
                             Button { forgetting = true } label: {
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text("ما تعلّمه التطبيق من صوتك").font(.system(size: 15)).foregroundColor(Theme.ink)
+                                    Text("ما تعلّمه التطبيق من صوتك").font(.ui(15)).foregroundColor(Theme.ink)
                                     Text(learned == 0 ? "حين تضغط «قرأتها صحيحة» على كلمة، يتذكر ما سمعه منك فلا يعدّه خطأً مرة أخرى"
                                          : "\(arNum(learned)) كلمة. اضغط لينساها")
-                                        .font(.system(size: 12.5)).foregroundColor(Theme.sub).multilineTextAlignment(.leading)
+                                        .font(.ui(12.5)).foregroundColor(Theme.sub).multilineTextAlignment(.leading)
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 54)
@@ -254,9 +254,9 @@ struct SettingsView: View {
                                 copied = true
                             } label: {
                                 HStack {
-                                    Text(copied ? "نُسخ السجل ✓" : "نسخ سجل الجلسة").font(.system(size: 15))
+                                    Text(copied ? "نُسخ السجل ✓" : "نسخ سجل الجلسة").font(.ui(15))
                                     Spacer()
-                                    Text("\(arNum(session.log.count)) حدث").font(.system(size: 12.5)).foregroundColor(Theme.sub)
+                                    Text("\(arNum(session.log.count)) حدث").font(.ui(12.5)).foregroundColor(Theme.sub)
                                 }
                                 .padding(.horizontal, 16).frame(minHeight: 52)
                                 .contentShape(Rectangle())
@@ -277,7 +277,7 @@ struct SettingsView: View {
                         }
                         .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
                         Text("إذا وجدت مشكلة في كلمة، فاضغط عليها مطوّلاً أثناء القراءة واختر «إبلاغ عن الكلمة».")
-                            .font(.system(size: 12.5)).foregroundColor(Theme.sub)
+                            .font(.ui(12.5)).foregroundColor(Theme.sub)
                     } }
 
                     Button { tourHome = false; tourReading = false; dismiss() } label: { linkRow("إعادة الجولة التعريفية", "sparkle.magnifyingglass") }
@@ -345,8 +345,8 @@ struct SettingsView: View {
 
     private func linkRow(_ t: String, _ icon: String) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: icon).font(.system(size: 16)).foregroundColor(Theme.teal).frame(width: 24)
-            Text(t).font(.system(size: 15)).foregroundColor(Theme.ink)
+            Image(systemName: icon).font(.ui(16)).foregroundColor(Theme.teal).frame(width: 24)
+            Text(t).font(.ui(15)).foregroundColor(Theme.ink)
             Spacer()
         }
         .padding(.horizontal, 16).frame(minHeight: 52).contentShape(Rectangle())
@@ -354,7 +354,7 @@ struct SettingsView: View {
 
     private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.sub)
+            Text(title).font(.ui(13, weight: .semibold)).foregroundColor(Theme.sub)
             content()
         }
     }
@@ -381,8 +381,8 @@ struct SettingsView: View {
     private func toggle(_ t: String, _ sub: String?, _ v: Binding<Bool>) -> some View {
         Toggle(isOn: v) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(t).font(.system(size: 15))
-                if let sub { Text(sub).font(.system(size: 12)).foregroundColor(Theme.sub) }
+                Text(t).font(.ui(15))
+                if let sub { Text(sub).font(.ui(12)).foregroundColor(Theme.sub) }
             }
         }
         .tint(Theme.teal)
@@ -392,8 +392,8 @@ struct SettingsView: View {
     private func choice(_ t: String, _ sub: String?, _ options: [(String, String)], _ v: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(t).font(.system(size: 15))
-                if let sub { Text(sub).font(.system(size: 12)).foregroundColor(Theme.sub) }
+                Text(t).font(.ui(15))
+                if let sub { Text(sub).font(.ui(12)).foregroundColor(Theme.sub) }
             }
             GlassSwitch(options: options, value: v.wrappedValue, inCard: true) { v.wrappedValue = $0 }
         }
@@ -402,12 +402,12 @@ struct SettingsView: View {
 
     private func help(_ q: String, _ a: String) -> some View {
         DisclosureGroup {
-            Text(a).font(.system(size: 14)).foregroundColor(Theme.soft)
+            Text(a).font(.ui(14)).foregroundColor(Theme.soft)
                 .lineSpacing(3)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.bottom, 12)
         } label: {
-            Text(q).font(.system(size: 15)).foregroundColor(Theme.ink)
+            Text(q).font(.ui(15)).foregroundColor(Theme.ink)
         }
         .tint(Theme.sub)
         .padding(.horizontal, 16).frame(minHeight: 52)
@@ -427,23 +427,23 @@ private struct SourcesView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("المصادر").font(.system(size: 22, weight: .bold))
+                Text("المصادر").font(.ui(22, weight: .bold))
                 Spacer()
-                Button("تم") { dismiss() }.font(.system(size: 15, weight: .bold)).foregroundColor(Theme.bg)
+                Button("تم") { dismiss() }.font(.ui(15, weight: .bold)).foregroundColor(Theme.bg)
                     .padding(.horizontal, 18).frame(minHeight: 44).background(Capsule().fill(Theme.ink))
             }
             .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 8)
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    Text("الكتب التي ترجع إليها نصوص التطبيق.").font(.system(size: 14)).foregroundColor(Theme.sub)
+                    Text("الكتب التي ترجع إليها نصوص التطبيق.").font(.ui(14)).foregroundColor(Theme.sub)
                     ForEach(Self.groups, id: \.0) { name, books in
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(name).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.sub).accessibilityAddTraits(.isHeader)
+                            Text(name).font(.ui(13, weight: .semibold)).foregroundColor(Theme.sub).accessibilityAddTraits(.isHeader)
                             VStack(spacing: 0) {
                                 ForEach(books, id: \.0) { book, by in
                                     VStack(alignment: .leading, spacing: 1) {
                                         Text(book).font(Theme.text(18, bold: true))
-                                        Text(by).font(.system(size: 12.5)).foregroundColor(Theme.sub)
+                                        Text(by).font(.ui(12.5)).foregroundColor(Theme.sub)
                                     }
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(.horizontal, 16).padding(.vertical, 7)
@@ -455,8 +455,8 @@ private struct SourcesView: View {
                         }
                     }
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("شكر وتقدير").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.sub).accessibilityAddTraits(.isHeader)
-                        Text("استعنّا ببرنامج «حقيبة المؤمن» في تقسيم الأدعية والزيارات وترتيبها، فلهم منا جزيل الشكر.").font(.system(size: 15)).lineSpacing(5)
+                        Text("شكر وتقدير").font(.ui(13, weight: .semibold)).foregroundColor(Theme.sub).accessibilityAddTraits(.isHeader)
+                        Text("استعنّا ببرنامج «حقيبة المؤمن» في تقسيم الأدعية والزيارات وترتيبها، فلهم منا جزيل الشكر.").font(.ui(15)).lineSpacing(5)
                             .frame(maxWidth: .infinity, alignment: .leading).padding(16)
                             .background(RoundedRectangle(cornerRadius: 16).fill(Theme.tealBg))
                     }

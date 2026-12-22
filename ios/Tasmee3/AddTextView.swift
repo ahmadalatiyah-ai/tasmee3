@@ -22,10 +22,10 @@ struct AddTextView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("أضف نصاً").font(.system(size: 22, weight: .bold))
+                Text("أضف نصاً").font(.ui(22, weight: .bold))
                 Spacer()
                 Button { dismiss() } label: {
-                    Image(systemName: "xmark").font(.system(size: 15, weight: .semibold))
+                    Image(systemName: "xmark").font(.ui(15, weight: .semibold))
                         .foregroundColor(Theme.soft)
                         .frame(width: 40, height: 40)
                         .background(Circle().fill(Theme.raised))
@@ -37,13 +37,13 @@ struct AddTextView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     field("العنوان") {
-                        TextField("", text: $title, prompt: Text("مثل: الخطبة الفدكية").foregroundColor(Theme.faint))
-                            .font(.system(size: 16))
+                        TextField("", text: $title, prompt: Text("مثل: الخطبة الفدكية").foregroundColor(Theme.sub))
+                            .font(.ui(16))
                             .padding(.horizontal, 14).frame(height: 50)
                             .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
                             .overlay(RoundedRectangle(cornerRadius: 14).stroke(titleTaken ? Theme.red : Theme.line))
                         if titleTaken {
-                            Text("يوجد نص بهذا العنوان، اختر عنواناً آخر").font(.system(size: 12.5)).foregroundColor(Theme.red)
+                            Text("يوجد نص بهذا العنوان، اختر عنواناً آخر").font(.ui(12.5)).foregroundColor(Theme.red)
                         }
                     }
 
@@ -57,7 +57,7 @@ struct AddTextView: View {
                         ZStack(alignment: .topLeading) {
                             if body_.isEmpty {
                                 Text("الصق النص هنا. كل سطر مقطع، وإذا لصقته كتلة واحدة فسيُقسَّم تلقائياً عند الفواصل.")
-                                    .font(.system(size: 15)).foregroundColor(Theme.faint)
+                                    .font(.ui(15)).foregroundColor(Theme.sub)
                                     .padding(.horizontal, 18).padding(.vertical, 16)
                                     .allowsHitTesting(false)
                             }
@@ -71,17 +71,17 @@ struct AddTextView: View {
                         .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
                         .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.line))
                         if !segs.isEmpty && wordTotal == 0 {
-                            Text("لا توجد كلمات عربية في النص").font(.system(size: 12.5)).foregroundColor(Theme.red)
+                            Text("لا توجد كلمات عربية في النص").font(.ui(12.5)).foregroundColor(Theme.red)
                         } else if !segs.isEmpty {
                             Text("\(arNum(segs.count)) مقطع · \(arNum(wordTotal)) كلمة")
-                                .font(.system(size: 12.5)).foregroundColor(Theme.sub)
+                                .font(.ui(12.5)).foregroundColor(Theme.sub)
                         }
                     }
 
                     HStack(alignment: .top, spacing: 8) {
                         Image(systemName: "info.circle").foregroundColor(Theme.gold)
                         Text("راجع النص من مصدر موثوق قبل التسميع. يمكنك وضع الكلمات الاختيارية بين [ ].")
-                            .font(.system(size: 13)).foregroundColor(Theme.noteInk)
+                            .font(.ui(13)).foregroundColor(Theme.noteInk)
                     }
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -96,7 +96,7 @@ struct AddTextView: View {
                     onAdd(TextItem(cat: cat, title: cleanTitle, lines: segs))
                     dismiss()
                 } label: {
-                    Text("استخدم النص").font(.system(size: 15, weight: .bold))
+                    Text("استخدم النص").font(.ui(15, weight: .bold))
                         .foregroundColor(Theme.bg)
                         .frame(maxWidth: .infinity, minHeight: 52)
                         .background(RoundedRectangle(cornerRadius: 16).fill(Theme.ink))
@@ -105,7 +105,7 @@ struct AddTextView: View {
                 .opacity(ready ? 1 : 0.4)
                 .layoutPriority(1)
                 Button { dismiss() } label: {
-                    Text("إلغاء").font(.system(size: 15, weight: .semibold))
+                    Text("إلغاء").font(.ui(15, weight: .semibold))
                         .foregroundColor(Theme.ink)
                         .frame(width: 110, height: 52)
                         .background(RoundedRectangle(cornerRadius: 16).stroke(Theme.line))
@@ -122,7 +122,7 @@ struct AddTextView: View {
 
     private func field<C: View>(_ label: String, @ViewBuilder _ content: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(label).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.sub)
+            Text(label).font(.ui(13, weight: .semibold)).foregroundColor(Theme.sub)
             content()
         }
     }
