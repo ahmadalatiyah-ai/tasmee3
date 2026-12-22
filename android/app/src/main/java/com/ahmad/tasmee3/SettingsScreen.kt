@@ -1,5 +1,6 @@
 package com.ahmad.tasmee3
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -57,6 +58,15 @@ import kotlin.math.roundToInt
 
 @Composable
 fun SettingsScreen(model: AppModel) {
+    var sources by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize()) {
+        Settings(model) { sources = true }
+        if (sources) Sources { sources = false }
+    }
+}
+
+@Composable
+private fun Settings(model: AppModel, onSources: () -> Unit) {
     val set = model.settings
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
@@ -227,10 +237,9 @@ fun SettingsScreen(model: AppModel) {
                 }
                 Text("إذا وجدت مشكلة في كلمة، فاضغط عليها مطوّلاً أثناء القراءة واختر «إبلاغ عن الكلمة».", color = Theme.sub, fontSize = 12.5.sp, lineHeight = 18.sp)
             }
+            Card { LinkRow("إعادة الجولة التعريفية", Theme.teal) { set.tourHomeDone = false; set.tourReadingDone = false; model.close() } }
             Section("مساعدة") {
                 Card {
-                    LinkRow("إعادة الجولة التعريفية", Theme.teal) { set.tourHomeDone = false; set.tourReadingDone = false; model.close() }
-                    HairLine()
                     Help("كيف أبدأ التسميع؟", "اختر نصاً، ثم اضغط الميكروفون واقرأ من حفظك. تظهر كل كلمة تنطقها صحيحة. وإذا نسيت كلمة فاضغط «تلميح» ليظهر أول حرف منها، أو «اكشف الكلمة».")
                     HairLine()
                     Help("ما معنى الألوان؟", "لون الكتابة العادي: قراءة صحيحة. الأحمر: خطأ. البرتقالي: كلمة لم يسمعها التطبيق فتجاوزها. الرمادي: نص اختياري بين [ ]. الأصفر: كلمات أخطأت فيها من قبل.")
@@ -258,6 +267,7 @@ fun SettingsScreen(model: AppModel) {
                     Help("النطاق والمراجعة", "من «النطاق» يمكنك تسميع مقاطع محددة فقط. وبعد الانتهاء، يعيد لك «راجع الأخطاء» المقاطع التي أخطأت فيها.")
                 }
             }
+            Card { LinkRow("المصادر", Theme.ink, onSources) }
         }
     }
 }

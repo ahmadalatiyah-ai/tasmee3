@@ -1552,6 +1552,10 @@
 "SettingsView.swift"
 ],
 [
+"إقبال الأعمال، ومهج الدعوات، وجمال الأسبوع",
+"SettingsView.swift"
+],
+[
 "احذف",
 "SettingsView.swift"
 ],
@@ -1561,6 +1565,10 @@
 ],
 [
 "اختر نصاً، ثم اضغط الميكروفون واقرأ من حفظك. تظهر كل كلمة تنطقها صحيحة. وإذا نسيت كلمة فاضغط «تلميح» ليظهر أول حرف منها، أو «اكشف الكلمة».",
+"SettingsView.swift"
+],
+[
+"استعنّا ببرنامج «حقيبة المؤمن» في تقسيم الأدعية والزيارات وترتيبها، فلهم منا جزيل الشكر.",
 "SettingsView.swift"
 ],
 [
@@ -1584,6 +1592,14 @@
 "SettingsView.swift"
 ],
 [
+"الآمدي",
+"SettingsView.swift"
+],
+[
+"الأدعية والزيارات والأعمال",
+"SettingsView.swift"
+],
+[
 "الأدعية والزيارات والسور في أوقاتها",
 "SettingsView.swift"
 ],
@@ -1600,11 +1616,19 @@
 "SettingsView.swift"
 ],
 [
+"الإمام زين العابدين عليه السلام",
+"SettingsView.swift"
+],
+[
 "التاريخ الهجري",
 "SettingsView.swift"
 ],
 [
 "التسميع الدقيق",
+"SettingsView.swift"
+],
+[
+"الجمرات الودية",
 "SettingsView.swift"
 ],
 [
@@ -1620,11 +1644,75 @@
 "SettingsView.swift"
 ],
 [
+"الخطب والروايات",
+"SettingsView.swift"
+],
+[
+"السيد ابن طاووس",
+"SettingsView.swift"
+],
+[
+"الشيخ ابن قولويه",
+"SettingsView.swift"
+],
+[
+"الشيخ الصدوق",
+"SettingsView.swift"
+],
+[
+"الشيخ الطوسي",
+"SettingsView.swift"
+],
+[
+"الشيخ الكفعمي",
+"SettingsView.swift"
+],
+[
+"الشيخ الكليني",
+"SettingsView.swift"
+],
+[
+"الشيخ حسن الدمستاني",
+"SettingsView.swift"
+],
+[
+"الشيخ عباس القمي",
+"SettingsView.swift"
+],
+[
+"الشيخ محمد نصار",
+"SettingsView.swift"
+],
+[
+"الصحيفة السجادية",
+"SettingsView.swift"
+],
+[
+"العلامة المجلسي",
+"SettingsView.swift"
+],
+[
 "القراءة",
 "SettingsView.swift"
 ],
 [
+"الكافي",
+"SettingsView.swift"
+],
+[
+"الكتب التي ترجع إليها نصوص التطبيق.",
+"SettingsView.swift"
+],
+[
 "الكشف بعد القراءة",
+"SettingsView.swift"
+],
+[
+"المصادر",
+"SettingsView.swift"
+],
+[
+"المصباح، والبلد الأمين",
 "SettingsView.swift"
 ],
 [
@@ -1636,7 +1724,15 @@
 "SettingsView.swift"
 ],
 [
+"الملا عطية الجمري",
+"SettingsView.swift"
+],
+[
 "النص عند فتحه",
+"SettingsView.swift"
+],
+[
+"النصاريات الكبرى",
 "SettingsView.swift"
 ],
 [
@@ -1645,6 +1741,10 @@
 ],
 [
 "اهتزاز عند الخطأ",
+"SettingsView.swift"
+],
+[
+"بحار الأنوار",
 "SettingsView.swift"
 ],
 [
@@ -1657,6 +1757,10 @@
 ],
 [
 "تجاوز الكلمات غير المسموعة تلقائياً",
+"SettingsView.swift"
+],
+[
+"تحقيق علي الخاقاني",
 "SettingsView.swift"
 ],
 [
@@ -1700,7 +1804,15 @@
 "SettingsView.swift"
 ],
 [
+"ثواب الأعمال، ومن لا يحضره الفقيه، والأمالي",
+"SettingsView.swift"
+],
+[
 "جارٍ إرسال ملاحظاتك…",
+"SettingsView.swift"
+],
+[
+"جمع الشريف الرضي",
 "SettingsView.swift"
 ],
 [
@@ -1728,6 +1840,10 @@
 "SettingsView.swift"
 ],
 [
+"ديوان السيد حيدر الحلي",
+"SettingsView.swift"
+],
+[
 "رأي ثانٍ في القرآن الكريم",
 "SettingsView.swift"
 ],
@@ -1745,6 +1861,10 @@
 ],
 [
 "سجّل قراءتي للاختبار (مؤقت)",
+"SettingsView.swift"
+],
+[
+"شكر وتقدير",
 "SettingsView.swift"
 ],
 [
@@ -1768,7 +1888,15 @@
 "SettingsView.swift"
 ],
 [
+"غرر الحكم",
+"SettingsView.swift"
+],
+[
 "غير مسموحة لهذا التطبيق. اسمح بها من إعدادات الجهاز ثم شغّلها هنا",
+"SettingsView.swift"
+],
+[
+"كامل الزيارات",
 "SettingsView.swift"
 ],
 [
@@ -1840,6 +1968,10 @@
 "SettingsView.swift"
 ],
 [
+"مجمع الملك فهد لطباعة المصحف الشريف",
+"SettingsView.swift"
+],
+[
 "محرك «تلاوة» للقرآن الكريم",
 "SettingsView.swift"
 ],
@@ -1860,11 +1992,23 @@
 "SettingsView.swift"
 ],
 [
+"مصباح المتهجد",
+"SettingsView.swift"
+],
+[
 "مصحف المدينة",
 "SettingsView.swift"
 ],
 [
+"مصحف المدينة النبوية",
+"SettingsView.swift"
+],
+[
 "مظاهر المناسبات",
+"SettingsView.swift"
+],
+[
+"مفاتيح الجنان",
 "SettingsView.swift"
 ],
 [
@@ -1897,6 +2041,14 @@
 ],
 [
 "نغمة قصيرة عندما تخطئ في كلمة. لا تُسمع إذا كان الجهاز صامتاً",
+"SettingsView.swift"
+],
+[
+"نهج البلاغة",
+"SettingsView.swift"
+],
+[
+"نيل الأماني",
 "SettingsView.swift"
 ],
 [
