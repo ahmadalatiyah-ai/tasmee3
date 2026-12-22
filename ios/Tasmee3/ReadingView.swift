@@ -137,7 +137,7 @@ struct WordView: View, Equatable {
         .background {
             if isCursor {
                 GeometryReader { g in
-                    Color.clear.preference(key: CursorFrameKey.self, value: g.frame(in: .named("scroll")))
+                    Color.clear.preference(key: CursorFrameKey.self, value: CursorFrame(word: word.id, rect: g.frame(in: .named("scroll"))))
                 }
             }
         }
@@ -708,7 +708,7 @@ struct ReadingView: View {
             // The places the screen scrolls to are its words'.
             .background(HStack(spacing: 0) { ForEach(ids, id: \.self) { Color.clear.frame(width: 1, height: 1).id($0) } })
             .background(GeometryReader { g in
-                Color.clear.preference(key: CursorFrameKey.self, value: at ? g.frame(in: .named("scroll")) : nil)
+                Color.clear.preference(key: CursorFrameKey.self, value: at ? CursorFrame(word: session.cursor, rect: g.frame(in: .named("scroll"))) : nil)
             })
             .accessibilityLabel("بسم الله الرحمن الرحيم")
     }
@@ -859,22 +859,28 @@ struct ReadingView: View {
             ? paragraphs.first { $0.1.contains { $0.contains(w) } }?.0
             : segments.first { $0.1.contains(w) }?.0
         // (The text stays lit while it moves: dimmed and lit again, it was seen to blink.)
-        if let part { proxy.scrollTo(part, anchor: .top) }
+        if let part { proxy.scrollTo(part, anchor: anchor) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
             proxy.scrollTo(w, anchor: anchor)
             if jumping { withAnimation(.easeIn(duration: 0.2)) { jumping = false } }
         }
     }
 
-    private func followCursor(_ c: Int, proxy: ScrollViewProxy) {
-        // (The cursor went far: the recital started over, or the reader began at an ayah
-        // further on. The frame kept for it is the one it had where it was.)
-        let far = abs(c - tracker.followed) > 12
-        tracker.followed = c
-        if far { jump(to: c, proxy: proxy); return }
+    /// The text stays still while the word read is in sight: only the mark moves.
+    private func followCursor(_ c: Int, proxy: ScrollViewProxy, again: Bool = false) {
         let h = tracker.viewportHeight
         guard h > 0 else { return }
-        if let f = tracker.cursorFrame, f.minY >= 0, f.maxY <= h * 0.8 { return }
+        // (A frame kept from the word before says nothing of this one.)
+        let f = tracker.cursorFrame.flatMap { $0.word == c || $0.word == onScreen(c) ? $0.rect : nil }
+        if let f, f.minY >= 0, f.maxY <= h * 0.8 { tracker.followed = c; return }
+        // The cursor went far (the recital started over, or the reader began further on) and has
+        // no view yet: once more after the layout, then the screen is taken to it.
+        if f == nil, abs(c - tracker.followed) > 12 {
+            if again { tracker.followed = c; jump(to: c, proxy: proxy) }
+            else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { if session.cursor == c { followCursor(c, proxy: proxy, again: true) } } }
+            return
+        }
+        tracker.followed = c
         withAnimation(.easeInOut(duration: 0.35)) {
             proxy.scrollTo(onScreen(c), anchor: UnitPoint(x: 0.5, y: 0.25))
         }

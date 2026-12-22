@@ -13,6 +13,10 @@ extension View {
         }
     }
 
+    /// On a search field: its text starts at the right. (UIKit starts it at the left, the app's bundle being in no
+    /// right-to-left language, and in a right-to-left view `.trailing` is the left too: so the field alone is laid left to right.)
+    func startsRight() -> some View { multilineTextAlignment(.trailing).environment(\.layoutDirection, .leftToRight) }
+
     /// Put on a list's content: the bottom bar grows small as the list goes down and comes back as it goes up.
     func shrinksBar() -> some View { modifier(ScrollWatch()) }
 }

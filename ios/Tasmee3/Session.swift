@@ -566,9 +566,10 @@ final class Session: ObservableObject {
     }
 
     /// Share of the words passed so far that were read right (not revealed, missed or wrong).
+    /// (Words still hidden behind the place are those before where the reader began: not read, so not counted.)
     var accuracy: Int? {
         var passed = 0, good = 0
-        for w in words.prefix(pos) where !w.opt && !w.prior {
+        for w in words.prefix(pos) where !w.opt && !w.prior && w.state != .hidden {
             passed += 1
             if w.state == .shown && !w.revealed && !errAt.contains(w.id) { good += 1 }
         }

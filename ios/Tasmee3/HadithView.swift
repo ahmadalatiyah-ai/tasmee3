@@ -157,7 +157,7 @@ struct HadithView: View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundColor(Theme.sub)
-                TextField("", text: $query, prompt: Text("ابحث في الروايات").foregroundColor(Theme.faint))
+                TextField("", text: $query, prompt: Text("ابحث في الروايات").foregroundColor(Theme.faint)).startsRight()
                 if !query.isEmpty {
                     Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundColor(Theme.sub) }
                         .accessibilityLabel("مسح البحث")
@@ -485,7 +485,7 @@ private struct DoorsSheet: View {
             .padding(.horizontal, 20).padding(.top, 18)
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass").foregroundColor(Theme.sub)
-                TextField("ابحث عن باب", text: $query).font(.system(size: 16)).submitLabel(.search)
+                TextField("ابحث عن باب", text: $query).startsRight().font(.system(size: 16)).submitLabel(.search)
             }
             .padding(.horizontal, 14).frame(height: 46)
             .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
