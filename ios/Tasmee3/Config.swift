@@ -154,7 +154,10 @@ enum Config {
     /// Anything unknown or out of range is left out. Call at start and when the config changes.
     static func registerDefaults() {
         words = (current?.words ?? [:]).filter { !$0.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-        UserDefaults.standard.register(defaults: defaults(load()?.json ?? ""))
+        var d = defaults(load()?.json ?? "")
+        // Until the reader chooses a size, theirs in the system counts.
+        d[Pref.fontSize] = min(Pref.fontRange.upperBound, ((d[Pref.fontSize] as? Double ?? 27) * Font.grown).rounded())
+        UserDefaults.standard.register(defaults: d)
     }
 
     static func defaults(_ json: String) -> [String: Any] {
@@ -199,13 +202,13 @@ struct UpdateCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "arrow.down.circle.fill").font(.system(size: 17)).foregroundColor(Theme.gold).padding(.top, 1)
-                Text("يتوفر إصدار أحدث من التطبيق. حدّثه لتصلك الإصلاحات والمزايا الجديدة.").font(.system(size: 15)).foregroundColor(Theme.ink)
+                Image(systemName: "arrow.down.circle.fill").font(.ui(17)).foregroundColor(Theme.gold).padding(.top, 1)
+                Text("يتوفر إصدار أحدث من التطبيق. حدّثه لتصلك الإصلاحات والمزايا الجديدة.").font(.ui(15)).foregroundColor(Theme.ink)
                     .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
             }
             if let url {
                 Button { open(url) } label: {
-                    Text("حدّث التطبيق").font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
+                    Text("حدّث التطبيق").font(.ui(15, weight: .semibold)).foregroundColor(.white)
                         .frame(maxWidth: .infinity, minHeight: 44).background(RoundedRectangle(cornerRadius: 12).fill(Theme.teal))
                 }
             }
@@ -222,12 +225,12 @@ struct NoticeCard: View {
     let onClose: () -> Void
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "megaphone.fill").font(.system(size: 15)).foregroundColor(Theme.teal).padding(.top, 2)
-            Text(notice.text).font(.system(size: 15)).foregroundColor(Theme.ink)
+            Image(systemName: "megaphone.fill").font(.ui(15)).foregroundColor(Theme.teal).padding(.top, 2)
+            Text(notice.text).font(.ui(15)).foregroundColor(Theme.ink)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
             Button(action: onClose) {
-                Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).foregroundColor(Theme.sub)
+                Image(systemName: "xmark").font(.ui(12, weight: .bold)).foregroundColor(Theme.sub)
                     .frame(width: 30, height: 30)
             }
             .accessibilityLabel("إغلاق الرسالة")

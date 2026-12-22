@@ -45,6 +45,7 @@ class MainActivity : ComponentActivity() {
             val light = if (model.occasionToday?.kind == "sorrow") false else when (model.settings.look) { 1 -> true; 2 -> false; else -> !isSystemInDarkTheme() }
             LaunchedEffect(light, model.opening) {
                 Theme.light = light
+                Theme.noColor = runCatching { android.provider.Settings.Secure.getInt(contentResolver, "accessibility_display_daltonizer_enabled", 0) == 1 }.getOrDefault(false)
                 val bars = if (light && !model.opening) SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT) else SystemBarStyle.dark(Color.TRANSPARENT)
                 enableEdgeToEdge(bars, bars)
             }

@@ -10,27 +10,27 @@ enum Theme {
     static let line = Color(dark: 0x2A3638, light: 0xDAD0BC)
     static let hairline = Color(dark: 0x1C2629, light: 0xE6DECD)
     static let ink = Color("ink", dark: 0xEDE9E0, light: 0x1F2A28)
-    static let sub = Color(dark: 0x8F9A98, light: 0x66706B)
+    static let sub = Color(dark: 0x8F9A98, light: 0x5E6863)
     static let soft = Color(dark: 0xB9C2C0, light: 0x43504C)
-    static let faint = Color(dark: 0x5C6866, light: 0x868277)
-    static let teal = Color("teal", dark: 0x5FC2A6, light: 0x1B7B64)
+    static let faint = Color(dark: 0x616E6C, light: 0x858176)
+    static let teal = Color("teal", dark: 0x5FC2A6, light: 0x1A745E)
     static let tealSoft = Color(dark: 0x9FD4C3, light: 0x1B6B57)
     static let tealBg = Color("tealBg", dark: 0x14302A, light: 0xD8ECE4)
-    static let orange = Color(dark: 0xF2A65A, light: 0xB85F0B)
+    static let orange = Color(dark: 0xF2A65A, light: 0xA3540A)
     static let orangeBg = Color(dark: 0x3A2A17, light: 0xFBE8D0)
-    static let red = Color(dark: 0xFF8A80, light: 0xBF3A2E)
+    static let red = Color(dark: 0xFF8A80, light: 0xB6372C)
     static let redBg = Color(dark: 0x3A1D1C, light: 0xFAE0DC)
     static let redLine = Color(dark: 0x5A2422, light: 0xE5B3AC)
     static let gold = Color("gold", dark: 0xE9C46A, light: 0x8E6610)
     static let optional = Color(dark: 0x6F7B79, light: 0x7C7E78)
     static let box = Color(dark: 0x1F2A2D, light: 0xE0D8C7)
     static let weakBg = Color(dark: 0x4A3F1C, light: 0xF2E0A4)
-    static let weakInk = Color(dark: 0xF4D98B, light: 0x82620A)
+    static let weakInk = Color(dark: 0xF4D98B, light: 0x7D5E0A)
     static let noteBg = Color(dark: 0x231E14, light: 0xFAF0D7)
     static let noteInk = Color(dark: 0xB8A47A, light: 0x75602B)
     /// Behind the segment being read, and the word in it, while the whole text shows.
     static let band = Color(dark: 0x1B2528, light: 0xEAE3D2)
-    static let bandWord = Color(dark: 0x2F6A5B, light: 0xA9DCCB)
+    static let bandWord = Color(dark: 0x2A5F52, light: 0xA9DCCB)
     // Green cards keep light writing in both looks.
     static let tealCard = Color("tealCard", dark: 0x16352F, light: 0x1F5A4B)
     static let tealButton = Color(dark: 0x1D463E, light: 0x1F5A4B)
@@ -42,11 +42,14 @@ enum Theme {
 
     /// The du'a text's font, chosen in the settings (`Pref.textFont`): Amiri (the default) or
     /// Scheherazade New; both bundled in Fonts/ (SIL Open Font License).
-    static func text(_ size: CGFloat, bold: Bool = false) -> Font {
+    /// It grows with the system's text size, as the interface does (`Font.ui`); `fixed` for the words
+    /// of a text, whose lines are laid out by the size given.
+    static func text(_ size: CGFloat, bold: Bool = false, fixed: Bool = false) -> Font {
+        let size = fixed ? size : size * Font.grown
         if UserDefaults.standard.string(forKey: Pref.textFont) == "scheherazade" {
-            return .custom(bold ? "ScheherazadeNew-Bold" : "ScheherazadeNew-Regular", size: size)
+            return .custom(bold ? "ScheherazadeNew-Bold" : "ScheherazadeNew-Regular", fixedSize: size)
         }
-        return .custom(bold ? "Amiri-Bold" : "Amiri-Regular", size: size)
+        return .custom(bold ? "Amiri-Bold" : "Amiri-Regular", fixedSize: size)
     }
 
     /// The Qur'an, in the font chosen in the settings (`Pref.quranFont`): DigitalKhatt New Madina,
@@ -54,9 +57,9 @@ enum Theme {
     /// Complex's Hafs font ("hafs"), or Amiri Quran ("amiri"; SIL Open Font License).
     static func quran(_ size: CGFloat, font: String) -> Font {
         switch font {
-        case "amiri": return .custom("AmiriQuran-Regular", size: size)
-        case "hafs": return .custom("KFGQPCHAFSUthmanicScript-Regula", size: size)
-        default: return .custom("DigitalKhattNewMadina-Regular", size: size)
+        case "amiri": return .custom("AmiriQuran-Regular", fixedSize: size)
+        case "hafs": return .custom("KFGQPCHAFSUthmanicScript-Regula", fixedSize: size)
+        default: return .custom("DigitalKhattNewMadina-Regular", fixedSize: size)
         }
     }
 
@@ -67,6 +70,13 @@ enum Theme {
             }
         }
     }
+}
+
+extension Font {
+    /// How much larger the system's text size makes the interface: up to a third, so that the bars hold.
+    static var grown: CGFloat { min(1.35, max(1, UIFontMetrics.default.scaledValue(for: 100) / 100)) }
+
+    static func ui(_ size: CGFloat, weight: Weight = .regular) -> Font { .system(size: size * grown, weight: weight) }
 }
 
 extension View {

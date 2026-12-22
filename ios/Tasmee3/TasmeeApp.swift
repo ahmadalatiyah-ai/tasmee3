@@ -43,6 +43,8 @@ struct TasmeeApp: App {
                 if opening { Opening { opening = false } }
             }
             .environment(\.layoutDirection, .rightToLeft)
+            // (What still sizes itself by the system, such as fields and menus: as far as `Font.grown`.)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .onAppear { Occasions.applyLook() }
             .onChange(of: phase) { now in if now == .active { Config.registerDefaults(); Outbox.shared.flush(); Contribute.send(); Occasions.applyLook(); Notices.schedule() } }
         }

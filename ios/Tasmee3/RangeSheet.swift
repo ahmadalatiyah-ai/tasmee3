@@ -45,10 +45,10 @@ struct RangeSheet: View {
         ScrollView {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text("النطاق والتقدم").font(.system(size: 20, weight: .bold))
+                Text("النطاق والتقدم").font(.ui(20, weight: .bold))
                 Spacer()
                 Button { dismiss() } label: {
-                    Image(systemName: "xmark").font(.system(size: 15, weight: .semibold))
+                    Image(systemName: "xmark").font(.ui(15, weight: .semibold))
                         .foregroundColor(Theme.soft)
                         .frame(width: 40, height: 40)
                         .background(Circle().fill(Theme.hairline))
@@ -63,7 +63,7 @@ struct RangeSheet: View {
             Text(savedPos > 0
                  ? "توقّفت عند الكلمة \(arNum(savedPos)) من \(arNum(total)) · النص فيه \(arNum(item.lines.count)) مقطعاً"
                  : "النص فيه \(arNum(item.lines.count)) مقطعاً")
-                .font(.system(size: 13)).foregroundColor(Theme.sub)
+                .font(.ui(13)).foregroundColor(Theme.sub)
 
             Toggle(isOn: $highlightWeak) {
                 HStack(spacing: 6) {
@@ -72,7 +72,7 @@ struct RangeSheet: View {
                         .background(RoundedRectangle(cornerRadius: 5).fill(Theme.weakBg))
                         .foregroundColor(Theme.weakInk)
                 }
-                .font(.system(size: 14.5))
+                .font(.ui(14.5))
             }
             .tint(Theme.gold)
             .padding(.horizontal, 14).frame(minHeight: 50)
@@ -81,16 +81,16 @@ struct RangeSheet: View {
             if weak > 0 {
                 HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("كلمات أخطأت فيها: \(arNum(weak))").font(.system(size: 14.5))
+                        Text("كلمات أخطأت فيها: \(arNum(weak))").font(.ui(14.5))
                         if chronic > 0 {
                             Text("منها \(arNum(chronic)) تتكرّر، تبقى حمراء حتى تقرأها صحيحة في ثلاثة أيام")
-                                .font(.system(size: 12.5)).foregroundColor(Theme.red)
+                                .font(.ui(12.5)).foregroundColor(Theme.red)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     Spacer(minLength: 0)
                     Button { confirmForget = true } label: {
-                        Text("امسح أخطائي").font(.system(size: 13.5, weight: .semibold)).foregroundColor(Theme.red)
+                        Text("امسح أخطائي").font(.ui(13.5, weight: .semibold)).foregroundColor(Theme.red)
                             .padding(.horizontal, 12).frame(minHeight: 44)
                             .background(RoundedRectangle(cornerRadius: 12).stroke(Theme.redLine))
                     }
@@ -107,7 +107,7 @@ struct RangeSheet: View {
                 Button {
                     onRange(min(from, to), max(from, to)); dismiss()
                 } label: {
-                    Text("ابدأ النطاق").font(.system(size: 16, weight: .bold))
+                    Text("ابدأ النطاق").font(.ui(16, weight: .bold))
                         .foregroundColor(Theme.bg)
                         .frame(maxWidth: .infinity, minHeight: 52)
                         .background(RoundedRectangle(cornerRadius: 16).fill(Theme.ink))
@@ -115,7 +115,7 @@ struct RangeSheet: View {
                 Button {
                     onTest(min(from, to)...max(from, to)); dismiss()
                 } label: {
-                    Text("اختبرني فيه").font(.system(size: 16, weight: .bold))
+                    Text("اختبرني فيه").font(.ui(16, weight: .bold))
                         .foregroundColor(Theme.onTeal)
                         .frame(maxWidth: .infinity, minHeight: 52)
                         .background(RoundedRectangle(cornerRadius: 16).fill(Theme.tealButton))
@@ -142,7 +142,7 @@ struct RangeSheet: View {
 
     private func segPicker(_ title: String, _ value: Binding<Int>) -> some View {
         HStack {
-            Text(title).font(.system(size: 15))
+            Text(title).font(.ui(15))
             Spacer()
             Picker(title, selection: value) {
                 ForEach(item.lines.indices, id: \.self) { i in Text(label(i)).lineLimit(1).tag(i) }
@@ -156,7 +156,7 @@ struct RangeSheet: View {
 
     private func outline(_ t: String, enabled: Bool = true, danger: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(t).font(.system(size: 14, weight: .semibold))
+            Text(t).font(.ui(14, weight: .semibold))
                 .foregroundColor(danger ? Theme.red : Theme.ink)
                 .frame(maxWidth: .infinity, minHeight: 46)
                 .background(RoundedRectangle(cornerRadius: 14).stroke(danger ? Theme.redLine : Theme.line))

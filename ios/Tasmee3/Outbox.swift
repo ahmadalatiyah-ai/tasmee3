@@ -134,7 +134,7 @@ struct ReportView: View {
                     let on = r == reason
                     Button { reason = r } label: {
                         HStack {
-                            Text(r).font(.system(size: 15, weight: on ? .semibold : .regular))
+                            Text(r).font(.ui(15, weight: on ? .semibold : .regular))
                             Spacer()
                             Image(systemName: on ? "checkmark.circle.fill" : "circle").foregroundColor(on ? Theme.teal : Theme.faint)
                         }
@@ -169,9 +169,9 @@ private struct NoteField: View {
     let hint: String
     let lines: Int
     var body: some View {
-        TextField("", text: $text, prompt: Text(hint).foregroundColor(Theme.faint), axis: .vertical)
+        TextField("", text: $text, prompt: Text(hint).foregroundColor(Theme.sub), axis: .vertical)
             .lineLimit(lines, reservesSpace: true)
-            .font(.system(size: 15))
+            .font(.ui(15))
             .padding(14)
             .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.line))
@@ -191,10 +191,10 @@ private struct NoteSheet<C: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text(title).font(.system(size: 20, weight: .bold))
+                Text(title).font(.ui(20, weight: .bold))
                 Spacer()
                 Button { dismiss() } label: {
-                    Image(systemName: "xmark").font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.soft)
+                    Image(systemName: "xmark").font(.ui(15, weight: .semibold)).foregroundColor(Theme.soft)
                         .frame(width: 40, height: 40).background(Circle().fill(Theme.raised))
                 }
                 .accessibilityLabel("إغلاق")
@@ -204,14 +204,14 @@ private struct NoteSheet<C: View>: View {
                 VStack(spacing: 14) {
                     if outbox.sending {
                         ProgressView().controlSize(.large).frame(height: 46)
-                        Text("جارٍ إرسال ملاحظتك…").font(.system(size: 17, weight: .bold))
+                        Text("جارٍ إرسال ملاحظتك…").font(.ui(17, weight: .bold))
                     } else if outbox.items.isEmpty {
-                        Image(systemName: "checkmark.circle.fill").font(.system(size: 46)).foregroundColor(Theme.teal)
-                        Text("وصلتنا ملاحظتك، شكراً لك").font(.system(size: 17, weight: .bold))
+                        Image(systemName: "checkmark.circle.fill").font(.ui(46)).foregroundColor(Theme.teal)
+                        Text("وصلتنا ملاحظتك، شكراً لك").font(.ui(17, weight: .bold))
                     } else {
-                        Image(systemName: "clock").font(.system(size: 46)).foregroundColor(Theme.orange)
-                        Text("حُفظت ملاحظتك").font(.system(size: 17, weight: .bold))
-                        Text("تعذّر إرسالها الآن. ستُرسل عندما تفتح التطبيق مع توفّر الإنترنت.").font(.system(size: 14)).foregroundColor(Theme.sub)
+                        Image(systemName: "clock").font(.ui(46)).foregroundColor(Theme.orange)
+                        Text("حُفظت ملاحظتك").font(.ui(17, weight: .bold))
+                        Text("تعذّر إرسالها الآن. ستُرسل عندما تفتح التطبيق مع توفّر الإنترنت.").font(.ui(14)).foregroundColor(Theme.sub)
                     }
                     Button { dismiss() } label: { big("تم", filled: true) }
                 }
@@ -227,7 +227,7 @@ private struct NoteSheet<C: View>: View {
                     .disabled(!ready).opacity(ready ? 1 : 0.4)
                     .padding(.horizontal, 20).padding(.top, 12)
                 Text("تصلنا ملاحظتك عبر نموذج Google، من دون اسمك أو بريدك الإلكتروني.")
-                    .font(.system(size: 12)).foregroundColor(Theme.sub).padding(.top, 8).padding(.bottom, 12)
+                    .font(.ui(12)).foregroundColor(Theme.sub).padding(.top, 8).padding(.bottom, 12)
             }
         }
         .foregroundColor(Theme.ink)
@@ -237,7 +237,7 @@ private struct NoteSheet<C: View>: View {
     }
 
     private func big(_ t: String, filled: Bool) -> some View {
-        Text(t).font(.system(size: 15.5, weight: .bold)).foregroundColor(filled ? Theme.bg : Theme.ink)
+        Text(t).font(.ui(15.5, weight: .bold)).foregroundColor(filled ? Theme.bg : Theme.ink)
             .frame(maxWidth: .infinity, minHeight: 50)
             .background(RoundedRectangle(cornerRadius: 16).fill(filled ? Theme.ink : .clear))
             .overlay(RoundedRectangle(cornerRadius: 16).stroke(filled ? .clear : Theme.line))

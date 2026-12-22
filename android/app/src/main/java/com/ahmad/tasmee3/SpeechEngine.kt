@@ -16,8 +16,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 /**
- * Android's speech recogniser (Arabic), kept listening: it ends after each pause, so a new
- * task is started every time until the reader stops.
+ * What listens to the reader: an engine of the app's own ([Ear]) when there is one for the text, else
+ * Android's speech recogniser (Arabic), kept listening: it ends after each pause, so a new task is
+ * started every time until the reader stops.
  */
 class SpeechEngine(private val context: Context) {
     var listening by mutableStateOf(false)
@@ -31,6 +32,13 @@ class SpeechEngine(private val context: Context) {
     var onTaskStart: (() -> Unit)? = null
     /** Expected words, offered to the recogniser at the start of every task. */
     var hints: (() -> List<String>)? = null
+
+    /** The engine to hear the text being read, if any; and what sets it going. */
+    var ear: (() -> Ear?)? = null
+    var onEar: ((Ear) -> Unit)? = null
+    /** The engine listening now. */
+    private var hearing: Ear? = null
+    private var kept = false
 
     /** Whether the reading should be kept this time, and who keeps it. */
     var keep: (() -> Boolean)? = null
@@ -74,6 +82,16 @@ class SpeechEngine(private val context: Context) {
 
     fun start() {
         if (listening) return
+        val e = ear?.invoke()
+        if (e?.state == Ear.State.LOADING) {
+            // The first reading after the app starts: the engine is a few seconds from ready.
+            listening = true
+            status = PREPARING
+            val gen = ++generation
+            main.postDelayed({ if (listening && gen == generation) { listening = false; status = ""; start() } }, 250)
+            return
+        }
+        if (e?.state == Ear.State.READY) { open(e); return }
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
             status = "التعرف على الكلام غير متوفر على هذا الجهاز (ثبّت تطبيق Google)."
             return
@@ -88,7 +106,29 @@ class SpeechEngine(private val context: Context) {
         open()
     }
 
+    private fun open(e: Ear) {
+        ++generation
+        kept = keep?.invoke() == true
+        if (kept) onOpen?.invoke()
+        e.onFail = { fail("توقّف محرك التسميع على هذا الجهاز. اضغط الميكروفون ليسمعك محرك قوقل.") }
+        val m = Mic({ if (hearing != null) fail("انقطع الميكروفون. اضغط لتكمل.") }) { b, n ->
+            if (kept) onAudio?.invoke(b, n)
+            e.push(FloatArray(n / 2) { ((b[2 * it + 1].toInt() shl 8) or (b[2 * it].toInt() and 0xFF)) / 32768f })
+        }
+        if (!m.open()) {
+            if (kept) onClose?.invoke()
+            status = "تعذّر تشغيل الميكروفون."
+            return
+        }
+        listening = true
+        status = LISTENING
+        mic = m; hearing = e
+        onEar?.invoke(e)
+        if (tone) Tone.play(context)
+    }
+
     private fun open() {
+        kept = true
         deaf = 0
         if (!cantKeep && keep?.invoke() == true) {
             onOpen?.invoke()
@@ -99,7 +139,7 @@ class SpeechEngine(private val context: Context) {
     }
 
     private fun closeMic() {
-        mic?.let { it.close(); onClose?.invoke() }
+        mic?.let { it.close(); if (kept) onClose?.invoke() }
         mic = null
     }
 
@@ -120,7 +160,9 @@ class SpeechEngine(private val context: Context) {
         generation += 1
         listening = false
         toneDue = false
-        if (status == LISTENING) status = ""
+        if (status == LISTENING || status == PREPARING) status = ""
+        // (Its last words while the recording is still open, to be found in it.)
+        hearing?.let { hearing = null; it.stop() }
         recognizer?.cancel()
         closeMic()
         lastWords = emptyList()
@@ -243,6 +285,7 @@ class SpeechEngine(private val context: Context) {
         private const val TAKES = "takesSound"
         private const val REFUSED = "refusedSound"
         private const val LISTENING = "اقرأ الآن…"
+        private const val PREPARING = "يُجهَّز محرك التسميع…"
         /** The engine in use, for the debug build's stand-in recogniser. */
         var current: SpeechEngine? = null
             private set

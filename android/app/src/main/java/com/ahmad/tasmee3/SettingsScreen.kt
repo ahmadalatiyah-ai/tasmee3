@@ -1,5 +1,10 @@
 package com.ahmad.tasmee3
 
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Box
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -98,7 +103,7 @@ private fun Settings(model: AppModel, onSources: () -> Unit) {
                         fontSize = with(LocalDensity.current) { set.fontSize.dp.toSp() }, lineHeight = with(LocalDensity.current) { 64.dp.toSp() })
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("أ", color = Theme.sub, fontFamily = Theme.amiri, fontSize = 16.sp)
-                        Slider(set.fontSize.toFloat(), { set.fontSize = it.roundToInt() }, Modifier.weight(1f), valueRange = Settings.FONT_RANGE.first.toFloat()..Settings.FONT_RANGE.last.toFloat(),
+                        Slider(set.fontSize.toFloat(), { set.fontSize = it.roundToInt() }, Modifier.weight(1f).semantics { contentDescription = "حجم الخط ${arNum(set.fontSize)}" }, valueRange = Settings.FONT_RANGE.first.toFloat()..Settings.FONT_RANGE.last.toFloat(),
                             colors = SliderDefaults.colors(thumbColor = Theme.ink, activeTrackColor = Theme.teal, inactiveTrackColor = Theme.box))
                         Text("أ", color = Theme.sub, fontFamily = Theme.amiri, fontSize = 28.sp)
                         // (The number itself: the size is matched to the control panel's by it, not by eye.)
@@ -200,9 +205,21 @@ private fun Settings(model: AppModel, onSources: () -> Unit) {
             }
             Section("متقدم") {
                 Card {
-                    ToggleRow("تزويد الجهاز بالنص المتوقع", "يساعد في التعرّف على الكلمات النادرة", set.useHints) { set.useHints = it }
+                    ToggleRow("محرك «تلاوة» للقرآن الكريم", "يتعرّف على تلاوتك على الجهاز، من دون إنترنت. من مشروع Tilawa ‏(tilawa.dev)" + slow(model.tilawa), set.tilawa) { set.tilawa = it }
                     HairLine()
-                    ToggleRow("التعرّف من دون إنترنت", "إذا كانت العربية محمّلة على الجهاز، ودقته أقل غالباً", set.offline) { set.offline = it }
+                    if (model.sounds.shipped) {
+                        ToggleRow("رأي ثانٍ في القرآن الكريم", "يستمع محرك «الأصوات» مع «تلاوة»، فإن سمع كلمةً غير كلمة النص أعادك إليها. يعمل على الأجهزة السريعة", set.second, enabled = set.tilawa) { set.second = it }
+                        HairLine()
+                        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
+                            Text("محرك الأدعية والزيارات", color = Theme.ink, fontSize = 15.sp)
+                            Text((if (set.sounds) "يسمع الحروف كما نُطقت، فيعرف الكلمة إذا قيلت مكانها كلمةٌ أخرى. على الجهاز، من دون إنترنت. النموذج: zipformer_p-arabic-v2 من Muno459، للتطبيقات المجانية فقط" else "محرك التعرّف في الجهاز نفسه، وقد يحتاج إلى الإنترنت") + (if (set.sounds) slow(model.sounds) else ""), color = Theme.sub, fontSize = 12.sp)
+                            Segments(listOf(true to "الأصوات", false to "قوقل"), set.sounds, flat = true) { set.sounds = it }
+                        }
+                        HairLine()
+                    }
+                    ToggleRow("تزويد قوقل بالنص المتوقع", "يساعد في التعرّف على الكلمات النادرة", set.useHints) { set.useHints = it }
+                    HairLine()
+                    ToggleRow("تعرّف قوقل من دون إنترنت", "إذا كانت العربية محمّلة على الجهاز، ودقته أقل غالباً", set.offline) { set.offline = it }
                     HairLine()
                     ToggleRow("تجاوز الكلمات غير المسموعة تلقائياً", null, set.autoSkip, enabled = !set.strict) { set.autoSkip = it }
                     HairLine()
@@ -267,7 +284,12 @@ private fun Settings(model: AppModel, onSources: () -> Unit) {
                     Help("النطاق والمراجعة", "من «النطاق» يمكنك تسميع مقاطع محددة فقط. وبعد الانتهاء، يعيد لك «راجع الأخطاء» المقاطع التي أخطأت فيها.")
                 }
             }
-            Card { LinkRow("المصادر", Theme.ink, onSources) }
+            Card {
+                LinkRow("المصادر", Theme.ink, onSources)
+                HairLine()
+                val context = LocalContext.current
+                LinkRow("سياسة الخصوصية", Theme.ink) { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://ahmadalatiyah-ai.github.io/tasmee3/privacy/"))) } }
+            }
         }
     }
 }
@@ -301,14 +323,17 @@ private fun LinkRow(text: String, color: androidx.compose.ui.graphics.Color, onC
     }
 }
 
+/** Said of an engine this phone can't run. */
+private fun slow(e: Ear) = if (e.state == Ear.State.FAILED) "\nتعذّر تشغيله على هذا الجهاز، فيسمعك محرك قوقل بدلاً منه" else ""
+
 @Composable
 private fun ToggleRow(title: String, sub: String?, on: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.4f).clickable(enabled) { onChange(!on) }.padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 44.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.4f).toggleable(on, enabled, Role.Switch, onChange).padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 44.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 15.sp)
             if (sub != null) Text(sub, color = Theme.sub, fontSize = 12.sp, lineHeight = 17.sp)
         }
-        Toggle(on) { if (enabled) onChange(it) }
+        Toggle(on, onChange = null)
     }
 }
 

@@ -226,7 +226,7 @@ fun ReadingScreen(model: AppModel, item: TextItem) {
                 if (model.hadith == null) Box(Modifier.tourTarget(model, "chip.range")) { Chip("النطاق", model.range != null, 12) { ranging = true } }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                SideButton("إعادة", rememberVectorPainter(Icons.Filled.Refresh)) { model.startOver() }
+                SideButton("إعادة", rememberVectorPainter(Icons.Filled.Refresh), Modifier.tourTarget(model, "again")) { model.startOver() }
                 SideButton(if (model.peek) "إخفاء الكل" else "إظهار الكل", painterResource(R.drawable.ic_eye), Modifier.tourTarget(model, "chip.peek"), on = model.peek) { model.peek = !model.peek }
                 Box(Modifier.tourTarget(model, "mic")) { MicButton(model.speech, size = 64) }
                 SideButton("اكشف الكلمة", painterResource(R.drawable.ic_eye), Modifier.tourTarget(model, "reveal")) { model.revealWord() }
@@ -639,7 +639,7 @@ private fun RowScope.SideButton(text: String, icon: Painter, modifier: Modifier 
     Column(modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp),
         Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
         Icon(icon, null, tint = color, modifier = Modifier.size(22.dp))
-        Text(text, color = color, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(text, color = color, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = if (LocalDensity.current.fontScale > 1.15f) 2 else 1, textAlign = TextAlign.Center, lineHeight = 14.sp)
     }
 }
 

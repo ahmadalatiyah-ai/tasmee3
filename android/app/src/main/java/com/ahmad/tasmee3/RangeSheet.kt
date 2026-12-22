@@ -1,5 +1,6 @@
 package com.ahmad.tasmee3
 
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -75,12 +76,13 @@ fun RangeSheet(model: AppModel, item: TextItem, onDismiss: () -> Unit) {
             }
             val size = "النص فيه ${arNum(item.lines.size)} مقطعاً"
             Text(if (saved > 0) "توقّفت عند الكلمة ${arNum(saved)} من ${arNum(total)} · $size" else size, color = Theme.sub, fontSize = 13.sp)
-            Row(Modifier.fillMaxWidth().background(Theme.bg, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp).heightIn(min = 52.dp),
+            Row(Modifier.fillMaxWidth().background(Theme.bg, RoundedCornerShape(14.dp)).toggleable(model.settings.highlightWeak, role = Role.Switch) { model.settings.highlightWeak = it }
+                .padding(horizontal = 14.dp).heightIn(min = 52.dp),
                 Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                 Text("تظليل الكلمات الضعيفة", fontSize = 14.5.sp)
                 Text("بالأصفر", color = Theme.weakInk, fontSize = 14.5.sp, modifier = Modifier.background(Theme.weakBg, RoundedCornerShape(5.dp)).padding(horizontal = 6.dp))
                 Spacer(Modifier.weight(1f))
-                Toggle(model.settings.highlightWeak, Theme.gold) { model.settings.highlightWeak = it }
+                Toggle(model.settings.highlightWeak, Theme.gold, null)
             }
             if (marked > 0) Row(Modifier.fillMaxWidth().background(Theme.bg, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 8.dp),
                 Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -114,7 +116,7 @@ fun RangeSheet(model: AppModel, item: TextItem, onDismiss: () -> Unit) {
 }
 
 @Composable
-fun Toggle(on: Boolean, color: Color = Theme.teal, onChange: (Boolean) -> Unit) = Switch(on, onChange, colors = SwitchDefaults.colors(
+fun Toggle(on: Boolean, color: Color = Theme.teal, onChange: ((Boolean) -> Unit)?) = Switch(on, onChange, colors = SwitchDefaults.colors(
     checkedTrackColor = color, checkedThumbColor = Color.White, checkedBorderColor = color,
     uncheckedTrackColor = Theme.box, uncheckedThumbColor = Theme.sub, uncheckedBorderColor = Theme.line))
 

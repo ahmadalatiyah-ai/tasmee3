@@ -24,7 +24,7 @@ service cloud.firestore {
 
     match /helpers/{email} {
       allow read, delete: if head();
-      allow get: if request.auth != null && request.auth.token.email == email;
+      allow get: if request.auth != null && request.auth.token.email == email && request.auth.token.email_verified == true;
       allow create: if head() && email == email.lower() && request.resource.data.keys().hasOnly(['at']);
       allow update: if head() && request.resource.data.keys().hasOnly(['at', 'can']) && request.resource.data.can is list;
     }

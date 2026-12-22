@@ -200,6 +200,11 @@ class Settings(context: Context) {
     var highlightWeak by Kept(true, d::getBoolean) { k, v -> putBoolean(k, v) }
     var useHints by Kept(true, d::getBoolean, { panel.useHints }) { k, v -> putBoolean(k, v) }
     var offline by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }
+    /** The engines on the phone itself, in place of its recogniser: the sounds engine for du'a and ziyarat, Tilawa for
+     *  the Qur'an, and the sounds engine as a second opinion on the Qur'an. */
+    var sounds by Kept(true, d::getBoolean) { k, v -> putBoolean(k, v) }
+    var tilawa by Kept(true, d::getBoolean) { k, v -> putBoolean(k, v) }
+    var second by Kept(true, d::getBoolean) { k, v -> putBoolean(k, v) }
     var autoSkip by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }
     var keepVoice by Kept(true, d::getBoolean) { k, v -> putBoolean(k, v) }
     /** «ساهم بتسجيلاتك»: the reader agreed to send their recitals (Contribute). Off until they do. */

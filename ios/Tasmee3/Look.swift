@@ -78,7 +78,7 @@ struct Opening: View {
             Theme.splash.ignoresSafeArea()
             VStack(spacing: 18) {
                 Logo(size: 132, drawn: drawn, voice: voice, star: Color(hex: 0xE9C46A), bars: Color(hex: 0x7FD8BE))
-                Text("تسميع").font(Theme.text(40, bold: true)).foregroundColor(Color(hex: 0xF3F0E8))
+                Text("تسميع").font(Theme.text(40, bold: true, fixed: true)).foregroundColor(Color(hex: 0xF3F0E8))
                     .opacity(name ? 1 : 0).offset(y: name ? 0 : 10)
             }
             .scaleEffect(out ? 1.12 : 1)
@@ -158,7 +158,7 @@ struct TitleText: View {
     }
 
     private func row(_ size: CGFloat) -> some View {
-        let font = ui.map { Font.system(size: size, weight: $0) } ?? Theme.text(size, bold: bold)
+        let font = ui.map { Font.ui(size, weight: $0) } ?? Theme.text(size, bold: bold)
         let small = size * (ui == nil ? 0.46 : 0.53)
         return HStack(spacing: size * 0.2) {
             ForEach(Array(Self.parts(title).enumerated()), id: \.offset) { _, p in
@@ -166,7 +166,7 @@ struct TitleText: View {
                     Text(p[0]).font(font).lineLimit(1)
                 } else {
                     VStack(spacing: 0) {
-                        ForEach(p, id: \.self) { Text($0).font(Theme.text(small, bold: true)).fixedSize().frame(height: small * 1.09) }
+                        ForEach(p, id: \.self) { Text($0).font(Theme.text(small, bold: true)).fixedSize().frame(height: small * Font.grown * 1.09) }
                     }
                     .opacity(0.85)
                 }

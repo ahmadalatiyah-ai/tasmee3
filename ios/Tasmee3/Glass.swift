@@ -55,7 +55,7 @@ struct GlassTab<L: View>: View {
     var body: some View {
         Button { withAnimation(.spring(response: 0.36, dampingFraction: 0.8)) { action() } } label: {
             HStack(spacing: 5) { label() }
-                .font(.system(size: 14, weight: .semibold))
+                .font(.ui(14, weight: .semibold))
                 .foregroundColor(on ? Theme.teal : Theme.soft)
                 .padding(.horizontal, 15)
                 .frame(height: height)
@@ -80,7 +80,7 @@ struct GlassSwitch<T: Hashable>: View {
             ForEach(options, id: \.0) { v, label in
                 let on = value == v
                 Button { withAnimation(.spring(response: 0.36, dampingFraction: 0.8)) { pick(v) } } label: {
-                    Text(label).font(.system(size: 14, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(label).font(.ui(14, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
                         .foregroundColor(on ? Theme.teal : Theme.soft)
                         .frame(maxWidth: .infinity, minHeight: 40)
                         .background { if on { Capsule().fill(Theme.teal.opacity(0.14)).matchedGeometryEffect(id: "mark", in: bar) } }

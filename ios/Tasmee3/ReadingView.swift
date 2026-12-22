@@ -45,7 +45,7 @@ struct WordView: View, Equatable {
     /// glyph isn't mirrored a second time, and pick the one that opens toward the words.
     private func bracket(_ b: String) -> some View {
         Text(b == "[" ? "]" : "[")
-            .font(.system(size: 24, weight: .semibold))
+            .font(.ui(24, weight: .semibold))
             .foregroundColor(Theme.optional)
             .environment(\.layoutDirection, .leftToRight)
     }
@@ -94,7 +94,7 @@ struct WordView: View, Equatable {
     /// over it and never takes part in layout, so uncovering a word cannot move anything.
     private var wordBody: some View {
         Text(verbatim: shownText)
-            .font(glyph != nil ? .custom(glyphFont, size: textSize) : word.shown.isEmpty ? Theme.text(textSize) : Theme.quran(textSize, font: quranFont))
+            .font(glyph != nil ? .custom(glyphFont, fixedSize: textSize) : word.shown.isEmpty ? Theme.text(textSize, fixed: true) : Theme.quran(textSize, font: quranFont))
             .underline(noColor && !stateName.isEmpty)
             .lineLimit(1)
             .fixedSize()
@@ -118,7 +118,7 @@ struct WordView: View, Equatable {
                         .overlay {
                             if letter {
                                 Text(verbatim: String(AR.stripDiacritics(word.txt).prefix(1)))
-                                    .font(Theme.text(size * 0.75))
+                                    .font(Theme.text(size * 0.75, fixed: true))
                                     .foregroundColor(Theme.sub)
                                     .fixedSize()
                             }
@@ -333,7 +333,7 @@ struct ReadingView: View {
             HStack(spacing: 10) {
                 Button { leave() } label: {
                     Image(systemName: "chevron.backward")
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.ui(17, weight: .semibold))
                         .foregroundColor(Theme.soft)
                         .frame(width: 44, height: 44)
                         .glass(Circle())
@@ -346,7 +346,7 @@ struct ReadingView: View {
                     if hadith == nil, item.marks != nil, Mushaf.ready {
                         Button { change { paged.toggle() } } label: {
                             Image(systemName: paged ? "book.fill" : "book")
-                                .font(.system(size: 16, weight: .semibold)).foregroundColor(paged ? Theme.teal : Theme.soft)
+                                .font(.ui(16, weight: .semibold)).foregroundColor(paged ? Theme.teal : Theme.soft)
                                 .frame(width: 44, height: 44).glass(Circle())
                         }
                         .accessibilityLabel(paged ? "اعرض الآيات متتابعة" : "اعرض صفحات المصحف")
@@ -356,7 +356,7 @@ struct ReadingView: View {
                             change { joined.toggle() }
                         } label: {
                             Image(systemName: joined ? "text.justify.right" : "list.bullet")
-                                .font(.system(size: 16, weight: .semibold)).foregroundColor(joined ? Theme.teal : Theme.soft)
+                                .font(.ui(16, weight: .semibold)).foregroundColor(joined ? Theme.teal : Theme.soft)
                                 .frame(width: 44, height: 44).glass(Circle())
                         }
                         .accessibilityLabel(joined ? "اعرض كل مقطع وحده" : "اجعل الأسطر متصلة")
@@ -373,7 +373,7 @@ struct ReadingView: View {
                     }
                     if Config.on("reports") { Button { suggesting = true } label: { Label("اقتراح أو مشكلة", systemImage: "bubble.left") } }
                 } label: {
-                    Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.soft)
+                    Image(systemName: "ellipsis").font(.ui(17, weight: .semibold)).foregroundColor(Theme.soft)
                         .frame(width: 44, height: 44).glass(Circle())
                 }
                 .accessibilityLabel("خيارات")
@@ -403,11 +403,11 @@ struct ReadingView: View {
             }
             Spacer(minLength: 0)
             if let l = scopeLabel {
-                Text(l).font(.system(size: 12.5, weight: .semibold)).foregroundColor(Theme.weakInk)
+                Text(l).font(.ui(12.5, weight: .semibold)).foregroundColor(Theme.weakInk)
                     .lineLimit(1)
             }
             Text("\(arNum(session.pos))/\(arNum(session.words.count))")
-                .font(.system(size: 13, weight: .medium))
+                .font(.ui(13, weight: .medium))
                 .foregroundColor(Theme.sub)
         }
         .padding(.horizontal, 16)
@@ -416,7 +416,7 @@ struct ReadingView: View {
 
     private func badge(_ t: String, fg: Color, bg: Color) -> some View {
         Text(t)
-            .font(.system(size: 12.5, weight: .semibold))
+            .font(.ui(12.5, weight: .semibold))
             .foregroundColor(fg)
             .padding(.horizontal, 9).padding(.vertical, 4)
             .background(RoundedRectangle(cornerRadius: 9).fill(bg))
@@ -453,7 +453,7 @@ struct ReadingView: View {
                     // Segment ids are strings: an Int id would clash with the word ids that
                     // scrollTo looks for, and the view would jump to segment N, not word N.
                     if let h = hadith {
-                        Text(verbatim: h.by).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.teal)
+                        Text(verbatim: h.by).font(.ui(15, weight: .semibold)).foregroundColor(Theme.teal)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     if asPages {
@@ -472,7 +472,7 @@ struct ReadingView: View {
                         }
                     }
                     if let h = hadith {
-                        Text(verbatim: h.src).font(.system(size: 13)).foregroundColor(Theme.sub)
+                        Text(verbatim: h.src).font(.ui(13)).foregroundColor(Theme.sub)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
@@ -627,7 +627,7 @@ struct ReadingView: View {
         let size = max(11, min(fontSize, (pageWidth - 36) / 17.5))
         if row.number > 0 {
             VStack(spacing: 4) {
-                Text(arNum(row.number)).font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.sub)
+                Text(arNum(row.number)).font(.ui(12, weight: .semibold)).foregroundColor(Theme.sub)
                     .padding(.top, 8).accessibilityLabel("الصفحة \(arNum(row.number))")
                 Rectangle().fill(Theme.line).frame(height: 1)
             }
@@ -648,7 +648,7 @@ struct ReadingView: View {
         return HStack(spacing: 0) {
             ForEach(Array(row.items.enumerated()), id: \.element) { k, it in
                 if it < 0 {
-                    Text(verbatim: row.codes[k]).font(.custom(font, size: size)).foregroundColor(Theme.ink)
+                    Text(verbatim: row.codes[k]).font(.custom(font, fixedSize: size)).foregroundColor(Theme.ink)
                         .fixedSize().frame(height: (size * 1.6).rounded())
                         .accessibilityLabel("آية \(arNum(-it))")
                 } else { wordView(it, size: size, glyph: row.codes[k], glyphFont: font).id(it).segTop(it == row.ids.first || it == tracker.kept ? it : nil) }
@@ -723,7 +723,7 @@ struct ReadingView: View {
             : ws.contains { $0.state == .missed } ? Theme.gold
             : at ? Theme.teal : Theme.ink
         return Text("\u{FDFD}")
-            .font(.custom("Amiri-Regular", size: (size ?? fontSize) * 1.15))
+            .font(.custom("Amiri-Regular", fixedSize: (size ?? fontSize) * 1.15))
             .foregroundColor(tint)
             .lineLimit(1).minimumScaleFactor(0.4)
             .frame(maxWidth: .infinity)
@@ -998,9 +998,9 @@ struct ReadingView: View {
                         .tint(Theme.teal)
                         .frame(maxWidth: 220)
                     }
-                    Text(statusLine).font(.system(size: 13)).foregroundColor(Theme.soft).lineLimit(1)
+                    Text(statusLine).font(.ui(13)).foregroundColor(Theme.soft).lineLimit(1)
                     if !session.heardNow.isEmpty {
-                        Text("سُمع: " + session.heardNow).font(.system(size: 12)).foregroundColor(Theme.teal)
+                        Text("سُمع: " + session.heardNow).font(.ui(12)).foregroundColor(Theme.teal)
                             .lineLimit(1).truncationMode(.head)
                     }
                 }
@@ -1012,10 +1012,10 @@ struct ReadingView: View {
             if !speech.listening, session.pos > 0, !session.words.isEmpty {
                 Button { showResult = true } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: "checklist").font(.system(size: 14, weight: .semibold))
-                        Text("مراجعة القراءة").font(.system(size: 14.5, weight: .bold))
+                        Image(systemName: "checklist").font(.ui(14, weight: .semibold))
+                        Text("مراجعة القراءة").font(.ui(14.5, weight: .bold))
                         if session.errs > 0 {
-                            Text("أخطاء \(arNum(session.errs))").font(.system(size: 12.5, weight: .bold)).foregroundColor(Theme.red)
+                            Text("أخطاء \(arNum(session.errs))").font(.ui(12.5, weight: .bold)).foregroundColor(Theme.red)
                                 .padding(.horizontal, 7).padding(.vertical, 2).background(Capsule().fill(Theme.redBg))
                         }
                     }
@@ -1072,8 +1072,8 @@ struct ReadingView: View {
     private func barButton(_ t: String, icon: String, on: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 3) {
-                Image(systemName: icon).font(.system(size: 19)).frame(height: 22)
-                Text(t).font(.system(size: 10.5, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
+                Image(systemName: icon).font(.ui(19)).frame(height: 22)
+                Text(t).font(.ui(10.5, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
             }
             .foregroundColor(on ? Theme.teal : Theme.soft)
             .frame(maxWidth: .infinity, minHeight: 52)
@@ -1084,8 +1084,8 @@ struct ReadingView: View {
     private func chip(_ t: String, icon: String, on: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 5) {
-                Image(systemName: icon).font(.system(size: 12, weight: .semibold))
-                Text(t).font(.system(size: 13, weight: .semibold))
+                Image(systemName: icon).font(.ui(12, weight: .semibold))
+                Text(t).font(.ui(13, weight: .semibold))
             }
             .foregroundColor(on ? Theme.teal : Theme.soft)
             .padding(.horizontal, 9)
