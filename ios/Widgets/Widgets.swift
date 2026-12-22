@@ -20,6 +20,8 @@ struct Provider: TimelineProvider {
 }
 
 private enum Look {
+    /// The app's own text face (Amiri), bundled with the widgets.
+    static func ar(_ size: CGFloat, bold: Bool = false) -> Font { .custom(bold ? "Amiri-Bold" : "Amiri-Regular", size: size) }
     static func pick(_ light: UInt32, _ dark: UInt32) -> Color {
         Color(UIColor { t in
             let v = t.userInterfaceStyle == .dark ? dark : light
@@ -69,7 +71,7 @@ struct TodayView: View {
                 default: large(day)
                 }
             } else {
-                Text(verbatim: "افتح «تسميع» ليظهر هنا دعاء اليوم").font(.system(size: 14)).foregroundColor(Look.sub)
+                Text(verbatim: "افتح «تسميع» ليظهر هنا دعاء اليوم").font(Look.ar(14)).foregroundColor(Look.sub)
                     .multilineTextAlignment(.center).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
@@ -81,11 +83,11 @@ struct TodayView: View {
     /// The weekday small over the Hijri date large; under them the occasion, when there is one.
     private func head(_ day: WidgetData.Day, big: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(verbatim: day.name).font(.system(size: 11.5, weight: .semibold)).foregroundColor(sub)
-            Text(verbatim: day.hijri ?? "اليوم").font(.system(size: big, weight: .bold)).foregroundColor(accent)
+            Text(verbatim: day.name).font(Look.ar(11.5, bold: true)).foregroundColor(sub)
+            Text(verbatim: day.hijri ?? "اليوم").font(Look.ar(big, bold: true)).foregroundColor(accent)
                 .lineLimit(1).minimumScaleFactor(0.7)
             if let o = day.occasion {
-                Text(verbatim: o).font(.system(size: 11.5, weight: .semibold)).foregroundColor(ink).lineLimit(2).minimumScaleFactor(0.85)
+                Text(verbatim: o).font(Look.ar(11.5, bold: true)).foregroundColor(ink).lineLimit(2).minimumScaleFactor(0.85)
                     .padding(.top, 2)
             }
         }
@@ -96,8 +98,8 @@ struct TodayView: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             RoundedRectangle(cornerRadius: 1.5).fill(accent).frame(width: 3, height: size * 1.5).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 4 }
             VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: r.label).font(.system(size: 11)).foregroundColor(sub)
-                Text(verbatim: r.title).font(.system(size: size, weight: .semibold)).lineLimit(lines).minimumScaleFactor(0.8)
+                Text(verbatim: r.label).font(Look.ar(11)).foregroundColor(sub)
+                Text(verbatim: r.title).font(Look.ar(size, bold: true)).lineLimit(lines).minimumScaleFactor(0.8)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -105,12 +107,12 @@ struct TodayView: View {
 
     private func proceed(_ l: WidgetData.Last) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(verbatim: "أكمل من حيث توقّفت").font(.system(size: 11.5, weight: .semibold)).foregroundColor(.white.opacity(0.75))
-            Text(verbatim: l.title).font(.system(size: 15, weight: .bold)).foregroundColor(.white).lineLimit(2).minimumScaleFactor(0.8)
+            Text(verbatim: "أكمل من حيث توقّفت").font(Look.ar(11.5, bold: true)).foregroundColor(.white.opacity(0.75))
+            Text(verbatim: l.title).font(Look.ar(15, bold: true)).foregroundColor(.white).lineLimit(2).minimumScaleFactor(0.8)
             Spacer(minLength: 0)
             ProgressView(value: min(1, Double(l.pos) / Double(max(l.total, 1)))).tint(Color(red: 0.37, green: 0.76, blue: 0.65))
                 .accessibilityLabel(Text(verbatim: "\(Look.num(l.pos)) من \(Look.num(l.total))"))
-            Text(verbatim: "\(Look.num(l.pos * 100 / max(l.total, 1)))٪").font(.system(size: 11, weight: .semibold)).foregroundColor(.white.opacity(0.75))
+            Text(verbatim: "\(Look.num(l.pos * 100 / max(l.total, 1)))٪").font(Look.ar(11, bold: true)).foregroundColor(.white.opacity(0.75))
         }
         .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -123,7 +125,7 @@ struct TodayView: View {
                 WeekDots(week: d.week(entry.date), on: sorrow ? .white : Look.teal, off: sub.opacity(0.35))
                 Spacer(minLength: 4)
                 let s = d.streak(on: entry.date)
-                if s > 1 { Text(verbatim: "\(Look.num(s)) أيام متتالية").font(.system(size: 11, weight: .semibold)).foregroundColor(sub).lineLimit(1) }
+                if s > 1 { Text(verbatim: "\(Look.num(s)) أيام متتالية").font(Look.ar(11, bold: true)).foregroundColor(sub).lineLimit(1) }
             }
         }
     }
@@ -133,8 +135,8 @@ struct TodayView: View {
         return VStack(alignment: .leading, spacing: 6) {
             head(day, big: 22)
             Spacer(minLength: 0)
-            if let r { Text(verbatim: r.title).font(.system(size: 15, weight: .semibold)).lineLimit(2).minimumScaleFactor(0.8) }
-            else if let l = entry.data?.last { Text(verbatim: l.title).font(.system(size: 15, weight: .semibold)).lineLimit(2) }
+            if day.rows.isEmpty, let l = entry.data?.last { Text(verbatim: l.title).font(Look.ar(15, bold: true)).lineLimit(2) }
+            else { ForEach(Array(day.rows.prefix(2).enumerated()), id: \.offset) { row($0.element, size: 14, lines: 1) } }
             foot()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -153,6 +155,13 @@ struct TodayView: View {
             }
             if let l = entry.data?.last {
                 Link(destination: WidgetData.link(text: l.title)) { proceed(l) }.frame(maxWidth: 130)
+            } else if let h = day.hadith {
+                // Nothing left unfinished: the day's narration fills the second half.
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: "رواية اليوم").font(Look.ar(11.5, bold: true)).foregroundColor(sorrow ? sub : Look.teal)
+                    Text(verbatim: h.title).font(Look.ar(14)).lineLimit(5).minimumScaleFactor(0.85)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -173,8 +182,8 @@ struct TodayView: View {
             if let h = day.hadith {
                 Link(destination: WidgetData.hadithLink) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(verbatim: "رواية اليوم · " + h.label).font(.system(size: 11.5, weight: .semibold)).foregroundColor(sorrow ? sub : Look.teal).lineLimit(1)
-                        Text(verbatim: h.title).font(.system(size: 14.5)).lineLimit(3).minimumScaleFactor(0.85)
+                        Text(verbatim: "رواية اليوم · " + h.label).font(Look.ar(11.5, bold: true)).foregroundColor(sorrow ? sub : Look.teal).lineLimit(1)
+                        Text(verbatim: h.title).font(Look.ar(14.5)).lineLimit(3).minimumScaleFactor(0.85)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -197,22 +206,22 @@ struct RecallView: View {
         Group {
             if let p = entry.data?.prompt(entry.date) {
                 VStack(alignment: .leading, spacing: lock ? 1 : 6) {
-                    Text(verbatim: "أكمِل من حفظك").font(.system(size: lock ? 11 : 11.5, weight: .bold))
+                    Text(verbatim: "أكمِل من حفظك").font(Look.ar(lock ? 11 : 11.5, bold: true))
                         .foregroundColor(lock ? .primary : Color(red: 0.91, green: 0.77, blue: 0.42))
                     // The blanks, a dash for each word held back (at most six drawn).
                     Text(verbatim: p.lead + " " + Array(repeating: "ـــ", count: min(p.rest, 6)).joined(separator: " "))
-                        .font(.system(size: lock ? 13 : family == .systemSmall ? 17 : 20, weight: .semibold))
+                        .font(Look.ar(lock ? 13 : family == .systemSmall ? 17 : 20, bold: true))
                         .lineSpacing(lock ? 0 : 5).lineLimit(lock ? 2 : 4).minimumScaleFactor(0.7)
                         .accessibilityLabel(Text(verbatim: p.lead + "، ثم \(Look.num(p.rest)) كلمات تكملها من حفظك"))
                     if !lock {
                         Spacer(minLength: 0)
-                        Text(verbatim: p.title).font(.system(size: 11.5)).foregroundColor(.white.opacity(0.7)).lineLimit(1)
+                        Text(verbatim: p.title).font(Look.ar(11.5)).foregroundColor(.white.opacity(0.7)).lineLimit(1)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .widgetURL(WidgetData.link(text: p.title))
             } else {
-                Text(verbatim: "سمّع نصاً في «تسميع» فيسألك هنا عن سطر منه كل ساعة").font(.system(size: lock ? 12 : 14))
+                Text(verbatim: "سمّع نصاً في «تسميع» فيسألك هنا عن سطر منه كل ساعة").font(Look.ar(lock ? 12 : 14))
                     .multilineTextAlignment(.center).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
@@ -236,10 +245,10 @@ struct StreakView: View {
                     .gaugeStyle(.accessoryCircularCapacity)
             } else {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: "أيام متتالية").font(.system(size: 12, weight: .bold)).foregroundColor(Look.gold)
-                    Text(verbatim: Look.num(s)).font(.system(size: 46, weight: .bold)).foregroundColor(today ? Look.teal : Look.ink)
+                    Text(verbatim: "أيام متتالية").font(Look.ar(12, bold: true)).foregroundColor(Look.gold)
+                    Text(verbatim: Look.num(s)).font(Look.ar(46, bold: true)).foregroundColor(today ? Look.teal : Look.ink)
                         .minimumScaleFactor(0.6).lineLimit(1)
-                    Text(verbatim: today ? "سمّعت اليوم" : s > 0 ? "سمّع اليوم لتحفظ تتابعك" : "ابدأ اليوم").font(.system(size: 12)).foregroundColor(Look.sub)
+                    Text(verbatim: today ? "سمّعت اليوم" : s > 0 ? "سمّع اليوم لتحفظ تتابعك" : "ابدأ اليوم").font(Look.ar(12)).foregroundColor(Look.sub)
                     Spacer(minLength: 0)
                     WeekDots(week: week)
                 }
