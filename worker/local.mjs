@@ -59,6 +59,10 @@ if (process.argv[2] === 'test') {
   let left = 2
   const few = { ...env, LIMIT: { limit: async () => ({ success: left-- > 0 }) } }
   assert.deepEqual([(await from({}, few)).status, (await from({}, few)).status, (await from({}, few)).status], [200, 200, 429])
+  // The owner is never kept waiting; a wrong key is.
+  const none = { ...env, OWNER_KEY: 'k', LIMIT: { limit: async () => ({ success: false }) } }
+  const list = key => w.fetch(new Request('http://x/owner/list', { headers: { authorization: 'Bearer ' + key } }), none)
+  assert.deepEqual([(await list('k')).status, (await list('no')).status], [200, 429])
   const big = { ...env, BUCKET: { ...env.BUCKET, list: async () => ({ truncated: false, objects: [{ size: 9 * 1024 ** 3 }] }) } }
   await w.scheduled({}, big)
   assert.equal((await from({})).status, 507)

@@ -34,11 +34,13 @@ export default {
     const url = new URL(req.url)
     // (req.cf: Cloudflare's own account of the connection; absent in local.mjs.)
     if (req.cf && (url.protocol !== 'https:' || /^TLSv1(\.1)?$/.test(req.cf.tlsVersion))) return new Response('', { status: 403 })
-    if (env.LIMIT && !(await env.LIMIT.limit({ key: req.headers.get('cf-connecting-ip') || '' })).success) return new Response('', { status: 429 })
     const [, v, install, name, more] = url.pathname.split('/')
+    const owner = v === 'owner' && !!env.OWNER_KEY && await digest(req.headers.get('authorization') || '') === await digest('Bearer ' + env.OWNER_KEY)
+    // (Not the owner: pull.mjs takes the night's files one after another.)
+    if (!owner && env.LIMIT && !(await env.LIMIT.limit({ key: req.headers.get('cf-connecting-ip') || '' })).success) return new Response('', { status: 429 })
     // The owner's own door (pull.mjs): what has arrived, and each file. Closed while no key is set.
     if (v === 'owner') {
-      if (!env.OWNER_KEY || !['GET', 'DELETE'].includes(req.method) || await digest(req.headers.get('authorization') || '') !== await digest('Bearer ' + env.OWNER_KEY)) {
+      if (!owner || !['GET', 'DELETE'].includes(req.method)) {
         console.warn('owner door refused', req.method, req.headers.get('cf-connecting-ip'))
         return new Response('', { status: 404 })
       }
