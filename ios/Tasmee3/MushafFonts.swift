@@ -40,10 +40,11 @@ final class MushafFonts: ObservableObject {
         }
     }
 
+    static let mobileKey = "mushafOnMobile"
     /// What the reader answered to fetching them all (90 MB) on mobile data; nil before being asked.
     var onMobile: Bool? {
-        get { UserDefaults.standard.object(forKey: "mushafOnMobile") as? Bool }
-        set { UserDefaults.standard.set(newValue, forKey: "mushafOnMobile"); fetchRest() }
+        get { UserDefaults.standard.object(forKey: Self.mobileKey) as? Bool }
+        set { UserDefaults.standard.set(newValue, forKey: Self.mobileKey); fetchRest() }
     }
 
     /// The Qur'an was entered: its pages begin to come, and on mobile data `ask` is called first, once.

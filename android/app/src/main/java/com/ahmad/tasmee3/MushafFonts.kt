@@ -52,6 +52,8 @@ object MushafFonts {
 
     private fun prefs(context: Context) = context.getSharedPreferences("ui", Context.MODE_PRIVATE)
 
+    fun onMobile(context: Context): Boolean = prefs(context).getBoolean("mushafOnMobile", false)
+
     /** What the reader answered to fetching them all (90 MB) on mobile data. */
     fun onMobile(context: Context, yes: Boolean) {
         prefs(context).edit().putBoolean("mushafOnMobile", yes).apply()
@@ -75,7 +77,7 @@ object MushafFonts {
             val net = app.getSystemService(ConnectivityManager::class.java)
             val dir = dir(app)
             val left = (1..604).filterTo(HashSet()) { !File(dir, "p$it.ttf").exists() }
-            while (left.isNotEmpty() && (!net.isActiveNetworkMetered || prefs(app).getBoolean("mushafOnMobile", false))) {
+            while (left.isNotEmpty() && (!net.isActiveNetworkMetered || onMobile(app))) {
                 val page = left.minBy { abs(it - near) }
                 val file = File(dir, "p$page.ttf")
                 if (!file.exists() && !fetch(file, page, "rest")) break

@@ -39,6 +39,7 @@ struct SettingsView: View {
     @AppStorage(Pref.reveal) private var reveal = "word"
     @AppStorage(Pref.quranFont) private var quranFont = "khatt"
     @AppStorage(Pref.joined) private var joined = false
+    @AppStorage(MushafFonts.mobileKey) private var mushafOnMobile = false
     @AppStorage(Pref.hijriMode) private var hijriMode = "auto"
     @AppStorage(Pref.openShown) private var openShown = "auto"
     @AppStorage(Pref.textFont) private var textFont = "amiri"
@@ -144,6 +145,9 @@ struct SettingsView: View {
                                    [("auto", "تلقائي"), ("shown", "ظاهر"), ("hidden", "مخفي")], $openShown)
                             divider
                             choice("خط الأدعية والزيارات", nil, [("amiri", "أميري"), ("scheherazade", "شهرزاد")], $textFont)
+                            divider
+                            toggle("تنزيل المصحف على بيانات الجوال", "نحو ٩٠ ميغابايت مرة واحدة. إذا أُطفئ نزلت على الواي فاي فقط",
+                                   Binding(get: { mushafOnMobile }, set: { MushafFonts.shared.onMobile = $0 }))
                             divider
                             toggle("نغمة البداية", "نغمة خفيفة عند بدء الاستماع. لا تُسمع إذا كان الجهاز صامتاً", $tone)
                             divider
