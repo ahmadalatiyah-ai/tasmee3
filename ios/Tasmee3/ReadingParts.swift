@@ -85,8 +85,11 @@ final class ScrollTracker {
     var segTops: [Int: CGFloat] = [:]
     /// A mushaf line's width at size 100, by row and font.
     var lineWidths: [String: CGFloat] = [:]
-    /// The first word the reader was looking at when the layout was last changed.
+    /// The first word the reader was looking at when the layout was last changed, and how far down the screen it was (0...1).
     var kept: Int?
+    var keptAt: CGFloat = 0
+    /// Where the text is in the window.
+    var frame = CGRect.zero
     /// The cursor the screen last followed.
     var followed = 0
     var viewportHeight: CGFloat = 0

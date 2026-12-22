@@ -3,7 +3,7 @@ import Foundation
 /// Where each word of the Qur'an sits in the Madina mushaf (604 pages of 15 lines), from
 /// mushaf.json. A place is `page * 16 + line`.
 enum Mushaf {
-    private struct File: Decodable { let ayat: [[Int]]; let runs: [[Int]] }
+    private struct File: Decodable { let ayat: [[Int]]; let runs: [[Int]]; let ends: [[Int]] }
     private static let file: File? = Bundle.main.url(forResource: "mushaf", withExtension: "json")
         .flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode(File.self, from: $0) }
     /// Per surah, once asked for: the place of each of its words, and where each ayah starts in them.
@@ -27,6 +27,12 @@ enum Mushaf {
         let from = k.starts[a - 1], n = k.starts[a] - from
         guard n > 0, from + n <= k.places.count else { return nil }
         return (0..<count).map { k.places[from + min(n - 1, $0 * n / count)] }
+    }
+
+    /// The number that ends ayah `a` of surah `s` did not fit its last word's line: it begins the next one.
+    static func signIsNext(surah s: Int, ayah a: Int) -> Bool {
+        guard let f = file, s >= 1, s <= f.ends.count else { return false }
+        return f.ends[s - 1].contains(a)
     }
 
     static var ready: Bool { file != nil }

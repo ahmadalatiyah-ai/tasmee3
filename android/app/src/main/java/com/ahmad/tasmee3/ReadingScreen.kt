@@ -308,11 +308,19 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
                     p.rows.last().codes += glyphs?.get(k) ?: ""
                     p.last = r.last
                 }
+                // (Its number has no room after the last word in places: it opens the next line.)
+                if (places.lastOrNull() == line && mushaf.signIsNext(surah, mark)) {
+                    line++
+                    out.last().rows += PageRow().also { it.first = r.last; it.page = line / 16 }
+                }
                 out.lastOrNull()?.rows?.lastOrNull()?.let { it.items += -mark; it.codes += glyphs?.last() ?: "" }
             }
             out
         }
     }
+    // The fonts of all the text's pages, not each as its page comes in sight: a page was seen to change its letters.
+    val app = LocalContext.current.applicationContext
+    LaunchedEffect(pages) { pages.forEach { MushafFonts.want(app, it.number) } }
     // The pages' rows one after another, each page closed by its number: a row at a time is
     // laid out as the reader scrolls, not a whole page of fifteen lines at once.
     val flat: List<PageRow> = remember(pages) { pages.flatMap { it.rows + PageRow(number = it.number) } }
@@ -444,9 +452,9 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
                 else -> {
                     val font = MushafFonts.ready[row.page]
                     if (font != null && "" !in row.codes) {
-                        // In the page's own font every full line is as wide as every other (14.5 times
+                        // In the page's own font every full line is about as wide as every other (14 to 15 times
                         // the size): the size that makes that the width of the screen. A short line stays in the middle.
-                        val g = with(LocalDensity.current) { (width.toDp().value - 36) / 14.6f }
+                        val g = with(LocalDensity.current) { (width.toDp().value - 36) / maxOf(14.6f, remember(row) { MushafFonts.width(row.page, row.codes) }) }
                         PageLine(false, tight = true) {
                             row.items.forEachIndexed { k, it ->
                                 if (it < 0) Box(Modifier.height((g * 1.6f).dp).semantics { contentDescription = "آية " + arNum(-it) }, Alignment.Center) {
