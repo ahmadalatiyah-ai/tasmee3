@@ -59,6 +59,8 @@ fun AccountScreen(model: AppModel) {
     var new by rememberSaveable { mutableStateOf(false) }
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    /** Written again for a new account: what is typed isn't seen. */
+    var repeated by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
     var note by remember { mutableStateOf<String?>(null) }
@@ -82,10 +84,11 @@ fun AccountScreen(model: AppModel) {
             if (password.isEmpty()) throw Problem("اكتب كلمة المرور.")
             if (new) {
                 if (password.length < 8) throw Problem("اختر كلمة مرور من ٨ أحرف على الأقل.")
+                if (password != repeated) throw Problem("كلمتا المرور غير متطابقتين. أعد كتابتهما.")
                 account.signUp(address, password)
                 note = "أُنشئ حسابك، وأرسلنا رسالة تأكيد إلى بريدك. قد تصل إلى البريد غير المرغوب فيه."
             } else account.signIn(address, password)
-            password = ""
+            password = ""; repeated = ""
         }
     }
 
@@ -118,7 +121,8 @@ fun AccountScreen(model: AppModel) {
                 }
                 Segments(listOf(false to "تسجيل الدخول", true to "حساب جديد"), new) { new = it; problem = null; note = null }
                 Entry("البريد الإلكتروني", email, KeyboardType.Email) { email = it }
-                Entry(if (new) "كلمة المرور (٨ أحرف على الأقل)" else "كلمة المرور", password, KeyboardType.Password, onGo = ::enter) { password = it }
+                Entry(if (new) "كلمة المرور (٨ أحرف على الأقل)" else "كلمة المرور", password, KeyboardType.Password, onGo = if (new) null else ::enter) { password = it }
+                if (new) Entry("أعد كتابة كلمة المرور", repeated, KeyboardType.Password, onGo = ::enter) { repeated = it }
                 BigButton(if (new) "إنشاء الحساب" else "دخول", Look.OUTLINE, Modifier.fillMaxWidth(), !busy) { enter() }
                 if (!new) {
                     Link("نسيت كلمة المرور؟", Theme.teal) {

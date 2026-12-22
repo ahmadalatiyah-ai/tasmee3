@@ -7,6 +7,9 @@ struct AccountView: View {
     @State private var new = false
     @State private var email = ""
     @State private var password = ""
+    /// Written again for a new account: what is typed isn't seen.
+    @State private var repeated = ""
+    @FocusState private var onRepeat: Bool
     @State private var busy = false
     @State private var problem: String?
     @State private var note: String?
@@ -61,7 +64,13 @@ struct AccountView: View {
         }
         field(new ? "كلمة المرور (٨ أحرف على الأقل)" : "كلمة المرور") {
             SecureField("", text: $password).textContentType(new ? .newPassword : .password)
-                .submitLabel(.go).onSubmit { run(enter) }
+                .submitLabel(new ? .next : .go).onSubmit { if new { onRepeat = true } else { run(enter) } }
+        }
+        if new {
+            field("أعد كتابة كلمة المرور") {
+                SecureField("", text: $repeated).textContentType(.newPassword).focused($onRepeat)
+                    .submitLabel(.go).onSubmit { run(enter) }
+            }
         }
         button(new ? "إنشاء الحساب" : "دخول", filled: false, enter)
         if !new {
@@ -98,13 +107,14 @@ struct AccountView: View {
         guard !password.isEmpty else { throw Account.Problem(text: "اكتب كلمة المرور.") }
         if new {
             guard password.count >= 8 else { throw Account.Problem(text: "اختر كلمة مرور من ٨ أحرف على الأقل.") }
+            guard password == repeated else { throw Account.Problem(text: "كلمتا المرور غير متطابقتين. أعد كتابتهما.") }
             try await account.signUp(address, password)
         } else { try await account.signIn(address, password) }
         done()
         if new { note = "أُنشئ حسابك، وأرسلنا رسالة تأكيد إلى بريدك. قد تصل إلى البريد غير المرغوب فيه." }
     }
 
-    private func done() { password = ""; note = nil }
+    private func done() { password = ""; repeated = ""; note = nil }
 
     private func run(_ what: @escaping () async throws -> Void) {
         problem = nil; note = nil; busy = true
