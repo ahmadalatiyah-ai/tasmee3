@@ -1,5 +1,10 @@
 package com.ahmad.tasmee3
 
+import androidx.compose.runtime.key
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -91,6 +96,17 @@ fun HomeScreen(model: AppModel) {
     if (!mineOn && cat == MINE) LaunchedEffect(Unit) { model.pick(ALL) }
     // The Qur'an has its own place in the bottom bar, not among the sections above the list.
     val inQuran = cat == QURAN
+    val app = LocalContext.current
+    var askMobile by remember { mutableStateOf(false) }
+    LaunchedEffect(inQuran) { if (inQuran) askMobile = MushafFonts.enter(app) }
+    if (askMobile) AlertDialog(
+        onDismissRequest = { askMobile = false },
+        containerColor = Theme.sheet, titleContentColor = Theme.ink, textContentColor = Theme.soft,
+        title = { Text("تنزيل صفحات المصحف", fontSize = 18.sp, fontWeight = FontWeight.Bold) },
+        text = { Text("أنت على بيانات الجوال، وحجم صفحات المصحف المطبوع نحو ٩٠ ميغابايت. تُنزَّل مرة واحدة، ويمكنك القراءة أثناء ذلك.") },
+        confirmButton = { TextButton({ askMobile = false; MushafFonts.onMobile(app, true) }) { Text("نزّلها الآن", color = Theme.teal) } },
+        dismissButton = { TextButton({ askMobile = false; MushafFonts.onMobile(app, false) }) { Text("على الواي فاي فقط", color = Theme.soft) } },
+    )
     val section = sections.firstOrNull { it.name == cat }
     val favs = model.progress.favs
     val byJuz = model.quranByJuz
@@ -161,10 +177,13 @@ fun HomeScreen(model: AppModel) {
             Text(if (model.inHadith) "الروايات" else if (inQuran) QURAN else "تسميع", fontFamily = Theme.amiri, fontWeight = FontWeight.Bold, fontSize = 32.sp)
         }
         if (model.inHadith) HadithHome(model, Modifier.weight(1f)) else {
-            SearchField(query, if (inQuran) "ابحث عن سورة أو جزء" else "ابحث عن دعاء أو زيارة", Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp)) { model.query = it }
-            if (inQuran) QuranModes(byJuz) { model.byJuz(it) } else Box(Modifier.tourTarget(model, "chips")) { Categories(cats, cat) { model.pick(it) } }
-            if (!searching && section != null && section.subs.size > 1) SubTabs(section, sub) { model.pickSub(it) }
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), model.homeList, contentPadding = PaddingValues(bottom = 130.dp)) {
+            UnderBars(Modifier.weight(1f).fillMaxWidth(), {
+                SearchField(query, if (inQuran) "ابحث عن سورة أو جزء" else "ابحث عن دعاء أو زيارة") { model.query = it }
+                if (inQuran) Segments(listOf(false to "السور", true to "الأجزاء"), byJuz) { model.byJuz(it) }
+                else Box(Modifier.tourTarget(model, "chips")) { Categories(cats, cat) { model.pick(it) } }
+                if (!searching && section != null && section.subs.size > 1) key(section.name) { SubTabs(section, sub) { model.pickSub(it) } }
+            }) { room ->
+            LazyColumn(Modifier.fillMaxSize(), model.homeList, contentPadding = PaddingValues(top = room, bottom = 130.dp)) {
                 val notice = model.notice
                 if (model.outdated && query.isEmpty() && cat == ALL) item("update") { UpdateCard(model.config?.updateUrl) }
                 if (notice != null && query.isEmpty() && cat == ALL) item("notice") { NoticeCard(notice.text) { model.closeNotice() } }
@@ -197,6 +216,7 @@ fun HomeScreen(model: AppModel) {
                 if (shown.isEmpty() && texts.isNotEmpty() && !(cat == MINE && query.isEmpty())) item("none") {
                     Box(Modifier.fillMaxWidth().padding(top = 40.dp), Alignment.Center) { Text(if (cat == FAVS && query.isEmpty()) "اضغط النجمة بجانب أي نص لتجده هنا" else "لا يوجد نص بهذا الاسم", color = Theme.sub) }
                 }
+            }
             }
         }
         }
@@ -291,22 +311,21 @@ fun Bar(part: Float, ground: Color, modifier: Modifier = Modifier, color: Color 
 fun Categories(cats: List<String>, selected: String, tail: @Composable () -> Unit = {}, onPick: (String) -> Unit) {
     val scroll = rememberScrollState()
     LaunchedEffect(selected) { if (selected == ALL) scroll.animateScrollTo(0) }
-    Row(Modifier.horizontalScroll(scroll).padding(horizontal = 20.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
+    FloatingBar { Row(Modifier.fillMaxWidth().horizontalScroll(scroll).padding(5.dp), Arrangement.spacedBy(2.dp)) {
         for (c in cats) Chip(c, on = c == selected, icon = if (c == FAVS) painterResource(R.drawable.ic_star_on) else null) { onPick(c) }
         tail()
-    }
+    } }
 }
 
 @Composable
 fun Chip(text: String, on: Boolean, horizontal: Int = 15, icon: Painter? = null, iconAfter: Boolean = false, onClick: () -> Unit) {
     Box(
-        Modifier.height(38.dp).clip(CircleShape).background(if (on) Theme.ink else Theme.card)
-            .border(1.dp, if (on) Color.Transparent else Theme.line, CircleShape)
+        Modifier.height(40.dp).clip(CircleShape).background(animateColorAsState(if (on) Theme.tealBg else Theme.tealBg.copy(alpha = 0f), label = "chip").value)
             .clickable(role = Role.Button, onClick = onClick).semantics { this.selected = on }
             .padding(horizontal = horizontal.dp),
         Alignment.Center,
     ) {
-        val color = if (on) Theme.bg else Theme.soft
+        val color = if (on) Theme.teal else Theme.soft
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
             if (icon != null && !iconAfter) Icon(icon, null, tint = color, modifier = Modifier.size(16.dp))
             TitleText(worded(text), 13.5f, weight = FontWeight.SemiBold, ui = true, color = color)
@@ -362,15 +381,15 @@ private fun TextRow(model: AppModel, t: TextItem, fav: Boolean, showCat: Boolean
 /** The sub-sections of a section, smaller than the sections above them. */
 @Composable
 private fun SubTabs(section: Sections.Section, sub: String?, onPick: (String?) -> Unit) {
-    Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 8.dp), Arrangement.spacedBy(6.dp)) {
+    FloatingBar { Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(5.dp), Arrangement.spacedBy(2.dp)) {
         for (n in listOf<String?>(null) + section.subs.map { it.name }) {
             val on = n == sub
             Box(Modifier.height(32.dp).clip(CircleShape).background(if (on) Theme.tealBg else Color.Transparent)
                 .clickable(role = Role.Button) { onPick(n) }.semantics { selected = on }.padding(horizontal = 12.dp), Alignment.Center) {
-                Text(n ?: "الكل", color = if (on) Theme.teal else Theme.sub, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                Text(n ?: "الكل", color = if (on) Theme.teal else Theme.soft, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
             }
         }
-    }
+    } }
 }
 
 @Composable
@@ -433,23 +452,6 @@ private fun juzStart(t: TextItem): String {
     val h = t.heads?.firstOrNull() ?: return ""
     val m = t.marks?.firstOrNull() ?: return ""
     return "من $h ${arNum(maxOf(m, 1))}\u200F"
-}
-
-/** السور or الأجزاء, under the Qur'an. */
-@Composable
-private fun QuranModes(byJuz: Boolean, onPick: (Boolean) -> Unit) {
-    Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 10.dp).fillMaxWidth()
-        .background(Theme.card, RoundedCornerShape(13.dp)).padding(3.dp)) {
-        for (juz in listOf(false, true)) {
-            val on = byJuz == juz
-            Box(Modifier.weight(1f).heightIn(min = 34.dp).clip(RoundedCornerShape(10.dp))
-                .background(if (on) Theme.teal else Color.Transparent)
-                .semantics { selected = on }
-                .clickable(role = Role.Tab) { onPick(juz) }, contentAlignment = Alignment.Center) {
-                Text(if (juz) "الأجزاء" else "السور", color = if (on) Theme.bg else Theme.soft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            }
-        }
-    }
 }
 
 /** The control panel's message at the top of the home screen; it can be closed. */

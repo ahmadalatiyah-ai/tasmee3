@@ -1,5 +1,6 @@
 package com.ahmad.tasmee3
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -57,6 +58,15 @@ import kotlin.math.roundToInt
 
 @Composable
 fun SettingsScreen(model: AppModel) {
+    var sources by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize()) {
+        Settings(model) { sources = true }
+        if (sources) Sources { sources = false }
+    }
+}
+
+@Composable
+private fun Settings(model: AppModel, onSources: () -> Unit) {
     val set = model.settings
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
@@ -116,13 +126,17 @@ fun SettingsScreen(model: AppModel) {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
                         Text("النص عند فتحه", color = Theme.ink, fontSize = 15.sp)
                         Text("«تلقائي»: ظاهر حتى تحفظه، ومخفي بعد أن تبدأ تسميعه", color = Theme.sub, fontSize = 12.sp)
-                        Segments(listOf("auto" to "تلقائي", "shown" to "ظاهر", "hidden" to "مخفي"), set.openShown) { set.openShown = it }
+                        Segments(listOf("auto" to "تلقائي", "shown" to "ظاهر", "hidden" to "مخفي"), set.openShown, flat = true) { set.openShown = it }
                     }
                     HairLine()
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
                         Text("خط الأدعية والزيارات", color = Theme.ink, fontSize = 15.sp)
-                        Segments(listOf("amiri" to "أميري", "scheherazade" to "شهرزاد"), set.textFont) { set.textFont = it; Theme.textFont = it }
+                        Segments(listOf("amiri" to "أميري", "scheherazade" to "شهرزاد"), set.textFont, flat = true) { set.textFont = it; Theme.textFont = it }
                     }
+                    HairLine()
+                    val app = LocalContext.current
+                    var onMobile by remember { mutableStateOf(MushafFonts.onMobile(app)) }
+                    ToggleRow("تنزيل المصحف على بيانات الجوال", "نحو ٩٠ ميغابايت مرة واحدة. إذا أُطفئ نزلت على الواي فاي فقط", onMobile) { onMobile = it; MushafFonts.onMobile(app, it) }
                     HairLine()
                     ToggleRow("نغمة البداية", "نغمة خفيفة عند بدء الاستماع. لا تُسمع إذا كان الجهاز صامتاً", set.tone) { set.tone = it }
                     HairLine()
@@ -184,49 +198,6 @@ fun SettingsScreen(model: AppModel) {
                     color = Theme.sub, fontSize = 12.5.sp)
                 Segments(listOf("auto" to "تلقائي", "-1" to "يوم قبله", "0" to "أم القرى", "1" to "يوم بعده"), set.hijriMode) { set.hijriMode = it }
             }
-            if (!model.off("reports")) Section("تواصل معنا") {
-                Card {
-                    LinkRow("اقتراح أو مشكلة أو شكوى", Theme.ink) { suggesting = true }
-                    if (model.outbox.items.isNotEmpty()) {
-                        HairLine()
-                        LinkRow(if (model.outbox.sending) "جارٍ إرسال ملاحظاتك…" else "ملاحظات لم تُرسل (${arNum(model.outbox.items.size)}). أعد المحاولة", Theme.teal) { model.outbox.flush() }
-                        HairLine()
-                        LinkRow("مسح الملاحظات التي لم تُرسل", Theme.red) { clearing = true }
-                    }
-                }
-                Text("إذا وجدت مشكلة في كلمة، فاضغط عليها مطوّلاً أثناء القراءة واختر «إبلاغ عن الكلمة».", color = Theme.sub, fontSize = 12.5.sp, lineHeight = 18.sp)
-            }
-            Section("مساعدة") {
-                Card {
-                    LinkRow("إعادة الجولة التعريفية", Theme.teal) { set.tourHomeDone = false; set.tourReadingDone = false; model.close() }
-                    HairLine()
-                    Help("كيف أبدأ التسميع؟", "اختر نصاً، ثم اضغط الميكروفون واقرأ من حفظك. تظهر كل كلمة تنطقها صحيحة. وإذا نسيت كلمة فاضغط «تلميح» ليظهر أول حرف منها، أو «اكشف الكلمة».")
-                    HairLine()
-                    Help("ما معنى الألوان؟", "لون الكتابة العادي: قراءة صحيحة. الأحمر: خطأ. البرتقالي: كلمة لم يسمعها التطبيق فتجاوزها. الرمادي: نص اختياري بين [ ]. الأصفر: كلمات أخطأت فيها من قبل.")
-                    HairLine()
-                    Help("كيف أستخدم المفضلة؟", "اضغط النجمة بجانب النص ليُضاف إلى المفضلة، ثم اضغط «المفضلة» أعلى القائمة لتجد نصوصك بالترتيب الذي أضفتها به. واضغط النجمة مرة أخرى لإزالته منها.")
-                    HairLine()
-                    Help("كيف أحفظ الروايات؟", "اضغط «الروايات» أسفل الشاشة، واختر رواية واقرأها حتى تحفظها، ثم افتحها وسمّعها. إذا أكملتها من حفظك دون أن تكشف منها كلمة حُسبت في عدد ما حفظته.")
-                    HairLine()
-                    Help("ما هي خطة الأربعين؟", "أربعون رواية تختارها من كل الأقسام، أو من أقسام تحددها، أو واحدة واحدة. يعرض لك التطبيق التالية منها، ويعود إليك ما حفظته للمراجعة بعد يوم، ثم ٣ أيام، ثم أسبوع، ثم كل شهر. وإذا أخطأت في المراجعة عادت إليك الرواية في اليوم التالي.")
-                    HairLine()
-                    Help("كيف أختبر نفسي في الروايات؟", "افتح «الروايات» ثم اضغط «اختبرني». تكون الأسئلة مما حفظته فقط: تكمل الرواية، أو تسمّعها من موضوعها، أو تختار قائلها.")
-                    HairLine()
-                    Help("كيف أقرأ والنص ظاهر؟", "اضغط «إظهار الكل» ثم الميكروفون. يظهر النص كله، وتُظلَّل الكلمة التي وصلت إليها وتتقدّم معك.")
-                    HairLine()
-                    Help("لماذا تظهر بعض الكلمات بالبرتقالي؟", "ربما نطقتها صحيحة ولم يتعرّف عليها الجهاز، خصوصاً الكلمات النادرة. راجعها في «مراجعة القراءة» وتأكد منها.")
-                    HairLine()
-                    if (!model.speech.cantKeep) {
-                        Help("كيف أسمع قراءتي؟", "بعد التسميع افتح «مراجعة القراءة»، واضغط زر التشغيل عند الكلمة لتسمع ما قلته. إن كانت قراءتك صحيحة فاضغط «قرأتها صحيحة» ليُحذف الخطأ من نتيجتك، ويتذكر التطبيق ما سمعه منك فلا يعدّه خطأً مرة أخرى.")
-                        HairLine()
-                    }
-                    Help("ما هو «التسميع الدقيق»؟", "خيار في «متقدم». إذا شغّلته توقف التطبيق عند كل كلمة لم يسمعها صحيحة، ولم يتجاوزها حتى تعيدها أو تضغط «اكشف الكلمة». وقد يطلب منك إعادة كلمة قرأتها صحيحة إذا لم يتعرّف عليها الجهاز.")
-                    HairLine()
-                    Help("ما هو «اختبرني»؟", "تظهر لك بداية مقطع من موضع عشوائي، وتكمله أنت من حفظك. كل كلمة تكشفها تُحسب خطأً، وفي النهاية ترى نتيجتك وتعيد الأسئلة التي أخطأت فيها.")
-                    HairLine()
-                    Help("النطاق والمراجعة", "من «النطاق» يمكنك تسميع مقاطع محددة فقط. وبعد الانتهاء، يعيد لك «راجع الأخطاء» المقاطع التي أخطأت فيها.")
-                }
-            }
             Section("متقدم") {
                 Card {
                     ToggleRow("تزويد الجهاز بالنص المتوقع", "يساعد في التعرّف على الكلمات النادرة", set.useHints) { set.useHints = it }
@@ -254,6 +225,49 @@ fun SettingsScreen(model: AppModel) {
                     }
                 }
             }
+            if (!model.off("reports")) Section("تواصل معنا") {
+                Card {
+                    LinkRow("اقتراح أو مشكلة أو شكوى", Theme.ink) { suggesting = true }
+                    if (model.outbox.items.isNotEmpty()) {
+                        HairLine()
+                        LinkRow(if (model.outbox.sending) "جارٍ إرسال ملاحظاتك…" else "ملاحظات لم تُرسل (${arNum(model.outbox.items.size)}). أعد المحاولة", Theme.teal) { model.outbox.flush() }
+                        HairLine()
+                        LinkRow("مسح الملاحظات التي لم تُرسل", Theme.red) { clearing = true }
+                    }
+                }
+                Text("إذا وجدت مشكلة في كلمة، فاضغط عليها مطوّلاً أثناء القراءة واختر «إبلاغ عن الكلمة».", color = Theme.sub, fontSize = 12.5.sp, lineHeight = 18.sp)
+            }
+            Card { LinkRow("إعادة الجولة التعريفية", Theme.teal) { set.tourHomeDone = false; set.tourReadingDone = false; model.close() } }
+            Section("مساعدة") {
+                Card {
+                    Help("كيف أبدأ التسميع؟", "اختر نصاً، ثم اضغط الميكروفون واقرأ من حفظك. تظهر كل كلمة تنطقها صحيحة. وإذا نسيت كلمة فاضغط «تلميح» ليظهر أول حرف منها، أو «اكشف الكلمة».")
+                    HairLine()
+                    Help("ما معنى الألوان؟", "لون الكتابة العادي: قراءة صحيحة. الأحمر: خطأ. البرتقالي: كلمة لم يسمعها التطبيق فتجاوزها. الرمادي: نص اختياري بين [ ]. الأصفر: كلمات أخطأت فيها من قبل.")
+                    HairLine()
+                    Help("كيف أستخدم المفضلة؟", "اضغط النجمة بجانب النص ليُضاف إلى المفضلة، ثم اضغط «المفضلة» أعلى القائمة لتجد نصوصك بالترتيب الذي أضفتها به. واضغط النجمة مرة أخرى لإزالته منها.")
+                    HairLine()
+                    Help("كيف أحفظ الروايات؟", "اضغط «الروايات» أسفل الشاشة، واختر رواية واقرأها حتى تحفظها، ثم افتحها وسمّعها. إذا أكملتها من حفظك دون أن تكشف منها كلمة حُسبت في عدد ما حفظته.")
+                    HairLine()
+                    Help("ما هي خطة الأربعين؟", "أربعون رواية تختارها من كل الأقسام، أو من أقسام تحددها، أو واحدة واحدة. يعرض لك التطبيق التالية منها، ويعود إليك ما حفظته للمراجعة بعد يوم، ثم ٣ أيام، ثم أسبوع، ثم كل شهر. وإذا أخطأت في المراجعة عادت إليك الرواية في اليوم التالي.")
+                    HairLine()
+                    Help("كيف أختبر نفسي في الروايات؟", "افتح «الروايات» ثم اضغط «اختبرني». تكون الأسئلة مما حفظته فقط: تكمل الرواية، أو تسمّعها من موضوعها، أو تختار قائلها.")
+                    HairLine()
+                    Help("كيف أقرأ والنص ظاهر؟", "اضغط «إظهار الكل» ثم الميكروفون. يظهر النص كله، وتُظلَّل الكلمة التي وصلت إليها وتتقدّم معك.")
+                    HairLine()
+                    Help("لماذا تظهر بعض الكلمات بالبرتقالي؟", "ربما نطقتها صحيحة ولم يتعرّف عليها الجهاز، خصوصاً الكلمات النادرة. راجعها في «مراجعة القراءة» وتأكد منها.")
+                    HairLine()
+                    if (!model.speech.cantKeep) {
+                        Help("كيف أسمع قراءتي؟", "بعد التسميع افتح «مراجعة القراءة»، واضغط زر التشغيل عند الكلمة لتسمع ما قلته. إن كانت قراءتك صحيحة فاضغط «قرأتها صحيحة» ليُحذف الخطأ من نتيجتك، ويتذكر التطبيق ما سمعه منك فلا يعدّه خطأً مرة أخرى.")
+                        HairLine()
+                    }
+                    Help("ما هو «التسميع الدقيق»؟", "خيار في «متقدم». إذا شغّلته توقف التطبيق عند كل كلمة لم يسمعها صحيحة، ولم يتجاوزها حتى تعيدها أو تضغط «اكشف الكلمة». وقد يطلب منك إعادة كلمة قرأتها صحيحة إذا لم يتعرّف عليها الجهاز.")
+                    HairLine()
+                    Help("ما هو «اختبرني»؟", "تظهر لك بداية مقطع من موضع عشوائي، وتكمله أنت من حفظك. كل كلمة تكشفها تُحسب خطأً، وفي النهاية ترى نتيجتك وتعيد الأسئلة التي أخطأت فيها.")
+                    HairLine()
+                    Help("النطاق والمراجعة", "من «النطاق» يمكنك تسميع مقاطع محددة فقط. وبعد الانتهاء، يعيد لك «راجع الأخطاء» المقاطع التي أخطأت فيها.")
+                }
+            }
+            Card { LinkRow("المصادر", Theme.ink, onSources) }
         }
     }
 }

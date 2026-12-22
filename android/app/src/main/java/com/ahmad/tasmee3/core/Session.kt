@@ -439,7 +439,7 @@ class Session {
     /** Share of the words passed so far that were read right (not revealed, missed or wrong). */
     val accuracy: Int?
         get() {
-            val passed = words.take(pos).filter { !it.opt && !it.prior }
+            val passed = words.take(pos).filter { !it.opt && !it.prior && it.state != WState.HIDDEN }
             if (passed.isEmpty()) return null
             return passed.count { it.state == WState.SHOWN && !it.revealed && it.id !in errAt } * 100 / passed.size
         }

@@ -1,5 +1,12 @@
 package com.ahmad.tasmee3
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.Image
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.material3.Surface
@@ -134,6 +141,21 @@ fun ReadingScreen(model: AppModel, item: TextItem) {
         onDispose { view.keepScreenOn = false }
     }
 
+    // Changing the shape of the text: a picture of the old one covers it until the new one stands, then melts into it.
+    val shot = rememberGraphicsLayer()
+    var cover by remember { mutableStateOf<ImageBitmap?>(null) }
+    val melt = remember { Animatable(1f) }
+    val scope = rememberCoroutineScope()
+    fun change(turn: () -> Unit) {
+        scope.launch {
+            melt.snapTo(1f)
+            cover = runCatching { shot.toImageBitmap() }.getOrNull()
+            turn()
+            delay(300)
+            melt.animateTo(0f, tween(220))
+            cover = null
+        }
+    }
     var tools by remember { mutableStateOf(false) }
     var barHeight by remember { mutableIntStateOf(0) }
     Box(Modifier.fillMaxSize().background(Theme.bg).readable().statusBarsPadding().navigationBarsPadding()) {
@@ -142,14 +164,16 @@ fun ReadingScreen(model: AppModel, item: TextItem) {
             RoundButton(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") { model.leave() }
             TitleText(item.title, 18f, Modifier.weight(1f), FontWeight.Bold, ui = true)
             val paged = set.quranPages && model.hadith == null && item.marks != null && model.mushaf != null
-            if (model.hadith == null && item.marks != null && model.mushaf != null) Box(Modifier.size(44.dp).clip(CircleShape).background(Theme.raised)
-                .clickable(role = Role.Button) { set.quranPages = !set.quranPages }, Alignment.Center) {
-                Icon(painterResource(R.drawable.ic_quran), if (set.quranPages) "اعرض الآيات متتابعة" else "اعرض صفحات المصحف",
-                    tint = if (set.quranPages) Theme.teal else Theme.soft, modifier = Modifier.size(20.dp))
+            Row(Modifier.tourTarget(model, "view"), Arrangement.spacedBy(10.dp)) {
+                if (model.hadith == null && item.marks != null && model.mushaf != null) Box(Modifier.size(44.dp).clip(CircleShape).background(Theme.raised)
+                    .clickable(role = Role.Button) { change { set.quranPages = !set.quranPages } }, Alignment.Center) {
+                    Icon(painterResource(R.drawable.ic_quran), if (set.quranPages) "اعرض الآيات متتابعة" else "اعرض صفحات المصحف",
+                        tint = if (set.quranPages) Theme.teal else Theme.soft, modifier = Modifier.size(20.dp))
+                }
+                if (model.hadith == null && !paged && !item.cat.isPoem()) RoundButton(if (set.joined) Icons.Filled.Menu else Icons.AutoMirrored.Filled.List,
+                    if (set.joined) "اعرض كل مقطع وحده" else "اجعل الأسطر متصلة") { change { set.joined = !set.joined } }
             }
-            if (model.hadith == null && !paged && !item.cat.isPoem()) RoundButton(if (set.joined) Icons.Filled.Menu else Icons.AutoMirrored.Filled.List,
-                if (set.joined) "اعرض كل مقطع وحده" else "اجعل الأسطر متصلة") { set.joined = !set.joined }
-            Box {
+            Box(Modifier.tourTarget(model, "menu")) {
                 RoundButton(Icons.Filled.MoreVert, "خيارات") { menu = true }
                 DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(14.dp), containerColor = Theme.box) {
                     DropdownMenuItem({ Text("مراجعة القراءة", color = Theme.ink) }, { menu = false; model.show(Screen.RESULT) })
@@ -168,7 +192,10 @@ fun ReadingScreen(model: AppModel, item: TextItem) {
             model.scopeLabel?.let { Text(it, color = Theme.weakInk, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
             Text("${arNum(s.pos)}/${arNum(s.words.size)}", color = Theme.sub, fontSize = 13.sp)
         }
-        TextArea(model, item, weak, chronic, Modifier.weight(1f), barHeight) { reporting = it }
+        Box(Modifier.weight(1f)) {
+            TextArea(model, item, weak, chronic, Modifier.fillMaxSize().drawWithContent { shot.record { this@drawWithContent.drawContent() }; drawLayer(shot) }, barHeight) { reporting = it }
+            cover?.let { Image(it, null, Modifier.fillMaxSize().background(Theme.bg.copy(alpha = melt.value)), alpha = melt.value) }
+        }
     }
     // Everything the hand needs in one floating bar, so the text has the screen; it runs on under it.
     Surface(Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 8.dp).fillMaxWidth()
@@ -308,11 +335,19 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
                     p.rows.last().codes += glyphs?.get(k) ?: ""
                     p.last = r.last
                 }
+                // (Its number has no room after the last word in places: it opens the next line.)
+                if (places.lastOrNull() == line && mushaf.signIsNext(surah, mark)) {
+                    line++
+                    out.last().rows += PageRow().also { it.first = r.last; it.page = line / 16 }
+                }
                 out.lastOrNull()?.rows?.lastOrNull()?.let { it.items += -mark; it.codes += glyphs?.last() ?: "" }
             }
             out
         }
     }
+    // The fonts of all the text's pages, not each as its page comes in sight: a page was seen to change its letters.
+    val app = LocalContext.current.applicationContext
+    LaunchedEffect(pages) { pages.forEach { MushafFonts.want(app, it.number) } }
     // The pages' rows one after another, each page closed by its number: a row at a time is
     // laid out as the reader scrolls, not a whole page of fifteen lines at once.
     val flat: List<PageRow> = remember(pages) { pages.flatMap { it.rows + PageRow(number = it.number) } }
@@ -444,9 +479,9 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
                 else -> {
                     val font = MushafFonts.ready[row.page]
                     if (font != null && "" !in row.codes) {
-                        // In the page's own font every full line is as wide as every other (14.5 times
+                        // In the page's own font every full line is about as wide as every other (14 to 15 times
                         // the size): the size that makes that the width of the screen. A short line stays in the middle.
-                        val g = with(LocalDensity.current) { (width.toDp().value - 36) / 14.6f }
+                        val g = with(LocalDensity.current) { (width.toDp().value - 36) / maxOf(14.6f, remember(row) { MushafFonts.width(row.page, row.codes) }) }
                         PageLine(false, tight = true) {
                             row.items.forEachIndexed { k, it ->
                                 if (it < 0) Box(Modifier.height((g * 1.6f).dp).semantics { contentDescription = "آية " + arNum(-it) }, Alignment.Center) {

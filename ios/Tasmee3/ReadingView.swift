@@ -137,7 +137,7 @@ struct WordView: View, Equatable {
         .background {
             if isCursor {
                 GeometryReader { g in
-                    Color.clear.preference(key: CursorFrameKey.self, value: g.frame(in: .named("scroll")))
+                    Color.clear.preference(key: CursorFrameKey.self, value: CursorFrame(word: word.id, rect: g.frame(in: .named("scroll"))))
                 }
             }
         }
@@ -167,6 +167,8 @@ struct ReadingView: View {
     @State private var scopeLabel: String? = nil
     @State private var range: (Int, Int)? = nil
     @State private var showRange = false
+    /// A picture of the text as it was, over it while it takes another shape underneath.
+    @State private var cover: UIImage?
     /// The text is on its way to another place.
     @State private var jumping = false
     /// The lesser tools are open above the bar.
@@ -332,36 +334,33 @@ struct ReadingView: View {
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundColor(Theme.soft)
                         .frame(width: 44, height: 44)
-                        .background(Circle().fill(Theme.raised))
+                        .glass(Circle())
                 }
                 .accessibilityLabel("رجوع")
                 TitleText(item.title, 18, ui: .bold)
+                    .padding(.horizontal, 16).frame(height: 44).glass(Capsule())
                 Spacer(minLength: 0)
-                if hadith == nil, item.marks != nil, Mushaf.ready {
-                    Button { paged.toggle() } label: {
-                        Image(systemName: paged ? "book.fill" : "book")
-                            .font(.system(size: 16, weight: .semibold)).foregroundColor(paged ? Theme.teal : Theme.soft)
-                            .frame(width: 44, height: 44).background(Circle().fill(Theme.raised))
+                HStack(spacing: 10) {
+                    if hadith == nil, item.marks != nil, Mushaf.ready {
+                        Button { change { paged.toggle() } } label: {
+                            Image(systemName: paged ? "book.fill" : "book")
+                                .font(.system(size: 16, weight: .semibold)).foregroundColor(paged ? Theme.teal : Theme.soft)
+                                .frame(width: 44, height: 44).glass(Circle())
+                        }
+                        .accessibilityLabel(paged ? "اعرض الآيات متتابعة" : "اعرض صفحات المصحف")
                     }
-                    .accessibilityLabel(paged ? "اعرض الآيات متتابعة" : "اعرض صفحات المصحف")
-                }
-                if hadith == nil, !asPages, !isPoem {
-                    Button {
-                        // The segment at the top of the screen now is the one to be at the top after.
-                        let tops = tracker.segTops
-                        tracker.kept = tops.filter { $0.value >= -8 }.min { $0.value < $1.value }?.key
-                            ?? tops.max { $0.value < $1.value }?.key
-                        // The words change places unseen and come back in their new ones: moved in
-                        // sight, the whole text was seen to shake before it settled.
-                        if tracker.kept != nil { jumping = true }
-                        joined.toggle()
-                    } label: {
-                        Image(systemName: joined ? "text.justify.right" : "list.bullet")
-                            .font(.system(size: 16, weight: .semibold)).foregroundColor(joined ? Theme.teal : Theme.soft)
-                            .frame(width: 44, height: 44).background(Circle().fill(Theme.raised))
+                    if hadith == nil, !asPages, !isPoem {
+                        Button {
+                            change { joined.toggle() }
+                        } label: {
+                            Image(systemName: joined ? "text.justify.right" : "list.bullet")
+                                .font(.system(size: 16, weight: .semibold)).foregroundColor(joined ? Theme.teal : Theme.soft)
+                                .frame(width: 44, height: 44).glass(Circle())
+                        }
+                        .accessibilityLabel(joined ? "اعرض كل مقطع وحده" : "اجعل الأسطر متصلة")
                     }
-                    .accessibilityLabel(joined ? "اعرض كل مقطع وحده" : "اجعل الأسطر متصلة")
                 }
+                .tourTarget("view")
                 Menu {
                     Button { showResult = true } label: { Label("مراجعة القراءة", systemImage: "checklist") }
                     if let h = hadith {
@@ -373,9 +372,10 @@ struct ReadingView: View {
                     if Config.on("reports") { Button { suggesting = true } label: { Label("اقتراح أو مشكلة", systemImage: "bubble.left") } }
                 } label: {
                     Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.soft)
-                        .frame(width: 44, height: 44).background(Circle().fill(Theme.raised))
+                        .frame(width: 44, height: 44).glass(Circle())
                 }
                 .accessibilityLabel("خيارات")
+                .tourTarget("menu")
             }
             GeometryReader { g in
                 ZStack(alignment: .leading) {
@@ -494,6 +494,9 @@ struct ReadingView: View {
                         .onAppear { tracker.viewportHeight = g.size.height; pageWidth = g.size.width }
                         .onChange(of: g.size.height) { h in tracker.viewportHeight = h }
                         .onChange(of: g.size.width) { w in pageWidth = w }
+                    Color.clear
+                        .onAppear { tracker.frame = g.frame(in: .global) }
+                        .onChange(of: g.frame(in: .global)) { tracker.frame = $0 }
                 }
             }
             .onPreferenceChange(CursorFrameKey.self) { f in tracker.cursorFrame = f }
@@ -503,25 +506,22 @@ struct ReadingView: View {
                 DispatchQueue.main.async { followCursor(c, proxy: proxy) }
             }
             .onPreferenceChange(SegTopKey.self) { tracker.segTops = $0 }
-            // (Lines joined or apart: the screen stays on what the reader was looking at.)
-            .onChange(of: joined) { _ in
-                let w = tracker.kept
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                    if let w { jump(to: w, proxy: proxy, anchor: UnitPoint(x: 0.5, y: 0.02)) }
-                    else { jump(to: session.cursor, proxy: proxy) }
-                }
-            }
-            .onChange(of: paged) { _ in
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { jump(to: session.cursor, proxy: proxy) }
-            }
             .onAppear {
                 tracker.followed = session.cursor
+                if cover != nil { settle(proxy); return }
+                if asPages { wantFonts(near: session.cursor) }
                 // At its beginning the text is already in place. Further in, it comes in unseen and
                 // shows once at the reader's place, rather than showing, dimming and showing again.
                 guard session.cursor > 0 else { return }
                 jumping = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { jump(to: session.cursor, proxy: proxy) }
             }
+            // Lines joined or apart, or pages: laid out anew from its beginning, then taken to what the reader was
+            // looking at. (Changed in place, the old lengths misled it: it landed surahs away.)
+            .id("\(paged)\(joined)")
+        }
+        .overlay(alignment: .top) {
+            if let c = cover { Image(uiImage: c).allowsHitTesting(false).accessibilityHidden(true).transition(.opacity) }
         }
     }
 
@@ -601,6 +601,11 @@ struct ReadingView: View {
                 var j = id + 1
                 while j < session.words.count, session.words[j].glue { out[out.count - 1].2[r].ids.append(j); j += 1 }
             }
+            // (Its number has no room after the last word in places: it opens the next line.)
+            if let at = places.last, at == line, Mushaf.signIsNext(surah: surah, ayah: mark) {
+                line = at + 1
+                out[out.count - 1].2.append(PageRow(id: "l·\(line)·n\(mark)", page: line / 16))
+            }
             if let r = out.last?.2.indices.last {
                 out[out.count - 1].2[r].items.append(-mark)
                 out[out.count - 1].2[r].codes.append(glyphs?.last ?? "")
@@ -628,9 +633,9 @@ struct ReadingView: View {
         } else if !row.head.isEmpty { SurahHead(title: row.head, framed: true).padding(.vertical, 4) }
         else if row.basmala { basmala(row.ids, size: size * 1.05) }
         else if fonts.ready.contains(row.page), !row.codes.contains("") {
-            // In the page's own font every full line is as wide as every other (14.5 times the
+            // In the page's own font every full line is about as wide as every other (14 to 15 times the
             // size): the size that makes that the width of the screen. A short line stays in the middle.
-            glyphLine(row, size: (pageWidth - 36) / 14.6).frame(maxWidth: .infinity)
+            glyphLine(row, size: (pageWidth - 36) / max(14.6, glyphWidth(row))).frame(maxWidth: .infinity)
         }
         else { pageLine(row, size: size * fit(row, size: size)).frame(maxWidth: .infinity).onAppear { fonts.want(row.page) } }
     }
@@ -644,10 +649,29 @@ struct ReadingView: View {
                     Text(verbatim: row.codes[k]).font(.custom(font, size: size)).foregroundColor(Theme.ink)
                         .fixedSize().frame(height: (size * 1.6).rounded())
                         .accessibilityLabel("آية \(arNum(-it))")
-                } else { wordView(it, size: size, glyph: row.codes[k], glyphFont: font).id(it) }
+                } else { wordView(it, size: size, glyph: row.codes[k], glyphFont: font).id(it).segTop(it == row.ids.first || it == tracker.kept ? it : nil) }
             }
         }
         .fixedSize()
+    }
+
+    /// A line's width in its page's font, at size 1.
+    private func glyphWidth(_ row: PageRow) -> CGFloat {
+        let key = "glyphs·" + row.id
+        if let w = tracker.lineWidths[key] { return w }
+        guard let font = UIFont(name: MushafFonts.name(row.page), size: 100) else { return 0 }
+        let w = row.codes.reduce(CGFloat(0)) { $0 + ($1 as NSString).size(withAttributes: [.font: font]).width } / 100
+        tracker.lineWidths[key] = w
+        return w
+    }
+
+    /// The fonts of the text's pages: at once for those around word `w`, the rest behind the reader's back.
+    private func wantFonts(near w: Int) {
+        let all = pages
+        let at = all.firstIndex { $0.2.contains { $0.ids.contains(w) } } ?? 0
+        fonts.load(all[max(0, at - 1)..<min(all.count, at + 3)].map(\.1))
+        let rest = (all[at...] + all[..<at]).map(\.1)
+        DispatchQueue.main.async { rest.forEach(fonts.want) }
     }
 
     /// How much smaller a line must be drawn to fit the width: measured once, not tried on screen.
@@ -674,7 +698,7 @@ struct ReadingView: View {
         return HStack(spacing: spread ? 0 : 7) {
             ForEach(Array(row.items.enumerated()), id: \.element) { k, it in
                 if k > 0, spread { Spacer(minLength: 3) }
-                if it < 0 { AyahMark(n: -it, size: size) } else { wordView(it, size: size).id(it) }
+                if it < 0 { AyahMark(n: -it, size: size) } else { wordView(it, size: size).id(it).segTop(it == row.ids.first || it == tracker.kept ? it : nil) }
             }
         }
         .frame(maxWidth: spread ? .infinity : nil)
@@ -705,7 +729,7 @@ struct ReadingView: View {
             // The places the screen scrolls to are its words'.
             .background(HStack(spacing: 0) { ForEach(ids, id: \.self) { Color.clear.frame(width: 1, height: 1).id($0) } })
             .background(GeometryReader { g in
-                Color.clear.preference(key: CursorFrameKey.self, value: at ? g.frame(in: .named("scroll")) : nil)
+                Color.clear.preference(key: CursorFrameKey.self, value: at ? CursorFrame(word: session.cursor, rect: g.frame(in: .named("scroll"))) : nil)
             })
             .accessibilityLabel("بسم الله الرحمن الرحيم")
     }
@@ -725,7 +749,7 @@ struct ReadingView: View {
                     // Where each segment starts, small and faint, so «النطاق» can still be found;
                     // the Qur'an has its ayah numbers instead.
                     if item.marks == nil { SegMark(n: si + 1) }
-                    ForEach(ids.filter { !session.words[$0].glue }, id: \.self) { i in wordView(i).id(i).segTop(i == ids.first ? i : nil) }
+                    ForEach(ids.filter { !session.words[$0].glue }, id: \.self) { i in wordView(i).id(i).segTop(i == ids.first || i == tracker.kept ? i : nil) }
                     if mark > 0 { AyahMark(n: mark, size: fontSize) }
                 }
             }
@@ -803,7 +827,7 @@ struct ReadingView: View {
             if !note.isEmpty { LineNote(text: note) }
             if isBasmala(ids) { basmala(ids) } else {
             FlowLayout(spacing: 7, lineSpacing: item.marks == nil ? fontSize * 0.42 : 2) {
-                ForEach(ids.filter { !session.words[$0].glue }, id: \.self) { i in wordView(i).id(i).segTop(i == ids.first ? i : nil) }
+                ForEach(ids.filter { !session.words[$0].glue }, id: \.self) { i in wordView(i).id(i).segTop(i == ids.first || i == tracker.kept ? i : nil) }
                 // The ayah's number, as in the mushaf: always shown, never read.
                 if mark > 0 { AyahMark(n: mark, size: fontSize) }
             }
@@ -850,28 +874,90 @@ struct ReadingView: View {
     /// word far away has no view yet to scroll to: first to the part that holds it, then to it.
     private func jump(to c: Int, proxy: ScrollViewProxy, anchor: UnitPoint = UnitPoint(x: 0.5, y: 0.25)) {
         let w = onScreen(c)
-        let part = asPages
-            ? pageRows.first { $0.ids.contains(w) }?.id
-            : joined && hadith == nil && !isPoem
-            ? paragraphs.first { $0.1.contains { $0.contains(w) } }?.0
-            : segments.first { $0.1.contains(w) }?.0
+        let part = partID(w)
         // (The text stays lit while it moves: dimmed and lit again, it was seen to blink.)
-        if let part { proxy.scrollTo(part, anchor: .top) }
+        if let part { proxy.scrollTo(part, anchor: anchor) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
             proxy.scrollTo(w, anchor: anchor)
             if jumping { withAnimation(.easeIn(duration: 0.2)) { jumping = false } }
         }
     }
 
-    private func followCursor(_ c: Int, proxy: ScrollViewProxy) {
-        // (The cursor went far: the recital started over, or the reader began at an ayah
-        // further on. The frame kept for it is the one it had where it was.)
-        let far = abs(c - tracker.followed) > 12
-        tracker.followed = c
-        if far { jump(to: c, proxy: proxy); return }
+    /// Gives the text another shape with no blink: a picture of the old one stays over it until the new one is in its place.
+    private func change(_ flip: () -> Void) {
+        let tops = tracker.segTops
+        let first = tops.filter { $0.value >= -8 }.min { $0.value < $1.value } ?? tops.max { $0.value < $1.value }
+        tracker.kept = first?.key ?? onScreen(session.cursor)
+        tracker.keptAt = first.map { min(0.8, max(0, $0.value) / max(tracker.viewportHeight, 1)) } ?? 0.25
+        let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        if let window, tracker.frame.width > 0 {
+            var r = tracker.frame
+            r.size.height = window.bounds.maxY - r.minY   // (the text passes under the bar, to the screen's edge)
+            cover = UIGraphicsImageRenderer(bounds: r).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: false) }
+        }
+        flip()
+        if asPages { wantFonts(near: tracker.kept ?? session.cursor) }
+    }
+
+    /// After `change`: the screen is taken to what was being looked at, and the picture let go.
+    private func settle(_ proxy: ScrollViewProxy) {
+        let shot = cover, w = tracker.kept ?? onScreen(session.cursor), y = tracker.keptAt
+        let part = partID(w), name = nameOver(w, at: y)
+        let page = asPages ? pageRows.first { $0.ids.contains(w) }?.page : nil
+        // The text is laid out a part at a time and its length guessed until then, so one scroll may land far
+        // off: again until the word stands still where it was asked to be. (And a page's font on its way
+        // from the network is waited for a little.) Neither for ever.
+        func step(_ left: Int, at last: CGFloat? = nil, still: Int = 0) {
+            guard cover === shot else { return }
+            let top = tracker.segTops[w]
+            let still = top.map { t in last.map { abs($0 - t) < 1 } ?? false } ?? false ? still + 1 : 0
+            let font = page.map { fonts.ready.contains($0) } ?? true
+            if left == 0 || still >= 2 && font { withAnimation(.easeInOut(duration: 0.2)) { cover = nil }; return }
+            if let name { proxy.scrollTo(name, anchor: .top) }
+            else if top != nil { proxy.scrollTo(w, anchor: UnitPoint(x: 0.5, y: y)) }
+            else if let part { proxy.scrollTo(part, anchor: .top) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + (still >= 2 ? 0.1 : 0.04)) { step(left - 1, at: top, still: still) }
+        }
+        // (What is known of the words' places is of the old text until the new one is laid out.)
+        DispatchQueue.main.async { tracker.segTops = [:]; if let part { proxy.scrollTo(part, anchor: .top) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { step(30) } }
+    }
+
+    /// The surah's name when word `w` is the first after it and near the top: the name is shown with it.
+    private func nameOver(_ w: Int, at y: CGFloat) -> String? {
+        guard item.marks != nil, y * tracker.viewportHeight < 200, var i = segments.firstIndex(where: { $0.1.contains(w) }),
+              segments[i].1.first == w else { return nil }
+        if i > 0, isBasmala(segments[i - 1].1) { i -= 1 }
+        let si = segments[i].1.first.map { session.words[$0].seg } ?? -1
+        if asPages { return pageRows.contains { $0.id == "h·" + segments[i].0 } ? "h·" + segments[i].0 : nil }
+        guard si == 0 || !(item.heads.flatMap { si >= 0 && si < $0.count ? $0[si] : nil } ?? "").isEmpty else { return nil }
+        return partID(segments[i].1.first ?? w)
+    }
+
+    /// The part of the laid out text that holds word `w`.
+    private func partID(_ w: Int) -> String? {
+        asPages
+            ? pageRows.first { $0.ids.contains(w) }?.id
+            : joined && hadith == nil && !isPoem
+            ? paragraphs.first { $0.1.contains { $0.contains(w) } }?.0
+            : segments.first { $0.1.contains(w) }?.0
+    }
+
+    /// The text stays still while the word read is in sight: only the mark moves.
+    private func followCursor(_ c: Int, proxy: ScrollViewProxy, again: Bool = false) {
         let h = tracker.viewportHeight
         guard h > 0 else { return }
-        if let f = tracker.cursorFrame, f.minY >= 0, f.maxY <= h * 0.8 { return }
+        // (A frame kept from the word before says nothing of this one.)
+        let f = tracker.cursorFrame.flatMap { $0.word == c || $0.word == onScreen(c) ? $0.rect : nil }
+        if let f, f.minY >= 0, f.maxY <= h * 0.8 { tracker.followed = c; return }
+        // The cursor went far (the recital started over, or the reader began further on) and has
+        // no view yet: once more after the layout, then the screen is taken to it.
+        if f == nil, abs(c - tracker.followed) > 12 {
+            if again { tracker.followed = c; jump(to: c, proxy: proxy) }
+            else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { if session.cursor == c { followCursor(c, proxy: proxy, again: true) } } }
+            return
+        }
+        tracker.followed = c
         withAnimation(.easeInOut(duration: 0.35)) {
             proxy.scrollTo(onScreen(c), anchor: UnitPoint(x: 0.5, y: 0.25))
         }
@@ -948,9 +1034,10 @@ struct ReadingView: View {
                 HStack(spacing: 0) {
                     barButton("إعادة", icon: "arrow.counterclockwise") {
                         speech.stop()
-                        session.resetProgress()
+                        session.restart()
                         if segs == nil, hadith == nil { Progress.clear(item.title) }
                     }
+                    .tourTarget("again")
                     barButton(peek ? "إخفاء الكل" : "إظهار الكل", icon: peek ? "eye.slash" : "eye", on: peek) {
                         withAnimation(.easeInOut(duration: 0.2)) { peek.toggle() }
                     }
@@ -998,14 +1085,11 @@ struct ReadingView: View {
                 Image(systemName: icon).font(.system(size: 12, weight: .semibold))
                 Text(t).font(.system(size: 13, weight: .semibold))
             }
-            .foregroundColor(on ? Theme.bg : Theme.soft)
+            .foregroundColor(on ? Theme.teal : Theme.soft)
             .padding(.horizontal, 9)
             .frame(height: 38)
-            .background(
-                RoundedRectangle(cornerRadius: 19)
-                    .fill(on ? Theme.ink : Theme.card)
-                    .overlay(RoundedRectangle(cornerRadius: 19).stroke(on ? Color.clear : Theme.line))
-            )
+            .background(Capsule().fill(on ? Theme.teal.opacity(0.14) : .clear))
+            .contentShape(Capsule())
         }
         .accessibilityAddTraits(on ? .isSelected : [])
     }

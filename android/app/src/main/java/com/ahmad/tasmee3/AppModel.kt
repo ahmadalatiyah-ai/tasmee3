@@ -136,7 +136,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var today by mutableStateOf(java.time.LocalDate.now())
     /** Where the Qur'an's words sit in the mushaf, read when its pages are first asked for. */
     val mushaf by lazy { Texts.mushaf(app) }
-    private val zones = runCatching { org.json.JSONObject(app.assets.open("zones.json").bufferedReader().use { it.readText() }) }.getOrNull().also { com.ahmad.tasmee3.core.Sun.zones = it }
+    val zones = runCatching { org.json.JSONObject(app.assets.open("zones.json").bufferedReader().use { it.readText() }) }.getOrNull().also { com.ahmad.tasmee3.core.Sun.zones = it }
     /** The day whose occasion shows: it runs from maghrib of the eve to maghrib of the day. The date shown is not moved. */
     var occasionDay by mutableStateOf(com.ahmad.tasmee3.core.Sun.occasionDay(java.time.ZonedDateTime.now(), zones))
         private set
@@ -506,6 +506,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         // The Qur'an has its own test: from a surah being read, or from the Qur'an's tab.
         quiz = QuizModel(this, if (reading) current else null, r, quran = if (reading) current?.cat == QURAN else cat == QURAN)
         over = Screen.QUIZ
+    }
+
+    /** What «اختبرني» asks about, chosen at the top of its page: "texts", "quran" or "hadith". */
+    fun quizPart(part: String) {
+        speech.stop()
+        quiz = QuizModel(this, null, null, if (part == "hadith") HadithTest.TEST else null, quran = part == "quran")
     }
 
     /** [review]: those whose day has come, each recited whole; otherwise questions about what is known. */

@@ -560,10 +560,6 @@
 "ContentView.swift"
 ],
 [
-"مسح البحث",
-"ContentView.swift"
-],
-[
 "مطويّ",
 "ContentView.swift"
 ],
@@ -574,6 +570,10 @@
 [
 "ملف texts.json غير موجود في المشروع",
 "ContentView.swift"
+],
+[
+"مسح البحث",
+"Glass.swift"
 ],
 [
 "حفظ في الصور",
@@ -742,6 +742,30 @@
 [
 "طيّ نصوصه",
 "HomeScreen.kt"
+],
+[
+"أنت على بيانات الجوال، وحجم صفحات المصحف المطبوع نحو ٩٠ ميغابايت. تُنزَّل مرة واحدة، ويمكنك القراءة أثناء ذلك.",
+"MushafFonts.swift"
+],
+[
+"تنزيل صفحات المصحف",
+"MushafFonts.swift"
+],
+[
+"على الواي فاي فقط",
+"MushafFonts.swift"
+],
+[
+"نزّلها الآن",
+"MushafFonts.swift"
+],
+[
+"cat:أدعية الأيام",
+"Occasions.swift"
+],
+[
+"cat:زيارات أيام الأسبوع",
+"Occasions.swift"
 ],
 [
 "الليلة",
@@ -921,10 +945,6 @@
 ],
 [
 "اختبار جديد",
-"QuizView.swift"
-],
-[
-"اختبرني · القرآن الكريم",
 "QuizView.swift"
 ],
 [
@@ -1272,6 +1292,10 @@
 "ReadingView.swift"
 ],
 [
+"الشعر الشعبي",
+"ReadingView.swift"
+],
+[
 "النطاق",
 "ReadingView.swift"
 ],
@@ -1508,10 +1532,6 @@
 "SettingsView.swift"
 ],
 [
-"أكثر ما يصلك في اليوم",
-"SettingsView.swift"
-],
-[
 "أم القرى",
 "SettingsView.swift"
 ],
@@ -1524,19 +1544,15 @@
 "SettingsView.swift"
 ],
 [
-"إشعار واحد",
-"SettingsView.swift"
-],
-[
-"إشعاران",
-"SettingsView.swift"
-],
-[
 "إظهار التشكيل",
 "SettingsView.swift"
 ],
 [
 "إعادة الجولة التعريفية",
+"SettingsView.swift"
+],
+[
+"إقبال الأعمال، ومهج الدعوات، وجمال الأسبوع",
 "SettingsView.swift"
 ],
 [
@@ -1549,6 +1565,10 @@
 ],
 [
 "اختر نصاً، ثم اضغط الميكروفون واقرأ من حفظك. تظهر كل كلمة تنطقها صحيحة. وإذا نسيت كلمة فاضغط «تلميح» ليظهر أول حرف منها، أو «اكشف الكلمة».",
+"SettingsView.swift"
+],
+[
+"استعنّا ببرنامج «حقيبة المؤمن» في تقسيم الأدعية والزيارات وترتيبها، فلهم منا جزيل الشكر.",
 "SettingsView.swift"
 ],
 [
@@ -1572,6 +1592,18 @@
 "SettingsView.swift"
 ],
 [
+"الآمدي",
+"SettingsView.swift"
+],
+[
+"الأدعية والزيارات والأعمال",
+"SettingsView.swift"
+],
+[
+"الأدعية والزيارات والسور في أوقاتها",
+"SettingsView.swift"
+],
+[
 "الأسطر متصلة",
 "SettingsView.swift"
 ],
@@ -1584,11 +1616,19 @@
 "SettingsView.swift"
 ],
 [
+"الإمام زين العابدين عليه السلام",
+"SettingsView.swift"
+],
+[
 "التاريخ الهجري",
 "SettingsView.swift"
 ],
 [
 "التسميع الدقيق",
+"SettingsView.swift"
+],
+[
+"الجمرات الودية",
 "SettingsView.swift"
 ],
 [
@@ -1604,11 +1644,75 @@
 "SettingsView.swift"
 ],
 [
+"الخطب والروايات",
+"SettingsView.swift"
+],
+[
+"السيد ابن طاووس",
+"SettingsView.swift"
+],
+[
+"الشيخ ابن قولويه",
+"SettingsView.swift"
+],
+[
+"الشيخ الصدوق",
+"SettingsView.swift"
+],
+[
+"الشيخ الطوسي",
+"SettingsView.swift"
+],
+[
+"الشيخ الكفعمي",
+"SettingsView.swift"
+],
+[
+"الشيخ الكليني",
+"SettingsView.swift"
+],
+[
+"الشيخ حسن الدمستاني",
+"SettingsView.swift"
+],
+[
+"الشيخ عباس القمي",
+"SettingsView.swift"
+],
+[
+"الشيخ محمد نصار",
+"SettingsView.swift"
+],
+[
+"الصحيفة السجادية",
+"SettingsView.swift"
+],
+[
+"العلامة المجلسي",
+"SettingsView.swift"
+],
+[
 "القراءة",
 "SettingsView.swift"
 ],
 [
+"الكافي",
+"SettingsView.swift"
+],
+[
+"الكتب التي ترجع إليها نصوص التطبيق.",
+"SettingsView.swift"
+],
+[
 "الكشف بعد القراءة",
+"SettingsView.swift"
+],
+[
+"المصادر",
+"SettingsView.swift"
+],
+[
+"المصباح، والبلد الأمين",
 "SettingsView.swift"
 ],
 [
@@ -1620,7 +1724,15 @@
 "SettingsView.swift"
 ],
 [
+"الملا عطية الجمري",
+"SettingsView.swift"
+],
+[
 "النص عند فتحه",
+"SettingsView.swift"
+],
+[
+"النصاريات الكبرى",
 "SettingsView.swift"
 ],
 [
@@ -1629,6 +1741,10 @@
 ],
 [
 "اهتزاز عند الخطأ",
+"SettingsView.swift"
+],
+[
+"بحار الأنوار",
 "SettingsView.swift"
 ],
 [
@@ -1644,7 +1760,15 @@
 "SettingsView.swift"
 ],
 [
+"تحقيق علي الخاقاني",
+"SettingsView.swift"
+],
+[
 "تذكير يومي في الوقت الذي تختاره",
+"SettingsView.swift"
+],
+[
+"تذكيرات أخرى",
 "SettingsView.swift"
 ],
 [
@@ -1676,11 +1800,19 @@
 "SettingsView.swift"
 ],
 [
-"ثلاثة",
+"تنزيل المصحف على بيانات الجوال",
+"SettingsView.swift"
+],
+[
+"ثواب الأعمال، ومن لا يحضره الفقيه، والأمالي",
 "SettingsView.swift"
 ],
 [
 "جارٍ إرسال ملاحظاتك…",
+"SettingsView.swift"
+],
+[
+"جمع الشريف الرضي",
 "SettingsView.swift"
 ],
 [
@@ -1708,6 +1840,10 @@
 "SettingsView.swift"
 ],
 [
+"ديوان السيد حيدر الحلي",
+"SettingsView.swift"
+],
+[
 "رأي ثانٍ في القرآن الكريم",
 "SettingsView.swift"
 ],
@@ -1725,6 +1861,10 @@
 ],
 [
 "سجّل قراءتي للاختبار (مؤقت)",
+"SettingsView.swift"
+],
+[
+"شكر وتقدير",
 "SettingsView.swift"
 ],
 [
@@ -1748,7 +1888,15 @@
 "SettingsView.swift"
 ],
 [
+"غرر الحكم",
+"SettingsView.swift"
+],
+[
 "غير مسموحة لهذا التطبيق. اسمح بها من إعدادات الجهاز ثم شغّلها هنا",
+"SettingsView.swift"
+],
+[
+"كامل الزيارات",
 "SettingsView.swift"
 ],
 [
@@ -1820,6 +1968,10 @@
 "SettingsView.swift"
 ],
 [
+"مجمع الملك فهد لطباعة المصحف الشريف",
+"SettingsView.swift"
+],
+[
 "محرك «تلاوة» للقرآن الكريم",
 "SettingsView.swift"
 ],
@@ -1840,11 +1992,23 @@
 "SettingsView.swift"
 ],
 [
+"مصباح المتهجد",
+"SettingsView.swift"
+],
+[
 "مصحف المدينة",
 "SettingsView.swift"
 ],
 [
+"مصحف المدينة النبوية",
+"SettingsView.swift"
+],
+[
 "مظاهر المناسبات",
+"SettingsView.swift"
+],
+[
+"مفاتيح الجنان",
 "SettingsView.swift"
 ],
 [
@@ -1857,6 +2021,10 @@
 ],
 [
 "مناسبات أهل البيت عليهم السلام",
+"SettingsView.swift"
+],
+[
+"نحو ٩٠ ميغابايت مرة واحدة. إذا أُطفئ نزلت على الواي فاي فقط",
 "SettingsView.swift"
 ],
 [
@@ -1873,6 +2041,14 @@
 ],
 [
 "نغمة قصيرة عندما تخطئ في كلمة. لا تُسمع إذا كان الجهاز صامتاً",
+"SettingsView.swift"
+],
+[
+"نهج البلاغة",
+"SettingsView.swift"
+],
+[
+"نيل الأماني",
 "SettingsView.swift"
 ],
 [
@@ -2000,6 +2176,10 @@
 "TilawaFeed.swift"
 ],
 [
+"«إعادة» ترجعك إلى الموضع الذي بدأت منه. وإذا ضغطتها مرة أخرى رجعت إلى أول النص.",
+"Tour.swift"
+],
+[
 "«اكشف الكلمة» تُظهر الكلمة التالية إذا توقفت عندها.",
 "Tour.swift"
 ],
@@ -2012,7 +2192,11 @@
 "Tour.swift"
 ],
 [
-"اختبرني: أسئلة من مواضع متفرقة مما تحفظ.",
+"إذا وجدت خطأً في كلمة فاضغط عليها مطوّلاً، ثم اختر «إبلاغ عن الكلمة».",
+"Tour.swift"
+],
+[
+"اختبرني: أسئلة من مواضع متفرقة مما تحفظ. ومن أعلى صفحته تختار: النصوص أو القرآن الكريم أو الروايات.",
 "Tour.swift"
 ],
 [
@@ -2044,6 +2228,10 @@
 "Tour.swift"
 ],
 [
+"النقاط الثلاث: «مراجعة القراءة»، و«اختبرني في هذا النص»، وإرسال اقتراح أو مشكلة.",
+"Tour.swift"
+],
+[
 "بطاقة «اليوم»: دعاء اليوم وزيارته، وأعمال هذا اليوم من الشهر الهجري.",
 "Tour.swift"
 ],
@@ -2057,6 +2245,10 @@
 ],
 [
 "ليس الآن",
+"Tour.swift"
+],
+[
+"من هنا تغيّر شكل العرض: كل مقطع وحده أو الأسطر متصلة، وفي القرآن الكريم صفحات المصحف المطبوع.",
 "Tour.swift"
 ],
 [

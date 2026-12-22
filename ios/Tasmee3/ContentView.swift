@@ -14,8 +14,12 @@ struct ContentView: View {
     @State private var notice = Config.notice()
     @State private var occasion = Occasions.today()
     @Namespace private var tabMark
+    @Namespace private var catMark
+    @Namespace private var subMark
     @State private var pop: Occasion?
     @State private var offerNotices = false
+    /// Asking whether the mushaf's pages may come on mobile data.
+    @State private var askMobile = false
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var deleting: TextItem?
     @State private var wordCounts: [String: Int] = [:]
@@ -104,13 +108,15 @@ struct ContentView: View {
         .sheet(isPresented: $offerNotices) {
             NoticesOffer { offerNotices = false }.presentationDetents([.fraction(0.72), .large])
         }
+        .sheet(isPresented: $askMobile) { MushafOffer().presentationDetents([.height(340)]) }
         .onAppear(perform: setup)
         .onAppear(perform: greet)
         .onChange(of: phase) { now in 
-            if now == .active { checkCatalog(); greet() }
+            if now == .active { checkCatalog(); greet(); if inQuran { MushafFonts.shared.enter { askMobile = true } } }
             if now != .inactive { account.sync() }
             if now == .background { feedWidgets() }
         }
+        .onChange(of: cat) { _ in if inQuran { MushafFonts.shared.enter { askMobile = true } } }
         .onChange(of: reading) { on in
             if !on { showNewList(); account.sync(); feedWidgets(); Notices.schedule() }
         }
@@ -243,77 +249,71 @@ struct ContentView: View {
             .padding(.horizontal, 20)
             .padding(.top, 6)
 
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundColor(Theme.sub)
-                TextField("", text: $query, prompt: Text(inQuran ? "ابحث عن سورة أو جزء" : "ابحث عن دعاء أو زيارة").foregroundColor(Theme.faint))
-                    .foregroundColor(Theme.ink)
-                if !query.isEmpty {
-                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundColor(Theme.sub) }
-                        .accessibilityLabel("مسح البحث")
-                }
-            }
-            .padding(.horizontal, 14)
-            .frame(height: 48)
-            .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
-            .padding(.horizontal, 20)
-            .padding(.top, 12)
-            if inQuran { quranModes.padding(.top, 12) } else { catTabs.tourTarget("chips") }
-            if !searching, let s = section, s.subs.count > 1 { subTabs(s) }
-
             let rows = folding(shown)
             let firstText = rows.first { if case .text = $0.row { return true }; return false }?.id
-            ScrollView {
-                VStack(spacing: 0) {
-                    if query.isEmpty, cat == "الكل", Config.newer.needed {
-                        UpdateCard(url: Config.newer.url).padding(.bottom, 12)
-                    }
-                    if query.isEmpty, cat == "الكل", let n = notice {
-                        NoticeCard(notice: n) { Config.close(n); withAnimation { notice = nil } }.padding(.bottom, 12)
-                    }
-                    if query.isEmpty, cat == "الكل", let o = occasion { OccasionCard(occasion: o).padding(.bottom, 12) }
-                    if let k = todayKind { todayCard(k).id(hijriMode).padding(.bottom, 12).tourTarget("today") }
-                    if query.isEmpty { continueCard.padding(.bottom, 12) }
-                    if cat == "نصوصي", query.isEmpty {
-                        VStack(alignment: .leading, spacing: 10) {
-                            if userTexts.isEmpty {
-                                Text("لم تضف نصاً بعد. أضف دعاءً أو نصاً تحفظه وسمّعه كغيره.")
-                                    .font(.system(size: 14.5)).lineSpacing(4).foregroundColor(Theme.sub)
+            // The bars stand on a container of its own: on the list itself they were made anew with it, and slid back to their start.
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        if query.isEmpty, cat == "الكل", Config.newer.needed {
+                            UpdateCard(url: Config.newer.url).padding(.bottom, 12)
+                        }
+                        if query.isEmpty, cat == "الكل", let n = notice {
+                            NoticeCard(notice: n) { Config.close(n); withAnimation { notice = nil } }.padding(.bottom, 12)
+                        }
+                        if query.isEmpty, cat == "الكل", let o = occasion { OccasionCard(occasion: o).padding(.bottom, 12) }
+                        if let k = todayKind { todayCard(k).id(hijriMode).padding(.bottom, 12).tourTarget("today") }
+                        if query.isEmpty { continueCard.padding(.bottom, 12) }
+                        if cat == "نصوصي", query.isEmpty {
+                            VStack(alignment: .leading, spacing: 10) {
+                                if userTexts.isEmpty {
+                                    Text("لم تضف نصاً بعد. أضف دعاءً أو نصاً تحفظه وسمّعه كغيره.")
+                                        .font(.system(size: 14.5)).lineSpacing(4).foregroundColor(Theme.sub)
+                                }
+                                Button { showAdd = true } label: {
+                                    Label("أضف نصاً", systemImage: "plus").font(.system(size: 15, weight: .bold))
+                                        .foregroundColor(Theme.bg).frame(maxWidth: .infinity, minHeight: 48)
+                                        .background(RoundedRectangle(cornerRadius: 14).fill(Theme.ink))
+                                }
+                                if !userTexts.isEmpty {
+                                    Text("اضغط مطوّلاً على نص لنقله إلى تصنيف آخر أو حذفه")
+                                        .font(.system(size: 12.5)).foregroundColor(Theme.sub)
+                                }
                             }
-                            Button { showAdd = true } label: {
-                                Label("أضف نصاً", systemImage: "plus").font(.system(size: 15, weight: .bold))
-                                    .foregroundColor(Theme.bg).frame(maxWidth: .infinity, minHeight: 48)
-                                    .background(RoundedRectangle(cornerRadius: 14).fill(Theme.ink))
-                            }
-                            if !userTexts.isEmpty {
-                                Text("اضغط مطوّلاً على نص لنقله إلى تصنيف آخر أو حذفه")
-                                    .font(.system(size: 12.5)).foregroundColor(Theme.sub)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 20).padding(.bottom, 8)
+                        }
+                        LazyVStack(spacing: 0) {
+                            // A heading can repeat («العامة» under the du'as and the ziyarat).
+                            ForEach(rows, id: \.id) { r in
+                                switch r.row {
+                                case .head(let h, let small): heading(h, small: small)
+                                case .group(let g): groupHeading(g, key: r.id)
+                                case .text(let t): row(t).tourTarget(r.id == firstText ? "row" : nil)
+                                }
                             }
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 20).padding(.bottom, 8)
-                    }
-                    LazyVStack(spacing: 0) {
-                        // A heading can repeat («العامة» under the du'as and the ziyarat).
-                        ForEach(rows, id: \.id) { r in
-                            switch r.row {
-                            case .head(let h, let small): heading(h, small: small)
-                            case .group(let g): groupHeading(g, key: r.id)
-                            case .text(let t): row(t).tourTarget(r.id == firstText ? "row" : nil)
-                            }
+                        .padding(.horizontal, 20)
+                        if rows.isEmpty, !(cat == "نصوصي" && query.isEmpty) {
+                            Text(cat == "المفضلة" && query.isEmpty ? "اضغط النجمة بجانب أي نص لتجده هنا" : "لا يوجد نص بهذا الاسم")
+                                .foregroundColor(Theme.sub).padding(.top, 40)
                         }
                     }
-                    .padding(.horizontal, 20)
-                    if rows.isEmpty, !(cat == "نصوصي" && query.isEmpty) {
-                        Text(cat == "المفضلة" && query.isEmpty ? "اضغط النجمة بجانب أي نص لتجده هنا" : "لا يوجد نص بهذا الاسم")
-                            .foregroundColor(Theme.sub).padding(.top, 40)
-                    }
+                    .padding(.bottom, 30)
+                    .shrinksBar()
                 }
-                .padding(.bottom, 30)
-                .shrinksBar()
+                // Another category starts from its top.
+                .id(cat + "·" + (sub ?? "") + (byJuz ? "·ج" : ""))
             }
-            // Another category starts from its top.
-            .id(cat + "·" + (sub ?? "") + (byJuz ? "·ج" : ""))
+            .floatingTop { topBars }
         }
+    }
+
+    /// The search and the sections, floating over the list.
+    @ViewBuilder private var topBars: some View {
+        GlassSearch(hint: inQuran ? "ابحث عن سورة أو جزء" : "ابحث عن دعاء أو زيارة", text: $query)
+        if inQuran { GlassSwitch(options: [(false, "السور"), (true, "الأجزاء")], value: byJuz) { byJuz = $0 } } else { catTabs.tourTarget("chips") }
+        if !searching, let s = section, s.subs.count > 1 { subTabs(s) }
     }
 
     @ViewBuilder private var continueCard: some View {
@@ -407,55 +407,25 @@ struct ContentView: View {
 
     private var catTabs: some View {
         ScrollViewReader { bar in
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            GlassTabs {
                 ForEach(cats, id: \.self) { c in
-                    Button { cat = c } label: {
-                        HStack(spacing: 5) {
-                            if c == "المفضلة" { Image(systemName: "star.fill").font(.system(size: 12)) }
-                            TitleText(c, 14, ui: .semibold)
-                        }
-                            .foregroundColor(cat == c ? Theme.bg : Theme.soft)
-                            .padding(.horizontal, 15)
-                            .frame(height: 38)
-                            .background(
-                                RoundedRectangle(cornerRadius: 19)
-                                    .fill(cat == c ? Theme.ink : Theme.card)
-                                    .overlay(RoundedRectangle(cornerRadius: 19).stroke(cat == c ? Color.clear : Theme.line))
-                            )
+                    GlassTab(on: cat == c, bar: catMark) { cat = c } label: {
+                        if c == "المفضلة" { Image(systemName: "star.fill").font(.system(size: 12)) }
+                        TitleText(c, 14, ui: .semibold)
                     }
-                    .accessibilityAddTraits(cat == c ? .isSelected : [])
                 }
             }
-            .padding(.horizontal, 20)
+            .onChange(of: cat) { c in sub = nil; withAnimation { bar.scrollTo(c) } }
         }
-        .onChange(of: cat) { c in sub = nil; withAnimation { bar.scrollTo(c) } }
-        }
-        .padding(.vertical, 12)
     }
 
     /// The sub-sections of a section, smaller than the sections above them.
     private func subTabs(_ s: Sections.Section) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach([nil] + s.subs.map { Optional($0.name) }, id: \.self) { n in
-                    let on = sub == n
-                    Button { sub = n } label: {
-                        Text(n ?? "الكل")
-                            .font(.system(size: 13.5, weight: .semibold))
-                            .foregroundColor(on ? Theme.teal : Theme.sub)
-                            .padding(.horizontal, 12)
-                            .frame(height: 32)
-                            .background(RoundedRectangle(cornerRadius: 16).fill(on ? Theme.tealBg : Color.clear))
-                            .contentShape(Rectangle())
-                    }
-                    .accessibilityAddTraits(on ? .isSelected : [])
-                }
+        GlassTabs {
+            ForEach([nil] + s.subs.map { Optional($0.name) }, id: \.self) { n in
+                GlassTab(on: sub == n, bar: subMark, height: 32) { sub = n } label: { Text(n ?? "الكل").font(.system(size: 13.5, weight: .semibold)) }
             }
-            .padding(.horizontal, 20)
         }
-        .padding(.top, -4)
-        .padding(.bottom, 8)
     }
 
     private func heading(_ h: String, small: Bool) -> some View {
@@ -577,27 +547,6 @@ struct ContentView: View {
         guard let h = t.heads?.first, let m = t.marks?.first else { return "" }
         // The mark keeps the ayah number apart from the word count that follows it.
         return "من \(h) \(arNum(max(m, 1)))\u{200F}"
-    }
-
-    /// السور or الأجزاء, under the Qur'an.
-    private var quranModes: some View {
-        HStack(spacing: 0) {
-            ForEach([false, true], id: \.self) { juz in
-                Button { byJuz = juz } label: {
-                    Text(juz ? "الأجزاء" : "السور")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(byJuz == juz ? Theme.bg : Theme.soft)
-                        .frame(maxWidth: .infinity, minHeight: 34)
-                        .background(RoundedRectangle(cornerRadius: 10).fill(byJuz == juz ? Theme.teal : Color.clear))
-                        .contentShape(Rectangle())
-                }
-                .accessibilityAddTraits(byJuz == juz ? .isSelected : [])
-            }
-        }
-        .padding(3)
-        .background(RoundedRectangle(cornerRadius: 13).fill(Theme.card))
-        .padding(.horizontal, 20)
-        .padding(.bottom, 10)
     }
 
     private func row(_ t: TextItem) -> some View {

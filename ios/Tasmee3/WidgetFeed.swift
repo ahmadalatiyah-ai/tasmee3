@@ -40,15 +40,16 @@ enum WidgetFeed {
     static func refresh(_ texts: [TextItem], total: (String) -> Int) {
         guard !texts.isEmpty else { return }
         let cal = Calendar.current, noon = cal.date(bySettingHour: 12, minute: 0, second: 0, of: Date()) ?? Date()
-        let days: [WidgetData.Day] = (0..<7).map { k in
+        // (Eight: the evening of the seventh shows the eighth's occasion.)
+        let days: [WidgetData.Day] = (0..<8).map { k in
             // Today as it is now (before dawn the night is still the one before); the days after, at noon.
             let date = k == 0 ? Date() : cal.date(byAdding: .day, value: k, to: noon) ?? noon
             let h = Config.on("hadith") ? Config.hadithOfDay(Hadiths.all, now: date) : nil
-            let hd = Amal.hijri(date), occ = Occasions.today(date)
+            let day = cal.date(byAdding: .day, value: k, to: noon) ?? noon, hd = Amal.hijri(date), occ = Occasions.today(day)
             return .init(name: Today.days[cal.component(.weekday, from: date) - 1],
                          rows: Today.items("all", texts, date: date).prefix(3).map { .init(label: $0.0, title: $0.1.title) },
                          hadith: h.map { .init(label: $0.by, title: $0.text) },
-                         hijri: "\(arNum(hd.d)) \(Amal.months[hd.m - 1])", occasion: occ?.title, joy: occ.map { $0.kind != "sorrow" })
+                         hijri: "\(arNum(hd.d)) \(Amal.months[hd.m - 1])", occasion: occ.map { .init(title: $0.title, joy: $0.kind != "sorrow") }, maghrib: Sun.maghrib(day))
         }
         var last: WidgetData.Last?
         if let t = Progress.last, Progress.pos(t) > 0, !Progress.done(t), texts.contains(where: { $0.title == t }) {

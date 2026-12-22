@@ -39,6 +39,7 @@ struct SettingsView: View {
     @AppStorage(Pref.reveal) private var reveal = "word"
     @AppStorage(Pref.quranFont) private var quranFont = "khatt"
     @AppStorage(Pref.joined) private var joined = false
+    @AppStorage(MushafFonts.mobileKey) private var mushafOnMobile = false
     @AppStorage(Pref.hijriMode) private var hijriMode = "auto"
     @AppStorage(Pref.openShown) private var openShown = "auto"
     @AppStorage(Pref.textFont) private var textFont = "amiri"
@@ -56,6 +57,7 @@ struct SettingsView: View {
     @State private var ungiven: Bool?
     @ObservedObject private var outbox = Outbox.shared
     @State private var suggesting = false
+    @State private var sources = false
     @State private var showAccount = false
     @ObservedObject private var account = Account.shared
     @State private var clearing = false
@@ -95,13 +97,7 @@ struct SettingsView: View {
                     } }
 
                     section("المظهر") {
-                        HStack(spacing: 6) {
-                            ForEach(Look.allCases, id: \.self) { l in
-                                segButton(l.label, on: look == l.rawValue) { look = l.rawValue; Occasions.applyLook() }
-                            }
-                        }
-                        .padding(6)
-                        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
+                        GlassSwitch(options: Look.allCases.map { ($0.rawValue, $0.label) }, value: look) { look = $0; Occasions.applyLook() }
                     }
 
                     section("حجم الخط") {
@@ -125,25 +121,15 @@ struct SettingsView: View {
                     }
 
                     section("خط القرآن الكريم") {
-                        HStack(spacing: 6) {
-                            segButton("الخط الرقمي", on: quranFont != "amiri" && quranFont != "hafs") { quranFont = "khatt" }
-                            segButton("مصحف المدينة", on: quranFont == "hafs") { quranFont = "hafs" }
-                            segButton("أميري", on: quranFont == "amiri") { quranFont = "amiri" }
-                        }
-                        .padding(6)
-                        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
+                        GlassSwitch(options: [("khatt", "الخط الرقمي"), ("hafs", "مصحف المدينة"), ("amiri", "أميري")],
+                                    value: quranFont == "amiri" || quranFont == "hafs" ? quranFont : "khatt") { quranFont = $0 }
                         Text(quranFont == "amiri" ? "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ" : "بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ")
                             .font(Theme.quran(24, font: quranFont)).foregroundColor(Theme.ink)
                             .frame(maxWidth: .infinity)
                     }
 
                     section("الكشف بعد القراءة") {
-                        HStack(spacing: 6) {
-                            segButton("كلمة بكلمة", on: reveal == "word") { reveal = "word" }
-                            segButton("الجملة كاملة", on: reveal == "sentence") { reveal = "sentence" }
-                        }
-                        .padding(6)
-                        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
+                        GlassSwitch(options: [("word", "كلمة بكلمة"), ("sentence", "الجملة كاملة")], value: reveal) { reveal = $0 }
                         Text(reveal == "word" ? "تظهر كل كلمة بعد أن تقرأها." : "تظهر كلمات المقطع كلها بعد إتمامه، كي لا تراها أثناء القراءة.")
                             .font(.system(size: 12.5)).foregroundColor(Theme.sub)
                     }
@@ -158,6 +144,9 @@ struct SettingsView: View {
                                    [("auto", "تلقائي"), ("shown", "ظاهر"), ("hidden", "مخفي")], $openShown)
                             divider
                             choice("خط الأدعية والزيارات", nil, [("amiri", "أميري"), ("scheherazade", "شهرزاد")], $textFont)
+                            divider
+                            toggle("تنزيل المصحف على بيانات الجوال", "نحو ٩٠ ميغابايت مرة واحدة. إذا أُطفئ نزلت على الواي فاي فقط",
+                                   Binding(get: { mushafOnMobile }, set: { MushafFonts.shared.onMobile = $0 }))
                             divider
                             toggle("نغمة البداية", "نغمة خفيفة عند بدء الاستماع. لا تُسمع إذا كان الجهاز صامتاً", $tone)
                             divider
@@ -220,70 +209,11 @@ struct SettingsView: View {
                             Text("اليوم \(Amal.hijri(Date()).text) \(arNum(Amal.hijri(Date()).y)). «تلقائي» يتبع رؤية الهلال كما تُضبط في التطبيق كل شهر، والباقي بتقويم أم القرى")
                                 .font(.system(size: 13)).foregroundColor(Theme.sub)
                                 .id(hijriMode)
-                            HStack(spacing: 6) {
-                                ForEach(["auto", "-1", "0", "1"], id: \.self) { v in
-                                    Button { hijriMode = v } label: {
-                                        Text(v == "auto" ? "تلقائي" : v == "0" ? "أم القرى" : v == "-1" ? "يوم قبله" : "يوم بعده")
-                                            .font(.system(size: 14, weight: .semibold))
-                                            .foregroundColor(hijriMode == v ? Theme.bg : Theme.soft)
-                                            .frame(maxWidth: .infinity, minHeight: 40)
-                                            .background(RoundedRectangle(cornerRadius: 11).fill(hijriMode == v ? Theme.ink : Color.clear))
-                                    }
-                                    .accessibilityAddTraits(hijriMode == v ? .isSelected : [])
-                                }
-                            }
-                            .padding(4).background(RoundedRectangle(cornerRadius: 14).fill(Theme.box))
+                            GlassSwitch(options: [("auto", "تلقائي"), ("-1", "يوم قبله"), ("0", "أم القرى"), ("1", "يوم بعده")], value: hijriMode, inCard: true) { hijriMode = $0 }
                         }
                         .padding(16)
                         .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
                     }
-
-                    if Config.on("reports") { section("تواصل معنا") {
-                        VStack(spacing: 0) {
-                            Button { suggesting = true } label: { linkRow("اقتراح أو مشكلة أو شكوى", "bubble.left") }
-                            if !outbox.items.isEmpty {
-                                divider
-                                Button { outbox.flush() } label: { linkRow(outbox.sending ? "جارٍ إرسال ملاحظاتك…" : "ملاحظات لم تُرسل (\(arNum(outbox.items.count))). أعد المحاولة", "paperplane") }
-                                divider
-                                Button { clearing = true } label: { linkRow("مسح الملاحظات التي لم تُرسل", "trash") }
-                            }
-                        }
-                        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
-                        Text("إذا وجدت مشكلة في كلمة، فاضغط عليها مطوّلاً أثناء القراءة واختر «إبلاغ عن الكلمة».")
-                            .font(.system(size: 12.5)).foregroundColor(Theme.sub)
-                    } }
-
-                    section("مساعدة") {
-                        VStack(spacing: 0) {
-                            help("كيف أبدأ التسميع؟", "اختر نصاً، ثم اضغط الميكروفون واقرأ من حفظك. تظهر كل كلمة تنطقها صحيحة. وإذا نسيت كلمة فاضغط «تلميح» ليظهر أول حرف منها، أو «اكشف الكلمة».")
-                            divider
-                            help("ما معنى الألوان؟", "لون الكتابة العادي: قراءة صحيحة. الأحمر: خطأ. البرتقالي: كلمة لم يسمعها التطبيق فتجاوزها. الرمادي: نص اختياري بين [ ]. الأصفر: كلمات أخطأت فيها من قبل.")
-                            divider
-                            help("كيف أستخدم المفضلة؟", "اضغط النجمة بجانب النص ليُضاف إلى المفضلة، ثم اضغط «المفضلة» أعلى القائمة لتجد نصوصك بالترتيب الذي أضفتها به. واضغط النجمة مرة أخرى لإزالته منها.")
-                            divider
-                            help("كيف أحفظ الروايات؟", "اضغط «الروايات» أسفل الشاشة، واختر رواية واقرأها حتى تحفظها، ثم افتحها وسمّعها. إذا أكملتها من حفظك دون أن تكشف منها كلمة حُسبت في عدد ما حفظته.")
-                            divider
-                            help("ما هي خطة الأربعين؟", "أربعون رواية تختارها من كل الأقسام، أو من أقسام تحددها، أو واحدة واحدة. يعرض لك التطبيق التالية منها، ويعود إليك ما حفظته للمراجعة بعد يوم، ثم ٣ أيام، ثم أسبوع، ثم كل شهر. وإذا أخطأت في المراجعة عادت إليك الرواية في اليوم التالي.")
-                            divider
-                            help("كيف أختبر نفسي في الروايات؟", "افتح «الروايات» ثم اضغط «اختبرني». تكون الأسئلة مما حفظته فقط: تكمل الرواية، أو تسمّعها من موضوعها، أو تختار قائلها.")
-                            divider
-                            help("كيف أقرأ والنص ظاهر؟", "اضغط «إظهار الكل» ثم الميكروفون. يظهر النص كله، وتُظلَّل الكلمة التي وصلت إليها وتتقدّم معك.")
-                            divider
-                            help("لماذا تظهر بعض الكلمات بالبرتقالي؟", "ربما نطقتها صحيحة ولم يتعرّف عليها الجهاز، خصوصاً الكلمات النادرة. راجعها في «مراجعة القراءة» وتأكد منها.")
-                            divider
-                            help("كيف أسمع قراءتي؟", "بعد التسميع افتح «مراجعة القراءة»، واضغط زر التشغيل عند الكلمة لتسمع ما قلته. إن كانت قراءتك صحيحة فاضغط «قرأتها صحيحة» ليُحذف الخطأ من نتيجتك، ويتذكر التطبيق ما سمعه منك فلا يعدّه خطأً مرة أخرى.")
-                            divider
-                            help("ما هو «التسميع الدقيق»؟", "خيار في «متقدم». إذا شغّلته توقف التطبيق عند كل كلمة لم يسمعها صحيحة، ولم يتجاوزها حتى تعيدها أو تضغط «اكشف الكلمة». وقد يطلب منك إعادة كلمة قرأتها صحيحة إذا لم يتعرّف عليها الجهاز.")
-                            divider
-                            help("ما هو «اختبرني»؟", "تظهر لك بداية مقطع من موضع عشوائي، وتكمله أنت من حفظك. كل كلمة تكشفها تُحسب خطأً، وفي النهاية ترى نتيجتك وتعيد الأسئلة التي أخطأت فيها.")
-                            divider
-                            help("النطاق والمراجعة", "من «النطاق» يمكنك تسميع مقاطع محددة فقط. وبعد الانتهاء، يعيد لك «راجع الأخطاء» المقاطع التي أخطأت فيها.")
-                        }
-                        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
-                    }
-
-                    Button { tourHome = false; tourReading = false; dismiss() } label: { linkRow("إعادة الجولة التعريفية", "sparkle.magnifyingglass") }
-                        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
 
                     section("متقدم") {
                         VStack(spacing: 0) {
@@ -334,6 +264,56 @@ struct SettingsView: View {
                         }
                         .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
                     }
+
+                    if Config.on("reports") { section("تواصل معنا") {
+                        VStack(spacing: 0) {
+                            Button { suggesting = true } label: { linkRow("اقتراح أو مشكلة أو شكوى", "bubble.left") }
+                            if !outbox.items.isEmpty {
+                                divider
+                                Button { outbox.flush() } label: { linkRow(outbox.sending ? "جارٍ إرسال ملاحظاتك…" : "ملاحظات لم تُرسل (\(arNum(outbox.items.count))). أعد المحاولة", "paperplane") }
+                                divider
+                                Button { clearing = true } label: { linkRow("مسح الملاحظات التي لم تُرسل", "trash") }
+                            }
+                        }
+                        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
+                        Text("إذا وجدت مشكلة في كلمة، فاضغط عليها مطوّلاً أثناء القراءة واختر «إبلاغ عن الكلمة».")
+                            .font(.system(size: 12.5)).foregroundColor(Theme.sub)
+                    } }
+
+                    Button { tourHome = false; tourReading = false; dismiss() } label: { linkRow("إعادة الجولة التعريفية", "sparkle.magnifyingglass") }
+                        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
+
+                    section("مساعدة") {
+                        VStack(spacing: 0) {
+                            help("كيف أبدأ التسميع؟", "اختر نصاً، ثم اضغط الميكروفون واقرأ من حفظك. تظهر كل كلمة تنطقها صحيحة. وإذا نسيت كلمة فاضغط «تلميح» ليظهر أول حرف منها، أو «اكشف الكلمة».")
+                            divider
+                            help("ما معنى الألوان؟", "لون الكتابة العادي: قراءة صحيحة. الأحمر: خطأ. البرتقالي: كلمة لم يسمعها التطبيق فتجاوزها. الرمادي: نص اختياري بين [ ]. الأصفر: كلمات أخطأت فيها من قبل.")
+                            divider
+                            help("كيف أستخدم المفضلة؟", "اضغط النجمة بجانب النص ليُضاف إلى المفضلة، ثم اضغط «المفضلة» أعلى القائمة لتجد نصوصك بالترتيب الذي أضفتها به. واضغط النجمة مرة أخرى لإزالته منها.")
+                            divider
+                            help("كيف أحفظ الروايات؟", "اضغط «الروايات» أسفل الشاشة، واختر رواية واقرأها حتى تحفظها، ثم افتحها وسمّعها. إذا أكملتها من حفظك دون أن تكشف منها كلمة حُسبت في عدد ما حفظته.")
+                            divider
+                            help("ما هي خطة الأربعين؟", "أربعون رواية تختارها من كل الأقسام، أو من أقسام تحددها، أو واحدة واحدة. يعرض لك التطبيق التالية منها، ويعود إليك ما حفظته للمراجعة بعد يوم، ثم ٣ أيام، ثم أسبوع، ثم كل شهر. وإذا أخطأت في المراجعة عادت إليك الرواية في اليوم التالي.")
+                            divider
+                            help("كيف أختبر نفسي في الروايات؟", "افتح «الروايات» ثم اضغط «اختبرني». تكون الأسئلة مما حفظته فقط: تكمل الرواية، أو تسمّعها من موضوعها، أو تختار قائلها.")
+                            divider
+                            help("كيف أقرأ والنص ظاهر؟", "اضغط «إظهار الكل» ثم الميكروفون. يظهر النص كله، وتُظلَّل الكلمة التي وصلت إليها وتتقدّم معك.")
+                            divider
+                            help("لماذا تظهر بعض الكلمات بالبرتقالي؟", "ربما نطقتها صحيحة ولم يتعرّف عليها الجهاز، خصوصاً الكلمات النادرة. راجعها في «مراجعة القراءة» وتأكد منها.")
+                            divider
+                            help("كيف أسمع قراءتي؟", "بعد التسميع افتح «مراجعة القراءة»، واضغط زر التشغيل عند الكلمة لتسمع ما قلته. إن كانت قراءتك صحيحة فاضغط «قرأتها صحيحة» ليُحذف الخطأ من نتيجتك، ويتذكر التطبيق ما سمعه منك فلا يعدّه خطأً مرة أخرى.")
+                            divider
+                            help("ما هو «التسميع الدقيق»؟", "خيار في «متقدم». إذا شغّلته توقف التطبيق عند كل كلمة لم يسمعها صحيحة، ولم يتجاوزها حتى تعيدها أو تضغط «اكشف الكلمة». وقد يطلب منك إعادة كلمة قرأتها صحيحة إذا لم يتعرّف عليها الجهاز.")
+                            divider
+                            help("ما هو «اختبرني»؟", "تظهر لك بداية مقطع من موضع عشوائي، وتكمله أنت من حفظك. كل كلمة تكشفها تُحسب خطأً، وفي النهاية ترى نتيجتك وتعيد الأسئلة التي أخطأت فيها.")
+                            divider
+                            help("النطاق والمراجعة", "من «النطاق» يمكنك تسميع مقاطع محددة فقط. وبعد الانتهاء، يعيد لك «راجع الأخطاء» المقاطع التي أخطأت فيها.")
+                        }
+                        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
+                    }
+
+                    Button { sources = true } label: { linkRow("المصادر", "books.vertical") }
+                        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
                 }
                 .padding(20)
             }
@@ -343,6 +323,7 @@ struct SettingsView: View {
         .background(Theme.bg.ignoresSafeArea())
         .environment(\.layoutDirection, .rightToLeft)
         .sheet(isPresented: $suggesting) { SuggestView() }
+        .sheet(isPresented: $sources) { SourcesView() }
         .sheet(isPresented: $showAccount) { AccountView() }
         .confirmationDialog("هل تريد حذف كل ما أرسلته من تسجيلات؟", isPresented: $ungiving, titleVisibility: .visible) {
             Button("احذف", role: .destructive) { Task { ungiven = await Contribute.deleteAll() } }
@@ -376,16 +357,6 @@ struct SettingsView: View {
             Text(title).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.sub)
             content()
         }
-    }
-
-    private func segButton(_ t: String, on: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(t).font(.system(size: 14, weight: .semibold))
-                .foregroundColor(on ? Theme.bg : Theme.soft)
-                .frame(maxWidth: .infinity, minHeight: 40)
-                .background(RoundedRectangle(cornerRadius: 11).fill(on ? Theme.ink : Color.clear))
-        }
-        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     /// Tilawa (tilawa.dev), credited as its licence asks.
@@ -424,18 +395,7 @@ struct SettingsView: View {
                 Text(t).font(.system(size: 15))
                 if let sub { Text(sub).font(.system(size: 12)).foregroundColor(Theme.sub) }
             }
-            HStack(spacing: 6) {
-                ForEach(options, id: \.0) { o in
-                    Button { v.wrappedValue = o.0 } label: {
-                        Text(o.1).font(.system(size: 14, weight: .semibold))
-                            .foregroundColor(v.wrappedValue == o.0 ? Theme.bg : Theme.soft)
-                            .frame(maxWidth: .infinity, minHeight: 36)
-                            .background(RoundedRectangle(cornerRadius: 10).fill(v.wrappedValue == o.0 ? Theme.ink : Color.clear))
-                    }
-                    .accessibilityAddTraits(v.wrappedValue == o.0 ? .isSelected : [])
-                }
-            }
-            .padding(4).background(RoundedRectangle(cornerRadius: 13).fill(Theme.box))
+            GlassSwitch(options: options, value: v.wrappedValue, inCard: true) { v.wrappedValue = $0 }
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
     }
@@ -451,5 +411,63 @@ struct SettingsView: View {
         }
         .tint(Theme.sub)
         .padding(.horizontal, 16).frame(minHeight: 52)
+    }
+}
+
+/// «المصادر»: the books the texts go back to, and thanks for the arrangement. The same list as android Sources.kt.
+private struct SourcesView: View {
+    @Environment(\.dismiss) private var dismiss
+    private static let groups: [(String, [(String, String)])] = [
+        ("القرآن الكريم", [("مصحف المدينة النبوية", "مجمع الملك فهد لطباعة المصحف الشريف")]),
+        ("الأدعية والزيارات والأعمال", [("مفاتيح الجنان", "الشيخ عباس القمي"), ("الصحيفة السجادية", "الإمام زين العابدين عليه السلام"), ("مصباح المتهجد", "الشيخ الطوسي"), ("المصباح، والبلد الأمين", "الشيخ الكفعمي"), ("إقبال الأعمال، ومهج الدعوات، وجمال الأسبوع", "السيد ابن طاووس"), ("بحار الأنوار", "العلامة المجلسي")]),
+        ("الخطب والروايات", [("نهج البلاغة", "جمع الشريف الرضي"), ("الكافي", "الشيخ الكليني"), ("كامل الزيارات", "الشيخ ابن قولويه"), ("ثواب الأعمال، ومن لا يحضره الفقيه، والأمالي", "الشيخ الصدوق"), ("غرر الحكم", "الآمدي")]),
+        ("الرثاء والشعر", [("ديوان السيد حيدر الحلي", "تحقيق علي الخاقاني"), ("نيل الأماني", "الشيخ حسن الدمستاني"), ("النصاريات الكبرى", "الشيخ محمد نصار"), ("الجمرات الودية", "الملا عطية الجمري")]),
+    ]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("المصادر").font(.system(size: 22, weight: .bold))
+                Spacer()
+                Button("تم") { dismiss() }.font(.system(size: 15, weight: .bold)).foregroundColor(Theme.bg)
+                    .padding(.horizontal, 18).frame(minHeight: 44).background(Capsule().fill(Theme.ink))
+            }
+            .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 8)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    Text("الكتب التي ترجع إليها نصوص التطبيق.").font(.system(size: 14)).foregroundColor(Theme.sub)
+                    ForEach(Self.groups, id: \.0) { name, books in
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(name).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.sub).accessibilityAddTraits(.isHeader)
+                            VStack(spacing: 0) {
+                                ForEach(books, id: \.0) { book, by in
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(book).font(Theme.text(18, bold: true))
+                                        Text(by).font(.system(size: 12.5)).foregroundColor(Theme.sub)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 16).padding(.vertical, 7)
+                                    .accessibilityElement(children: .combine)
+                                    if book != books.last?.0 { Rectangle().fill(Theme.hairline).frame(height: 1).padding(.leading, 16) }
+                                }
+                            }
+                            .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("شكر وتقدير").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.sub).accessibilityAddTraits(.isHeader)
+                        Text("استعنّا ببرنامج «حقيبة المؤمن» في تقسيم الأدعية والزيارات وترتيبها، فلهم منا جزيل الشكر.").font(.system(size: 15)).lineSpacing(5)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(16)
+                            .background(RoundedRectangle(cornerRadius: 16).fill(Theme.tealBg))
+                    }
+                }
+                .padding(20)
+            }
+        }
+        .foregroundColor(Theme.ink)
+        .readable()
+        .background(Theme.bg.ignoresSafeArea())
+        // A sheet does not take the app's direction with it.
+        .environment(\.layoutDirection, .rightToLeft)
     }
 }

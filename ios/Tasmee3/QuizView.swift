@@ -50,7 +50,8 @@ private struct ReviewIndex: Identifiable { let i: Int; var id: Int { i } }
 
 /// «اختبرني»: the start of a random passage is shown and the reader goes on from memory.
 struct QuizView: View {
-    let start: QuizStart
+    /// Changed by the sections above the page.
+    @State var start: QuizStart
     let texts: [TextItem]
     @ObservedObject var speech: SpeechEngine
     let heardBy: HeardBy
@@ -248,14 +249,28 @@ struct QuizView: View {
             : "\(t.title) · مقاطع \(arNum(r.lowerBound + 1))–\(arNum(r.upperBound + 1))"
     }
 
+    private var parts: [(String, String)] {
+        [("texts", "النصوص")] + (texts.contains { $0.shown != nil } ? [("quran", "القرآن الكريم")] : []) + (Config.on("hadith") ? [("hadith", "الروايات")] : [])
+    }
+
     private var setup: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 roundButton("xmark", "إغلاق") { dismiss() }
-                Text(quran ? "اختبرني · القرآن الكريم" : "اختبرني").font(.system(size: 22, weight: .bold))
+                Text("اختبرني").font(.system(size: 22, weight: .bold))
                 Spacer()
             }
             .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 8)
+            // What to be tested in, said and changed here: it opened on the tab it was pressed from, which nobody could guess.
+            if start.text == nil, parts.count > 1 {
+                GlassSwitch(options: parts, value: start.hadith != nil ? "hadith" : quran ? "quran" : "texts") { p in
+                    speech.stop()
+                    start = QuizStart(hadith: p == "hadith" ? .test : nil, quran: p == "quran")
+                    ready = false; nothing = false
+                    prepare()
+                }
+                .padding(.horizontal, 12).padding(.bottom, 10)
+            }
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
@@ -437,21 +452,7 @@ struct QuizView: View {
     }
 
     private func segments(_ options: [(Int, String)], _ value: Binding<Int>) -> some View {
-        HStack(spacing: 6) {
-            ForEach(options, id: \.0) { v, label in
-                let on = value.wrappedValue == v
-                Button { value.wrappedValue = v; nothing = false } label: {
-                    Text(label).font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(on ? Theme.bg : Theme.soft)
-                        .frame(maxWidth: .infinity, minHeight: 42)
-                        .background(RoundedRectangle(cornerRadius: 11).fill(on ? Theme.ink : Color.clear))
-                        .contentShape(Rectangle())
-                }
-                .accessibilityAddTraits(on ? .isSelected : [])
-            }
-        }
-        .padding(6)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
+        GlassSwitch(options: options, value: value.wrappedValue) { value.wrappedValue = $0; nothing = false }
     }
 
     private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
@@ -795,14 +796,7 @@ private struct TextPicker: View {
     }
 
     var body: some View {
-        VStack(spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundColor(Theme.sub)
-                TextField("", text: $query, prompt: Text("ابحث عن نص").foregroundColor(Theme.faint))
-            }
-            .padding(.horizontal, 14).frame(height: 48)
-            .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
-            .padding(.horizontal, 20).padding(.top, 24)
+        VStack(spacing: 0) {
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(shown) { t in
@@ -820,7 +814,9 @@ private struct TextPicker: View {
                 }
                 .padding(.horizontal, 20)
             }
+            .floatingTop { GlassSearch(hint: "ابحث عن نص", text: $query) }
         }
+        .padding(.top, 12)
         .foregroundColor(Theme.ink)
         .readable()
         .background(Theme.bg.ignoresSafeArea())
@@ -887,13 +883,6 @@ private struct SurahPicker: View {
                     .padding(.horizontal, 18).frame(minHeight: 44).background(Capsule().fill(Theme.ink))
             }
             .padding(.horizontal, 20).padding(.top, 18)
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundColor(Theme.sub)
-                TextField("", text: $query, prompt: Text("ابحث عن سورة أو جزء").foregroundColor(Theme.faint))
-            }
-            .padding(.horizontal, 14).frame(height: 48)
-            .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
-            .padding(.horizontal, 20)
             ScrollView {
                 LazyVStack(spacing: 0) {
                     rows("الأجزاء", ajza)
@@ -901,6 +890,7 @@ private struct SurahPicker: View {
                 }
                 .padding(.horizontal, 20)
             }
+            .floatingTop { GlassSearch(hint: "ابحث عن سورة أو جزء", text: $query) }
         }
         .foregroundColor(Theme.ink)
         .readable()
