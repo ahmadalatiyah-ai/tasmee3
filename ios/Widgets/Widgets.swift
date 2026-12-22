@@ -81,7 +81,7 @@ struct TodayView: View {
         }
         .environment(\.layoutDirection, .rightToLeft)
         .foregroundColor(ink)
-        .ground(TodayGround(sorrow: sorrow))
+        .ground(TodayGround(joy: occasion?.joy))
     }
 
     /// Amiri in a box of its own height: the face leaves much room above and below its letters.
@@ -122,7 +122,7 @@ struct TodayView: View {
 
     private func title(_ o: WidgetData.Occasion, _ size: CGFloat, lines: Int) -> some View {
         Text(verbatim: o.title).font(.system(size: size, weight: .bold)).foregroundColor(accent)
-            .lineLimit(lines).minimumScaleFactor(0.65).fixedSize(horizontal: false, vertical: true)
+            .lineLimit(lines).minimumScaleFactor(0.55).fixedSize(horizontal: false, vertical: true)
     }
 
     private var line: some View { Rectangle().fill(Color.white.opacity(0.16)) }
@@ -210,12 +210,31 @@ struct TodayView: View {
     }
 }
 
-/// The ground of «اليوم»: the app's green, or black on a day of sorrow, with its faint stars.
+/// The ground of «اليوم»: the app's green with its faint stars; brighter, with fireworks, on a day of joy; black on one of sorrow.
 struct TodayGround: View {
-    let sorrow: Bool
+    /// nil on a day with no occasion.
+    let joy: Bool?
+
+    /// Where each burst stands (parts of the width and the height) and its size: clear of the words, which each shape has elsewhere.
+    static func bursts(_ size: CGSize) -> [(x: CGFloat, y: CGFloat, r: CGFloat)] {
+        // (The smaller phones: fewer of them, the words taking more of the room.)
+        if size.width > size.height * 1.5 { return size.width < 325 ? [(0.12, 0.66, 0.86), (0.05, 0.34, 0.36)] : [(0.15, 0.62, 1.0), (0.31, 0.44, 0.5), (0.06, 0.36, 0.42), (0.30, 0.82, 0.38)] }
+        if size.width < 230 { return size.width < 150 ? [(0.14, 0.52, 0.46), (0.42, 0.53, 0.3), (0.68, 0.53, 0.38)] : [(0.17, 0.52, 0.66), (0.47, 0.50, 0.46), (0.76, 0.53, 0.54)] }
+        if size.width < 325 { return [(0.18, 0.41, 0.62), (0.42, 0.34, 0.36), (0.44, 0.52, 0.42)] }
+        return [(0.19, 0.42, 0.74), (0.43, 0.56, 0.5), (0.12, 0.70, 0.5), (0.47, 0.31, 0.36)]
+    }
+    private static let sparks = [Color(red: 0.96, green: 0.80, blue: 0.42), Color(red: 0.98, green: 0.93, blue: 0.80), Color(red: 0.55, green: 0.90, blue: 0.76), Color(red: 0.97, green: 0.66, blue: 0.52)]
+
+    private var colors: [Color] {
+        switch joy {
+        case nil: return [Color(red: 0.14, green: 0.42, blue: 0.35), Color(red: 0.08, green: 0.27, blue: 0.23)]
+        case true?: return [Color(red: 0.10, green: 0.50, blue: 0.40), Color(red: 0.04, green: 0.24, blue: 0.24)]
+        case false?: return [Color(white: 0.11), Color(white: 0.04)]
+        }
+    }
+
     var body: some View {
-        LinearGradient(colors: sorrow ? [Color(white: 0.11), Color(white: 0.04)] : [Color(red: 0.14, green: 0.42, blue: 0.35), Color(red: 0.08, green: 0.27, blue: 0.23)],
-                       startPoint: .topLeading, endPoint: .bottomTrailing)
+        LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
             .overlay(Canvas { g, size in
                 let s: CGFloat = 46
                 for r in 0...Int(size.height / s) + 1 {
@@ -227,8 +246,27 @@ struct TodayGround: View {
                         }
                     }
                 }
+                if joy == true { fireworks(g, size) }
             })
             .accessibilityHidden(true)
+    }
+
+    private func fireworks(_ g: GraphicsContext, _ size: CGSize) {
+        let unit = min(size.width, size.height) * 0.26
+        for (b, c) in zip(Self.bursts(size), Self.sparks) {
+            let at = CGPoint(x: size.width * b.x, y: size.height * b.y), r = unit * b.r
+            g.fill(Path(ellipseIn: CGRect(x: at.x - r, y: at.y - r, width: 2 * r, height: 2 * r)),
+                   with: .radialGradient(Gradient(colors: [c.opacity(0.22), .clear]), center: at, startRadius: 0, endRadius: r))
+            for k in 0..<16 {
+                // Long rays and short ones in turn, each ending in a spark.
+                let a = CGFloat(k) * .pi / 8, far = r * (k % 2 == 0 ? 1 : 0.68), dir = CGPoint(x: cos(a), y: sin(a))
+                var ray = Path(); ray.move(to: CGPoint(x: at.x + dir.x * r * 0.26, y: at.y + dir.y * r * 0.26))
+                ray.addLine(to: CGPoint(x: at.x + dir.x * far * 0.84, y: at.y + dir.y * far * 0.84))
+                g.stroke(ray, with: .color(c.opacity(0.55)), style: StrokeStyle(lineWidth: max(1, r * 0.035), lineCap: .round))
+                let d = max(1.2, r * 0.045)
+                g.fill(Path(ellipseIn: CGRect(x: at.x + dir.x * far - d, y: at.y + dir.y * far - d, width: 2 * d, height: 2 * d)), with: .color(c.opacity(0.95)))
+            }
+        }
     }
 }
 

@@ -59,6 +59,7 @@ struct SettingsView: View {
     @State private var ungiven: Bool?
     @ObservedObject private var outbox = Outbox.shared
     @State private var suggesting = false
+    @State private var sources = false
     @State private var showAccount = false
     @ObservedObject private var account = Account.shared
     @State private var clearing = false
@@ -286,6 +287,9 @@ struct SettingsView: View {
                             .font(.system(size: 12.5)).foregroundColor(Theme.sub)
                     } }
 
+                    Button { tourHome = false; tourReading = false; dismiss() } label: { linkRow("إعادة الجولة التعريفية", "sparkle.magnifyingglass") }
+                        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
+
                     section("مساعدة") {
                         VStack(spacing: 0) {
                             help("كيف أبدأ التسميع؟", "اختر نصاً، ثم اضغط الميكروفون واقرأ من حفظك. تظهر كل كلمة تنطقها صحيحة. وإذا نسيت كلمة فاضغط «تلميح» ليظهر أول حرف منها، أو «اكشف الكلمة».")
@@ -315,7 +319,7 @@ struct SettingsView: View {
                         .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
                     }
 
-                    Button { tourHome = false; tourReading = false; dismiss() } label: { linkRow("إعادة الجولة التعريفية", "sparkle.magnifyingglass") }
+                    Button { sources = true } label: { linkRow("المصادر", "books.vertical") }
                         .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
                 }
                 .padding(20)
@@ -326,6 +330,7 @@ struct SettingsView: View {
         .background(Theme.bg.ignoresSafeArea())
         .environment(\.layoutDirection, .rightToLeft)
         .sheet(isPresented: $suggesting) { SuggestView() }
+        .sheet(isPresented: $sources) { SourcesView() }
         .sheet(isPresented: $showAccount) { AccountView() }
         .confirmationDialog("هل تريد حذف كل ما أرسلته من تسجيلات؟", isPresented: $ungiving, titleVisibility: .visible) {
             Button("احذف", role: .destructive) { Task { ungiven = await Contribute.deleteAll() } }
@@ -427,5 +432,63 @@ struct SettingsView: View {
         }
         .tint(Theme.sub)
         .padding(.horizontal, 16).frame(minHeight: 52)
+    }
+}
+
+/// «المصادر»: the books the texts go back to, and thanks for the arrangement. The same list as android Sources.kt.
+private struct SourcesView: View {
+    @Environment(\.dismiss) private var dismiss
+    private static let groups: [(String, [(String, String)])] = [
+        ("القرآن الكريم", [("مصحف المدينة النبوية", "مجمع الملك فهد لطباعة المصحف الشريف")]),
+        ("الأدعية والزيارات والأعمال", [("مفاتيح الجنان", "الشيخ عباس القمي"), ("الصحيفة السجادية", "الإمام زين العابدين عليه السلام"), ("مصباح المتهجد", "الشيخ الطوسي"), ("المصباح، والبلد الأمين", "الشيخ الكفعمي"), ("إقبال الأعمال، ومهج الدعوات، وجمال الأسبوع", "السيد ابن طاووس"), ("بحار الأنوار", "العلامة المجلسي")]),
+        ("الخطب والروايات", [("نهج البلاغة", "جمع الشريف الرضي"), ("الكافي", "الشيخ الكليني"), ("كامل الزيارات", "الشيخ ابن قولويه"), ("ثواب الأعمال، ومن لا يحضره الفقيه، والأمالي", "الشيخ الصدوق"), ("غرر الحكم", "الآمدي")]),
+        ("الرثاء والشعر", [("ديوان السيد حيدر الحلي", "تحقيق علي الخاقاني"), ("نيل الأماني", "الشيخ حسن الدمستاني"), ("النصاريات الكبرى", "الشيخ محمد نصار"), ("الجمرات الودية", "الملا عطية الجمري")]),
+    ]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("المصادر").font(.system(size: 22, weight: .bold))
+                Spacer()
+                Button("تم") { dismiss() }.font(.system(size: 15, weight: .bold)).foregroundColor(Theme.bg)
+                    .padding(.horizontal, 18).frame(minHeight: 44).background(Capsule().fill(Theme.ink))
+            }
+            .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 8)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    Text("الكتب التي ترجع إليها نصوص التطبيق.").font(.system(size: 14)).foregroundColor(Theme.sub)
+                    ForEach(Self.groups, id: \.0) { name, books in
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(name).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.sub).accessibilityAddTraits(.isHeader)
+                            VStack(spacing: 0) {
+                                ForEach(books, id: \.0) { book, by in
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(book).font(Theme.text(18, bold: true))
+                                        Text(by).font(.system(size: 12.5)).foregroundColor(Theme.sub)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 16).padding(.vertical, 7)
+                                    .accessibilityElement(children: .combine)
+                                    if book != books.last?.0 { Rectangle().fill(Theme.hairline).frame(height: 1).padding(.leading, 16) }
+                                }
+                            }
+                            .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("شكر وتقدير").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.sub).accessibilityAddTraits(.isHeader)
+                        Text("استعنّا ببرنامج «حقيبة المؤمن» في تقسيم الأدعية والزيارات وترتيبها، فلهم منا جزيل الشكر.").font(.system(size: 15)).lineSpacing(5)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(16)
+                            .background(RoundedRectangle(cornerRadius: 16).fill(Theme.tealBg))
+                    }
+                }
+                .padding(20)
+            }
+        }
+        .foregroundColor(Theme.ink)
+        .readable()
+        .background(Theme.bg.ignoresSafeArea())
+        // A sheet does not take the app's direction with it.
+        .environment(\.layoutDirection, .rightToLeft)
     }
 }
