@@ -124,6 +124,10 @@ fun SettingsScreen(model: AppModel) {
                         Segments(listOf("amiri" to "أميري", "scheherazade" to "شهرزاد"), set.textFont) { set.textFont = it; Theme.textFont = it }
                     }
                     HairLine()
+                    val app = LocalContext.current
+                    var onMobile by remember { mutableStateOf(MushafFonts.onMobile(app)) }
+                    ToggleRow("تنزيل المصحف على بيانات الجوال", "نحو ٩٠ ميغابايت مرة واحدة. إذا أُطفئ نزلت على الواي فاي فقط", onMobile) { onMobile = it; MushafFonts.onMobile(app, it) }
+                    HairLine()
                     ToggleRow("نغمة البداية", "نغمة خفيفة عند بدء الاستماع. لا تُسمع إذا كان الجهاز صامتاً", set.tone) { set.tone = it }
                     HairLine()
                     ToggleRow("اهتزاز عند الخطأ", "يهتز الجهاز عندما تخطئ في كلمة", set.haptics) { set.haptics = it }
