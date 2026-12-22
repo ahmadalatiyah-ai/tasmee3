@@ -19,11 +19,18 @@ class WidgetData(
     /** The local day (days since 1970) of `days[0]`. */
     val from: Int, val days: List<Day>, val last: Last?, val streak: Int, val streakDay: Int, val words: Int,
 ) {
-    /** [hadith]: who said it, then its text. */
-    class Day(val name: String, val rows: List<Pair<String, String>>, val hadith: Pair<String, String>?)
+    /**
+     * [hadith]: who said it, then its text. [hijri]: «١٢ رجب». [occasion]: its title, and whether it is one of joy.
+     * [maghrib]: when (in milliseconds) the next day's occasion takes the place of this one's.
+     */
+    class Day(val name: String, val rows: List<Pair<String, String>>, val hadith: Pair<String, String>?,
+              val hijri: String = "", val occasion: Pair<String, Boolean>? = null, val maghrib: Long = Long.MAX_VALUE)
     class Last(val title: String, val pos: Int, val total: Int)
 
     fun day(today: Int): Day? = days.getOrNull(today - from)
+
+    /** The occasion on at [now] of the day [today]: from maghrib of the eve to maghrib of its day. */
+    fun occasion(today: Int, now: Long): Pair<String, Boolean>? = day(today)?.let { if (now >= it.maghrib) day(today + 1)?.occasion else it.occasion }
 
     fun json(): String = JSONObject().apply {
         put("from", from); put("streak", streak); put("streakDay", streakDay); put("words", words)
@@ -31,7 +38,9 @@ class WidgetData(
         put("days", JSONArray(days.map { d ->
             JSONObject().put("name", d.name)
                 .put("rows", JSONArray(d.rows.map { JSONArray(listOf(it.first, it.second)) }))
+                .put("hijri", d.hijri).put("maghrib", d.maghrib)
                 .apply { d.hadith?.let { put("hadith", JSONArray(listOf(it.first, it.second))) } }
+                .apply { d.occasion?.let { put("occasion", it.first).put("joy", it.second) } }
         }))
     }.toString()
 
@@ -45,7 +54,8 @@ class WidgetData(
             val days = o.getJSONArray("days").let { a ->
                 (0 until a.length()).map { a.getJSONObject(it) }.map { d ->
                     val r = d.getJSONArray("rows")
-                    Day(d.getString("name"), (0 until r.length()).map { pair(r.getJSONArray(it)) }, d.optJSONArray("hadith")?.let(::pair))
+                    Day(d.getString("name"), (0 until r.length()).map { pair(r.getJSONArray(it)) }, d.optJSONArray("hadith")?.let(::pair),
+                        d.optString("hijri"), d.optString("occasion").takeIf { it.isNotEmpty() }?.let { it to d.optBoolean("joy") }, d.optLong("maghrib", Long.MAX_VALUE))
                 }
             }
             WidgetData(o.getInt("from"), days, o.optJSONObject("last")?.let { Last(it.getString("title"), it.getInt("pos"), it.getInt("total")) },

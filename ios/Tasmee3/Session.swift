@@ -251,8 +251,16 @@ final class Session: ObservableObject {
     /// Words this recital has counted as got wrong (`Progress.tally`).
     var counted: [Int: [Int]] = [:]
 
+    /// «إعادة»: back to where the reader began (`begin`); pressed again there, or begun at the top, to the top.
+    func restart() {
+        let s = pos > began || errs > 0 ? began : 0
+        resetProgress()
+        if s > 0 { begin(at: s) }
+    }
+
     func resetProgress() {
         counted.removeAll()
+        began = 0
         // (On a copy, set once: each change to the published list copies it, seconds for al-Baqara.)
         var w = words
         for i in w.indices { w[i].state = .hidden; w[i].revealed = false; w[i].prior = false; w[i].wrong = false }
@@ -502,12 +510,15 @@ final class Session: ObservableObject {
         checkFinish()
     }
 
+    /// The word this reading began at, when not the top.
+    private var began = 0
+
     /// The reader began at word `p`, not at the top (a long surah, read from any ayah), with
     /// nothing read yet: the words before it stay hidden and aren't counted.
     func begin(at p: Int) {
         guard p > pos, p < words.count, errs == 0, rp == nil,
               words[..<p].allSatisfy({ $0.state == .hidden || $0.state == .shown && !$0.revealed }) else { return }
-        pos = p; freshPos = p; fresh = 0; consumed = 0
+        pos = p; began = p; freshPos = p; fresh = 0; consumed = 0
         message = "بدأتَ من هنا"
         logEvent("بدء القراءة من «\(words[p].txt)» (\(p))")
     }

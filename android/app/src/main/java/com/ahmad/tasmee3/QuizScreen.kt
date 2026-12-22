@@ -83,7 +83,12 @@ fun QuizScreen(model: AppModel, q: QuizModel) {
 private fun Setup(model: AppModel, q: QuizModel) {
     var picking by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
-        ScreenTitle(if (q.quran) "اختبرني · القرآن الكريم" else "اختبرني") { model.close() }
+        ScreenTitle("اختبرني") { model.close() }
+        // What to be tested in, said and changed here: it opened on the tab it was pressed from, which nobody could guess.
+        val parts = listOfNotNull("texts" to "النصوص", ("quran" to QURAN).takeIf { model.sections.any { it.name == QURAN } }, ("hadith" to "الروايات").takeIf { !model.off("hadith") })
+        if (!q.fromText && parts.size > 1) Box(Modifier.padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 8.dp)) {
+            Segments(parts, if (q.hadith != null) "hadith" else if (q.quran) "quran" else "texts") { model.quizPart(it) }
+        }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(20.dp)) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Theme.tealCard).ornament().padding(18.dp), Arrangement.spacedBy(6.dp)) {
                 Text("كيف يعمل؟", color = Theme.onTealSoft, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)

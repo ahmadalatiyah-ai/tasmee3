@@ -16,7 +16,8 @@ class HaqibaTest {
         assertTrue(all.size > 210)
         assertEquals(setOf("أدعية المعصومين", "زيارات المعصومين", "الصلوات على المعصومين عليهم السلام", "العوذات", "زيارات المراقد",
             "قصار الأدعية", "الأحراز", "الرثاء والشعر", "الشعر الشعبي", "المناجاة"), all.map { it.cat }.toSet())
-        assertTrue(all.flatMap { it.lines }.all { AR.wordCount(it) in 1..30 })
+        // («(..)»: half a verse the diwan itself leaves out.)
+        assertTrue(all.flatMap { it.lines }.all { AR.wordCount(it) in 1..30 || it == "(..)" })
         assertTrue(all.flatMap { it.lines }.none { l -> l.split(" ").any { it == "و" || it == "وَ" } })
         assertTrue(all.all { t -> t.notes == null || t.notes!!.size == t.lines.size })
         assertTrue(all.any { it.notes != null })
