@@ -141,6 +141,7 @@ final class ArabicEar {
                 #endif
                 if let e = self.second { e.hear(s); self.flushLog(e.log) }
                 guard let f = self.feed else { return }
+                TestRecording.shared.letters(s)
                 f.hear(s)
                 self.flushLog(f)
             }

@@ -16,6 +16,8 @@ final class TestRecording {
     private var name = ""
     private var info: [String: Any] = [:]
     private var seconds = 0.0
+    private var began = Date()
+    private var stream: [[Any]] = []
 
     static var dir: URL {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -38,7 +40,7 @@ final class TestRecording {
         let w = try? AVAudioFile(forWriting: TestRecording.dir.appendingPathComponent(n + ".caf"), settings: settings,
                                  commonFormat: format.commonFormat, interleaved: format.isInterleaved)
         lock.lock()
-        file = w; name = n; seconds = 0
+        file = w; name = n; seconds = 0; began = Date(); stream = []
         lock.unlock()
         info = ["title": item?.title ?? "", "cat": item?.cat ?? "", "quran": s.quran, "strict": s.strict,
                 "engine": tilawa ? (!s.quran && ArabicEar.enabled ? "arabic-ear" : "tilawa") : "apple", "startWord": s.pos, "started": n,
@@ -55,6 +57,12 @@ final class TestRecording {
         seconds += Double(b.frameLength) / b.format.sampleRate
     }
 
+    /// The letters the Arabic model wrote, with when (seconds from the start): what `tools/phoneme-replay` reads.
+    func letters(_ s: String) {
+        lock.lock(); defer { lock.unlock() }
+        if file != nil { stream.append([(Date().timeIntervalSince(began) * 100).rounded() / 100, s]) }
+    }
+
     /// The microphone closed: the file is finished, and what the app marked is written beside it.
     func end(_ s: Session) {
         lock.lock()
@@ -64,6 +72,7 @@ final class TestRecording {
         guard had else { return }
         var i = info
         i["seconds"] = secs
+        lock.lock(); i["stream"] = stream; stream = []; lock.unlock()
         i["endWord"] = s.pos
         i["marked"] = s.words.map { w -> String in
             switch w.state {
