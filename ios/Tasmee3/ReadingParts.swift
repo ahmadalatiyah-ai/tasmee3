@@ -57,10 +57,11 @@ struct FlowLayout: Layout {
     }
 }
 
-/// Frame of the cursor word, in the scroll view's visible coordinate space.
+/// Which word is the cursor, and its frame in the scroll view's visible coordinate space.
+struct CursorFrame: Equatable { let word: Int; let rect: CGRect }
 struct CursorFrameKey: PreferenceKey {
-    static var defaultValue: CGRect? = nil
-    static func reduce(value: inout CGRect?, nextValue: () -> CGRect?) {
+    static var defaultValue: CursorFrame? = nil
+    static func reduce(value: inout CursorFrame?, nextValue: () -> CursorFrame?) {
         if let n = nextValue() { value = n }
     }
 }
@@ -80,7 +81,7 @@ struct SegTopKey: PreferenceKey {
 
 /// Plain holder so frame updates while scrolling don't re-render the whole text.
 final class ScrollTracker {
-    var cursorFrame: CGRect?
+    var cursorFrame: CursorFrame?
     var segTops: [Int: CGFloat] = [:]
     /// A mushaf line's width at size 100, by row and font.
     var lineWidths: [String: CGFloat] = [:]

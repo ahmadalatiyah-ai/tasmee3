@@ -243,23 +243,6 @@ struct ContentView: View {
             .padding(.horizontal, 20)
             .padding(.top, 6)
 
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundColor(Theme.sub)
-                TextField("", text: $query, prompt: Text(inQuran ? "ابحث عن سورة أو جزء" : "ابحث عن دعاء أو زيارة").foregroundColor(Theme.faint))
-                    .foregroundColor(Theme.ink)
-                if !query.isEmpty {
-                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundColor(Theme.sub) }
-                        .accessibilityLabel("مسح البحث")
-                }
-            }
-            .padding(.horizontal, 14)
-            .frame(height: 48)
-            .glass(RoundedRectangle(cornerRadius: 24))
-            .padding(.horizontal, 20)
-            .padding(.top, 12)
-            if inQuran { quranModes.padding(.top, 12) } else { catTabs.tourTarget("chips") }
-            if !searching, let s = section, s.subs.count > 1 { subTabs(s) }
-
             let rows = folding(shown)
             let firstText = rows.first { if case .text = $0.row { return true }; return false }?.id
             ScrollView {
@@ -313,6 +296,34 @@ struct ContentView: View {
             }
             // Another category starts from its top.
             .id(cat + "·" + (sub ?? "") + (byJuz ? "·ج" : ""))
+            .safeAreaInset(edge: .top, spacing: 0) { topBars }
+        }
+    }
+
+    /// The search and the sections: glass bars like the one at the bottom, floating over the list, which passes under them.
+    private var topBars: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundColor(Theme.sub)
+                TextField("", text: $query, prompt: Text(inQuran ? "ابحث عن سورة أو جزء" : "ابحث عن دعاء أو زيارة").foregroundColor(Theme.sub))
+                    .startsRight()
+                    .foregroundColor(Theme.ink)
+                if !query.isEmpty {
+                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundColor(Theme.sub) }
+                        .accessibilityLabel("مسح البحث")
+                }
+            }
+            .padding(.horizontal, 16)
+            .frame(height: 48)
+            .glass(Capsule())
+            .padding(.horizontal, 12)
+            if inQuran { quranModes } else { catTabs.tourTarget("chips") }
+            if !searching, let s = section, s.subs.count > 1 { subTabs(s) }
+        }
+        .padding(.top, 10).padding(.bottom, 12)
+        // The list fades out under the title instead of being cut there.
+        .background(alignment: .top) {
+            LinearGradient(colors: [Theme.bg, Theme.bg.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 22).allowsHitTesting(false)
         }
     }
 
@@ -407,55 +418,45 @@ struct ContentView: View {
 
     private var catTabs: some View {
         ScrollViewReader { bar in
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            glassTabs {
                 ForEach(cats, id: \.self) { c in
-                    Button { cat = c } label: {
-                        HStack(spacing: 5) {
-                            if c == "المفضلة" { Image(systemName: "star.fill").font(.system(size: 12)) }
-                            TitleText(c, 14, ui: .semibold)
-                        }
-                            .foregroundColor(cat == c ? Theme.bg : Theme.soft)
-                            .padding(.horizontal, 15)
-                            .frame(height: 38)
-                            .background(
-                                RoundedRectangle(cornerRadius: 19)
-                                    .fill(cat == c ? Theme.ink : Theme.card)
-                                    .overlay(RoundedRectangle(cornerRadius: 19).stroke(cat == c ? Color.clear : Theme.line))
-                            )
+                    glassTab(on: cat == c, mark: "cat", height: 40) { cat = c } label: {
+                        if c == "المفضلة" { Image(systemName: "star.fill").font(.system(size: 12)) }
+                        TitleText(c, 14, ui: .semibold)
                     }
-                    .accessibilityAddTraits(cat == c ? .isSelected : [])
                 }
             }
-            .padding(.horizontal, 20)
+            .onChange(of: cat) { c in sub = nil; withAnimation { bar.scrollTo(c) } }
         }
-        .onChange(of: cat) { c in sub = nil; withAnimation { bar.scrollTo(c) } }
-        }
-        .padding(.vertical, 12)
     }
 
     /// The sub-sections of a section, smaller than the sections above them.
     private func subTabs(_ s: Sections.Section) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach([nil] + s.subs.map { Optional($0.name) }, id: \.self) { n in
-                    let on = sub == n
-                    Button { sub = n } label: {
-                        Text(n ?? "الكل")
-                            .font(.system(size: 13.5, weight: .semibold))
-                            .foregroundColor(on ? Theme.teal : Theme.sub)
-                            .padding(.horizontal, 12)
-                            .frame(height: 32)
-                            .background(RoundedRectangle(cornerRadius: 16).fill(on ? Theme.tealBg : Color.clear))
-                            .contentShape(Rectangle())
-                    }
-                    .accessibilityAddTraits(on ? .isSelected : [])
-                }
+        glassTabs {
+            ForEach([nil] + s.subs.map { Optional($0.name) }, id: \.self) { n in
+                glassTab(on: sub == n, mark: "sub", height: 32) { sub = n } label: { Text(n ?? "الكل").font(.system(size: 13.5, weight: .semibold)) }
             }
-            .padding(.horizontal, 20)
         }
-        .padding(.top, -4)
-        .padding(.bottom, 8)
+    }
+
+    /// One glass bar holding a row of buttons, which slides under the finger when it is longer than the screen.
+    private func glassTabs<C: View>(@ViewBuilder _ tabs: () -> C) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 2) { tabs() }.padding(5) }
+            .clipShape(Capsule())
+            .glass(Capsule())
+            .padding(.horizontal, 12)
+    }
+
+    private func glassTab<L: View>(on: Bool, mark: String, height: CGFloat, action: @escaping () -> Void, @ViewBuilder label: () -> L) -> some View {
+        Button { withAnimation(.spring(response: 0.36, dampingFraction: 0.8)) { action() } } label: {
+            HStack(spacing: 5) { label() }
+                .foregroundColor(on ? Theme.teal : Theme.soft)
+                .padding(.horizontal, 15)
+                .frame(height: height)
+                .background { if on { Capsule().fill(Theme.teal.opacity(0.14)).matchedGeometryEffect(id: mark, in: tabMark) } }
+                .contentShape(Capsule())
+        }
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private func heading(_ h: String, small: Bool) -> some View {
@@ -588,16 +589,15 @@ struct ContentView: View {
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundColor(byJuz == juz ? Theme.bg : Theme.soft)
                         .frame(maxWidth: .infinity, minHeight: 34)
-                        .background(RoundedRectangle(cornerRadius: 10).fill(byJuz == juz ? Theme.teal : Color.clear))
+                        .background(Capsule().fill(byJuz == juz ? Theme.teal : Color.clear))
                         .contentShape(Rectangle())
                 }
                 .accessibilityAddTraits(byJuz == juz ? .isSelected : [])
             }
         }
-        .padding(3)
-        .background(RoundedRectangle(cornerRadius: 13).fill(Theme.card))
-        .padding(.horizontal, 20)
-        .padding(.bottom, 10)
+        .padding(5)
+        .glass(Capsule())
+        .padding(.horizontal, 12)
     }
 
     private func row(_ t: TextItem) -> some View {

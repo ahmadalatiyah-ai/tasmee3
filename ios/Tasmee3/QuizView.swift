@@ -798,7 +798,7 @@ private struct TextPicker: View {
         VStack(spacing: 12) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundColor(Theme.sub)
-                TextField("", text: $query, prompt: Text("ابحث عن نص").foregroundColor(Theme.faint))
+                TextField("", text: $query, prompt: Text("ابحث عن نص").foregroundColor(Theme.faint)).startsRight()
             }
             .padding(.horizontal, 14).frame(height: 48)
             .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
@@ -889,7 +889,7 @@ private struct SurahPicker: View {
             .padding(.horizontal, 20).padding(.top, 18)
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundColor(Theme.sub)
-                TextField("", text: $query, prompt: Text("ابحث عن سورة أو جزء").foregroundColor(Theme.faint))
+                TextField("", text: $query, prompt: Text("ابحث عن سورة أو جزء").foregroundColor(Theme.faint)).startsRight()
             }
             .padding(.horizontal, 14).frame(height: 48)
             .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
