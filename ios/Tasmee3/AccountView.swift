@@ -49,7 +49,7 @@ struct AccountView: View {
     }
 
     @ViewBuilder private var form: some View {
-        Text("الحساب اختياري. يحفظ موضع قراءتك والكلمات التي أخطأت فيها والنصوص التي أضفتها، لتجدها على كل أجهزتك. ويرى مدير التطبيق بريدك وتاريخ آخر استخدام لك.")
+        Text("الحساب اختياري. يحفظ تقدّمك ومفضلتك والكلمات التي أخطأت فيها والنصوص التي أضفتها، لتجدها على كل أجهزتك. ويرى مدير التطبيق بريدك وتاريخ آخر استخدام لك.")
             .font(.ui(14.5)).foregroundColor(Theme.soft).lineSpacing(3)
         button("المتابعة بحساب Google", filled: true) { if try await account.signInWithGoogle() { done() } }
         HStack(spacing: 12) {

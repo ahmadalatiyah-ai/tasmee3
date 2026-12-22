@@ -1,5 +1,7 @@
 package com.ahmad.tasmee3
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -282,7 +284,12 @@ private fun Settings(model: AppModel, onSources: () -> Unit) {
                     Help("النطاق والمراجعة", "من «النطاق» يمكنك تسميع مقاطع محددة فقط. وبعد الانتهاء، يعيد لك «راجع الأخطاء» المقاطع التي أخطأت فيها.")
                 }
             }
-            Card { LinkRow("المصادر", Theme.ink, onSources) }
+            Card {
+                LinkRow("المصادر", Theme.ink, onSources)
+                HairLine()
+                val context = LocalContext.current
+                LinkRow("سياسة الخصوصية", Theme.ink) { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://ahmadalatiyah-ai.github.io/tasmee3/privacy/"))) } }
+            }
         }
     }
 }

@@ -111,7 +111,7 @@ fun AccountScreen(model: AppModel) {
                 Text("عند تسجيل الخروج يبقى تقدّمك على هذا الجهاز.", color = Theme.sub, fontSize = 12.5.sp)
                 Link("حذف الحساب", Theme.red) { if (!busy) deleting = true }
             } else {
-                Text("الحساب اختياري. يحفظ موضع قراءتك والكلمات التي أخطأت فيها والنصوص التي أضفتها، لتجدها على كل أجهزتك. ويرى مدير التطبيق بريدك وتاريخ آخر استخدام لك.",
+                Text("الحساب اختياري. يحفظ تقدّمك ومفضلتك والكلمات التي أخطأت فيها والنصوص التي أضفتها، لتجدها على كل أجهزتك. ويرى مدير التطبيق بريدك وتاريخ آخر استخدام لك.",
                     color = Theme.soft, fontSize = 14.5.sp, lineHeight = 23.sp)
                 BigButton("المتابعة بحساب Google", Look.FILLED, Modifier.fillMaxWidth(), !busy) { run { if (activity != null && account.signInWithGoogle(activity)) password = "" } }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {

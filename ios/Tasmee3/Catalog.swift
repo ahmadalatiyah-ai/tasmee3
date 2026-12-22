@@ -182,14 +182,17 @@ enum Catalog {
         guard let new = try? JSONDecoder().decode(Published.self, from: Data(json.utf8)), !new.items.isEmpty, new.v != have?.v else { return false }
         var bodies: [String: [String]] = [:]
         for lines in (shipped() ?? []).map(\.lines) + (have?.items ?? []).map(\.lines) { bodies[hash(lines.joined(separator: "\n"))] = lines }
-        var items: [Entry] = []
-        for i in new.items {
-            if bodies[i.hash] == nil {
-                guard let t = await Cloud.text("bodies/\(i.hash)", "text"), hash(t) == i.hash else { checked = nil; return false }
-                bodies[i.hash] = t.components(separatedBy: "\n")
-            }
-            items.append(Entry(cat: i.cat, title: i.title, lines: bodies[i.hash] ?? [], old: i.old ?? []))
+        // What the phone lacks is asked for together (URLSession keeps to six at a time), not one after another.
+        let missing = Set(new.items.map(\.hash)).subtracting(bodies.keys)
+        let came = await withTaskGroup(of: (String, String?).self) { g in
+            for h in missing { g.addTask { (h, await Cloud.text("bodies/\(h)", "text")) } }
+            var out: [String: [String]] = [:]
+            for await (h, t) in g { if let t, hash(t) == h { out[h] = t.components(separatedBy: "\n") } }
+            return out
         }
+        guard came.count == missing.count else { checked = nil; return false }
+        bodies.merge(came) { a, _ in a }
+        let items = new.items.map { Entry(cat: $0.cat, title: $0.title, lines: bodies[$0.hash] ?? [], old: $0.old ?? []) }
         guard let f = file, let d = try? JSONEncoder().encode(Saved(v: new.v, items: items)) else { return false }
         return (try? d.write(to: f, options: .atomic)) != nil
     }

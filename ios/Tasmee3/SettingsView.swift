@@ -312,7 +312,11 @@ struct SettingsView: View {
                         .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
                     }
 
-                    Button { sources = true } label: { linkRow("المصادر", "books.vertical") }
+                    VStack(spacing: 0) {
+                        Button { sources = true } label: { linkRow("المصادر", "books.vertical") }
+                        divider
+                        Link(destination: URL(string: "https://ahmadalatiyah-ai.github.io/tasmee3/privacy/")!) { linkRow("سياسة الخصوصية", "hand.raised") }
+                    }
                         .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
                 }
                 .padding(20)
