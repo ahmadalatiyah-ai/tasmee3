@@ -1,5 +1,21 @@
 package com.ahmad.tasmee3
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.Spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -126,35 +142,60 @@ fun Tick(on: Boolean) {
     }
 }
 
-/** One choice of a few, side by side. */
+/** The ground of every bar in the app: the same as the bottom bar's, floating over what is under it. */
 @Composable
-fun <T> Segments(options: List<Pair<T, String>>, value: T, onPick: (T) -> Unit) {
-    Row(Modifier.fillMaxWidth().background(Theme.card, RoundedCornerShape(16.dp)).padding(6.dp), Arrangement.spacedBy(6.dp)) {
-        for ((v, label) in options) {
-            val on = v == value
-            Box(
-                Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(11.dp)).background(if (on) Theme.ink else Color.Transparent)
-                    .clickable(role = Role.RadioButton) { onPick(v) }.semantics { selected = on },
-                Alignment.Center,
-            ) { Text(label, color = if (on) Theme.bg else Theme.soft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+fun FloatingBar(modifier: Modifier = Modifier, flat: Boolean = false, content: @Composable () -> Unit) =
+    Surface(modifier, shape = CircleShape, color = if (flat) Theme.bg else Theme.card.copy(alpha = 0.96f),
+        shadowElevation = if (flat) 0.dp else 6.dp, border = BorderStroke(1.dp, Theme.line), content = content)
+
+/** One choice of a few, side by side, its mark sliding to what is chosen. [flat]: inside a card. */
+@Composable
+fun <T> Segments(options: List<Pair<T, String>>, value: T, flat: Boolean = false, onPick: (T) -> Unit) {
+    FloatingBar(Modifier.fillMaxWidth(), flat) {
+        BoxWithConstraints(Modifier.padding(5.dp)) {
+            val w = maxWidth / options.size
+            val at = options.indexOfFirst { it.first == value }
+            val x by animateDpAsState(w * maxOf(at, 0), spring(0.8f, Spring.StiffnessMediumLow), label = "segment")
+            if (at >= 0) Box(Modifier.offset(x = x).width(w).height(40.dp).background(Theme.tealBg, CircleShape))
+            Row {
+                for ((v, label) in options) {
+                    val on = v == value
+                    Box(
+                        Modifier.weight(1f).height(40.dp).clip(CircleShape).clickable(role = Role.RadioButton) { onPick(v) }.semantics { selected = on },
+                        Alignment.Center,
+                    ) { Text(label, color = if (on) Theme.teal else Theme.soft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+                }
+            }
         }
     }
 }
 
 @Composable
 fun SearchField(query: String, hint: String, modifier: Modifier = Modifier, onChange: (String) -> Unit) {
-    Row(
-        modifier.fillMaxWidth().height(48.dp).background(Theme.card, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp),
-        Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Filled.Search, null, tint = Theme.sub, modifier = Modifier.size(20.dp))
-        Box(Modifier.weight(1f)) {
-            if (query.isEmpty()) Text(hint, color = Theme.faint, fontSize = 16.sp)
-            BasicTextField(query, onChange, Modifier.fillMaxWidth(), singleLine = true,
-                textStyle = TextStyle(color = Theme.ink, fontSize = 16.sp), cursorBrush = SolidColor(Theme.teal))
+    FloatingBar(modifier.fillMaxWidth()) {
+        Row(Modifier.height(48.dp).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Icon(Icons.Filled.Search, null, tint = Theme.sub, modifier = Modifier.size(20.dp))
+            Box(Modifier.weight(1f)) {
+                if (query.isEmpty()) Text(hint, color = Theme.sub, fontSize = 16.sp)
+                BasicTextField(query, onChange, Modifier.fillMaxWidth(), singleLine = true,
+                    textStyle = TextStyle(color = Theme.ink, fontSize = 16.sp), cursorBrush = SolidColor(Theme.teal))
+            }
+            if (query.isNotEmpty()) Icon(Icons.Filled.Close, "مسح البحث", tint = Theme.sub,
+                modifier = Modifier.clip(CircleShape).clickable { onChange("") }.padding(8.dp).size(18.dp))
         }
-        if (query.isNotEmpty()) Icon(Icons.Filled.Close, "مسح البحث", tint = Theme.sub,
-            modifier = Modifier.clip(CircleShape).clickable { onChange("") }.padding(8.dp).size(18.dp))
+    }
+}
+
+/** A list with bars floating over its top: it begins under them, and passes under them as it goes. [list] is given the room to leave. */
+@Composable
+fun UnderBars(modifier: Modifier, bars: @Composable ColumnScope.() -> Unit, list: @Composable (Dp) -> Unit) {
+    var room by remember { mutableIntStateOf(0) }
+    Box(modifier) {
+        list(with(LocalDensity.current) { room.toDp() })
+        // (The list fades out under the title instead of being cut there.)
+        Box(Modifier.fillMaxWidth().height(22.dp).background(Brush.verticalGradient(listOf(Theme.bg, Theme.bg.copy(alpha = 0f)))))
+        Column(Modifier.fillMaxWidth().onSizeChanged { room = it.height }.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 10.dp),
+            Arrangement.spacedBy(8.dp), content = bars)
     }
 }
 

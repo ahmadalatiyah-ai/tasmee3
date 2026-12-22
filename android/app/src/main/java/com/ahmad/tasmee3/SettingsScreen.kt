@@ -116,12 +116,12 @@ fun SettingsScreen(model: AppModel) {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
                         Text("النص عند فتحه", color = Theme.ink, fontSize = 15.sp)
                         Text("«تلقائي»: ظاهر حتى تحفظه، ومخفي بعد أن تبدأ تسميعه", color = Theme.sub, fontSize = 12.sp)
-                        Segments(listOf("auto" to "تلقائي", "shown" to "ظاهر", "hidden" to "مخفي"), set.openShown) { set.openShown = it }
+                        Segments(listOf("auto" to "تلقائي", "shown" to "ظاهر", "hidden" to "مخفي"), set.openShown, flat = true) { set.openShown = it }
                     }
                     HairLine()
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
                         Text("خط الأدعية والزيارات", color = Theme.ink, fontSize = 15.sp)
-                        Segments(listOf("amiri" to "أميري", "scheherazade" to "شهرزاد"), set.textFont) { set.textFont = it; Theme.textFont = it }
+                        Segments(listOf("amiri" to "أميري", "scheherazade" to "شهرزاد"), set.textFont, flat = true) { set.textFont = it; Theme.textFont = it }
                     }
                     HairLine()
                     val app = LocalContext.current
@@ -188,6 +188,33 @@ fun SettingsScreen(model: AppModel) {
                     color = Theme.sub, fontSize = 12.5.sp)
                 Segments(listOf("auto" to "تلقائي", "-1" to "يوم قبله", "0" to "أم القرى", "1" to "يوم بعده"), set.hijriMode) { set.hijriMode = it }
             }
+            Section("متقدم") {
+                Card {
+                    ToggleRow("تزويد الجهاز بالنص المتوقع", "يساعد في التعرّف على الكلمات النادرة", set.useHints) { set.useHints = it }
+                    HairLine()
+                    ToggleRow("التعرّف من دون إنترنت", "إذا كانت العربية محمّلة على الجهاز، ودقته أقل غالباً", set.offline) { set.offline = it }
+                    HairLine()
+                    ToggleRow("تجاوز الكلمات غير المسموعة تلقائياً", null, set.autoSkip, enabled = !set.strict) { set.autoSkip = it }
+                    HairLine()
+                    ToggleRow("التسميع الدقيق", "لا يتجاوز كلمة تركتها أو قرأتها خطأ، ويتوقف عندها حتى تقرأها أو تكشفها. يتسامح فقط مع أخطاء السماع", set.strict) { set.strict = it }
+                    HairLine()
+                    Row(Modifier.fillMaxWidth().clickable(enabled = learned > 0) { forgetting = true }
+                        .padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 54.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("ما تعلّمه التطبيق من صوتك", fontSize = 15.sp)
+                            Text(if (learned == 0) "حين تضغط «قرأتها صحيحة» على كلمة، يتذكر ما سمعه منك فلا يعدّه خطأً مرة أخرى"
+                                 else "${arNum(learned)} كلمة. اضغط لينساها", color = Theme.sub, fontSize = 12.5.sp, lineHeight = 18.sp)
+                        }
+                    }
+                    HairLine()
+                    val log = model.live.now.log
+                    Row(Modifier.fillMaxWidth().clickable { clipboard.setText(AnnotatedString(log.joinToString("\n"))); copied = true }
+                        .padding(horizontal = 16.dp).heightIn(min = 54.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (copied) "نُسخ السجل ✓" else "نسخ سجل الجلسة", Modifier.weight(1f), fontSize = 15.sp)
+                        Text("${arNum(log.size)} حدث", color = Theme.sub, fontSize = 12.5.sp)
+                    }
+                }
+            }
             if (!model.off("reports")) Section("تواصل معنا") {
                 Card {
                     LinkRow("اقتراح أو مشكلة أو شكوى", Theme.ink) { suggesting = true }
@@ -229,33 +256,6 @@ fun SettingsScreen(model: AppModel) {
                     Help("ما هو «اختبرني»؟", "تظهر لك بداية مقطع من موضع عشوائي، وتكمله أنت من حفظك. كل كلمة تكشفها تُحسب خطأً، وفي النهاية ترى نتيجتك وتعيد الأسئلة التي أخطأت فيها.")
                     HairLine()
                     Help("النطاق والمراجعة", "من «النطاق» يمكنك تسميع مقاطع محددة فقط. وبعد الانتهاء، يعيد لك «راجع الأخطاء» المقاطع التي أخطأت فيها.")
-                }
-            }
-            Section("متقدم") {
-                Card {
-                    ToggleRow("تزويد الجهاز بالنص المتوقع", "يساعد في التعرّف على الكلمات النادرة", set.useHints) { set.useHints = it }
-                    HairLine()
-                    ToggleRow("التعرّف من دون إنترنت", "إذا كانت العربية محمّلة على الجهاز، ودقته أقل غالباً", set.offline) { set.offline = it }
-                    HairLine()
-                    ToggleRow("تجاوز الكلمات غير المسموعة تلقائياً", null, set.autoSkip, enabled = !set.strict) { set.autoSkip = it }
-                    HairLine()
-                    ToggleRow("التسميع الدقيق", "لا يتجاوز كلمة تركتها أو قرأتها خطأ، ويتوقف عندها حتى تقرأها أو تكشفها. يتسامح فقط مع أخطاء السماع", set.strict) { set.strict = it }
-                    HairLine()
-                    Row(Modifier.fillMaxWidth().clickable(enabled = learned > 0) { forgetting = true }
-                        .padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 54.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("ما تعلّمه التطبيق من صوتك", fontSize = 15.sp)
-                            Text(if (learned == 0) "حين تضغط «قرأتها صحيحة» على كلمة، يتذكر ما سمعه منك فلا يعدّه خطأً مرة أخرى"
-                                 else "${arNum(learned)} كلمة. اضغط لينساها", color = Theme.sub, fontSize = 12.5.sp, lineHeight = 18.sp)
-                        }
-                    }
-                    HairLine()
-                    val log = model.live.now.log
-                    Row(Modifier.fillMaxWidth().clickable { clipboard.setText(AnnotatedString(log.joinToString("\n"))); copied = true }
-                        .padding(horizontal = 16.dp).heightIn(min = 54.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (copied) "نُسخ السجل ✓" else "نسخ سجل الجلسة", Modifier.weight(1f), fontSize = 15.sp)
-                        Text("${arNum(log.size)} حدث", color = Theme.sub, fontSize = 12.5.sp)
-                    }
                 }
             }
         }

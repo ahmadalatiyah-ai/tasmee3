@@ -342,24 +342,27 @@ struct ReadingView: View {
                 TitleText(item.title, 18, ui: .bold)
                     .padding(.horizontal, 16).frame(height: 44).glass(Capsule())
                 Spacer(minLength: 0)
-                if hadith == nil, item.marks != nil, Mushaf.ready {
-                    Button { change { paged.toggle() } } label: {
-                        Image(systemName: paged ? "book.fill" : "book")
-                            .font(.system(size: 16, weight: .semibold)).foregroundColor(paged ? Theme.teal : Theme.soft)
-                            .frame(width: 44, height: 44).glass(Circle())
+                HStack(spacing: 10) {
+                    if hadith == nil, item.marks != nil, Mushaf.ready {
+                        Button { change { paged.toggle() } } label: {
+                            Image(systemName: paged ? "book.fill" : "book")
+                                .font(.system(size: 16, weight: .semibold)).foregroundColor(paged ? Theme.teal : Theme.soft)
+                                .frame(width: 44, height: 44).glass(Circle())
+                        }
+                        .accessibilityLabel(paged ? "اعرض الآيات متتابعة" : "اعرض صفحات المصحف")
                     }
-                    .accessibilityLabel(paged ? "اعرض الآيات متتابعة" : "اعرض صفحات المصحف")
-                }
-                if hadith == nil, !asPages, !isPoem {
-                    Button {
-                        change { joined.toggle() }
-                    } label: {
-                        Image(systemName: joined ? "text.justify.right" : "list.bullet")
-                            .font(.system(size: 16, weight: .semibold)).foregroundColor(joined ? Theme.teal : Theme.soft)
-                            .frame(width: 44, height: 44).glass(Circle())
+                    if hadith == nil, !asPages, !isPoem {
+                        Button {
+                            change { joined.toggle() }
+                        } label: {
+                            Image(systemName: joined ? "text.justify.right" : "list.bullet")
+                                .font(.system(size: 16, weight: .semibold)).foregroundColor(joined ? Theme.teal : Theme.soft)
+                                .frame(width: 44, height: 44).glass(Circle())
+                        }
+                        .accessibilityLabel(joined ? "اعرض كل مقطع وحده" : "اجعل الأسطر متصلة")
                     }
-                    .accessibilityLabel(joined ? "اعرض كل مقطع وحده" : "اجعل الأسطر متصلة")
                 }
+                .tourTarget("view")
                 Menu {
                     Button { showResult = true } label: { Label("مراجعة القراءة", systemImage: "checklist") }
                     if let h = hadith {
@@ -374,6 +377,7 @@ struct ReadingView: View {
                         .frame(width: 44, height: 44).glass(Circle())
                 }
                 .accessibilityLabel("خيارات")
+                .tourTarget("menu")
             }
             GeometryReader { g in
                 ZStack(alignment: .leading) {
@@ -1032,9 +1036,10 @@ struct ReadingView: View {
                 HStack(spacing: 0) {
                     barButton("إعادة", icon: "arrow.counterclockwise") {
                         speech.stop()
-                        session.resetProgress()
+                        session.restart()
                         if segs == nil, hadith == nil { Progress.clear(item.title) }
                     }
+                    .tourTarget("again")
                     barButton(peek ? "إخفاء الكل" : "إظهار الكل", icon: peek ? "eye.slash" : "eye", on: peek) {
                         withAnimation(.easeInOut(duration: 0.2)) { peek.toggle() }
                     }

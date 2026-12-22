@@ -1,5 +1,6 @@
 package com.ahmad.tasmee3
 
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
@@ -172,13 +173,14 @@ private fun HadithList(model: AppModel, modifier: Modifier, planned: List<Hadith
     var doors by remember { mutableStateOf(false) }
     val shown = when (cat) { ALL -> all; PLAN -> planned; LEARNT -> known; else -> all.filter { it.cat == cat } }
         .filter { query.isEmpty() || query in AR.stripDiacritics("${it.title} ${it.by} ${it.text} ${it.src}") }
-    Column(modifier) {
-        SearchField(model.hadithQuery, "ابحث في الروايات", Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp)) { model.hadithQuery = it }
+    if (doors) DoorsSheet(model, all, cat) { doors = false }
+    UnderBars(modifier, {
+        SearchField(model.hadithQuery, "ابحث في الروايات") { model.hadithQuery = it }
         Categories(cats, cat, tail = {
             Chip(if (inDoor) cat else "الأبواب", inDoor, icon = rememberVectorPainter(Icons.Filled.KeyboardArrowDown), iconAfter = true) { doors = true }
         }) { model.pickHadith(it) }
-        if (doors) DoorsSheet(model, all, cat) { doors = false }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), model.hadithList, PaddingValues(start = 20.dp, end = 20.dp, bottom = 130.dp),
+    }) { room ->
+        LazyColumn(Modifier.fillMaxSize(), model.hadithList, PaddingValues(start = 20.dp, end = 20.dp, top = room, bottom = 130.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (cat == ALL && query.isEmpty()) {
                 item("top") { TopCard(model.hadiths.top, plan != null, planned.size - left.size, planned.size, onPlan) }

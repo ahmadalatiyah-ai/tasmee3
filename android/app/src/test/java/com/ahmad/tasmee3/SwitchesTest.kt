@@ -132,6 +132,10 @@ class SwitchesTest {
         org.junit.Assert.assertEquals("نص", d.day(100)!!.hadith!!.second)
         org.junit.Assert.assertNull(d.day(101)!!.hadith)
         org.junit.Assert.assertNull(d.day(102))
+        // An occasion is on from maghrib of its eve to its own maghrib.
+        val o = w.parse(com.ahmad.tasmee3.core.WidgetData(100, listOf(com.ahmad.tasmee3.core.WidgetData.Day("الأحد", emptyList(), null, "٢ جمادى الآخرة", null, 1000),
+            com.ahmad.tasmee3.core.WidgetData.Day("الاثنين", emptyList(), null, "٣ جمادى الآخرة", "شهادة" to false, 2000), com.ahmad.tasmee3.core.WidgetData.Day("الثلاثاء", emptyList(), null, "٤ جمادى الآخرة", null, 3000)), null, 0, 0, 0).json())!!
+        org.junit.Assert.assertEquals(listOf(null, "شهادة" to false, "شهادة" to false, null), listOf(o.occasion(100, 999), o.occasion(100, 1000), o.occasion(101, 1999), o.occasion(101, 2000)))
         org.junit.Assert.assertEquals(listOf(5, 9, 2, 40), listOf(d.last!!.pos, d.last!!.total, d.streak, d.words))
         org.junit.Assert.assertNull(w.parse("x"))
     }

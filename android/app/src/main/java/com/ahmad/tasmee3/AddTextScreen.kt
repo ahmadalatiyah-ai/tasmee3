@@ -49,9 +49,9 @@ fun AddTextScreen(model: AppModel) {
                 if (taken) Text("يوجد نص بهذا العنوان، اختر عنواناً آخر", color = Theme.red, fontSize = 12.5.sp)
             }
             Section("التصنيف") {
-                Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+                FloatingBar { Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(5.dp), Arrangement.spacedBy(2.dp)) {
                     for (c in model.addCats) Chip(c, on = c == cat) { cat = c }
-                }
+                } }
             }
             Section("النص") {
                 Field(body, "الصق النص هنا. كل سطر مقطع، وإذا لصقته كتلة واحدة فسيُقسَّم تلقائياً عند الفواصل.", { body = it },

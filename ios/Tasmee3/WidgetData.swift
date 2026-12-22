@@ -5,8 +5,9 @@ import Foundation
 struct WidgetData: Codable {
     struct Row: Codable { var label, title: String }
     /// `hadith`: who said it as the label, its text as the title.
-    /// `hijri`: «١٢ رجب». `occasion`: its title, with `joy` false on a day of sorrow.
-    struct Day: Codable { var name: String; var rows: [Row]; var hadith: Row?; var hijri: String?; var occasion: String?; var joy: Bool? }
+    /// `hijri`: «١٢ رجب». `maghrib`: when the next day's occasion takes the place of this one's.
+    struct Day: Codable { var name: String; var rows: [Row]; var hadith: Row?; var hijri: String?; var occasion: Occasion?; var maghrib: Date? }
+    struct Occasion: Codable { var title: String; var joy: Bool }
     /// A line the reader has recited, to finish from memory: its opening words, and how many words are held back.
     struct Prompt: Codable { var title, lead: String; var rest: Int }
     struct Last: Codable { var title: String; var pos, total: Int }
@@ -42,6 +43,13 @@ struct WidgetData: Codable {
     func day(_ date: Date) -> Day? {
         let k = Self.dayNumber(date) - from
         return days.indices.contains(k) ? days[k] : nil
+    }
+
+    /// The occasion on at `date`: from maghrib of the eve to maghrib of its day.
+    func occasion(_ date: Date) -> Occasion? {
+        guard let d = day(date) else { return nil }
+        guard let m = d.maghrib, date >= m else { return d.occasion }
+        return day(date.addingTimeInterval(86400))?.occasion
     }
 
     /// Days in a row up to [date]; a day missed and it is none.

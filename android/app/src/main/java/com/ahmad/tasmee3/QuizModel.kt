@@ -30,6 +30,8 @@ class QuizModel(private val app: AppModel, text: TextItem?, range: IntRange?, va
 
     /** What this test may ask about. */
     val texts = app.texts.filter { (it.cat == QURAN) == quran }
+    /** Opened from a text being read: the test is about it. */
+    val fromText = text != null
     /** The text being read, when the test was opened from it. */
     val reading = text.takeIf { quran }
     /** Those that carry «تم» (of the Qur'an: surahs and ajza'). */

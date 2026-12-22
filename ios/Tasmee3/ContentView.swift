@@ -251,57 +251,60 @@ struct ContentView: View {
 
             let rows = folding(shown)
             let firstText = rows.first { if case .text = $0.row { return true }; return false }?.id
-            ScrollView {
-                VStack(spacing: 0) {
-                    if query.isEmpty, cat == "الكل", Config.newer.needed {
-                        UpdateCard(url: Config.newer.url).padding(.bottom, 12)
-                    }
-                    if query.isEmpty, cat == "الكل", let n = notice {
-                        NoticeCard(notice: n) { Config.close(n); withAnimation { notice = nil } }.padding(.bottom, 12)
-                    }
-                    if query.isEmpty, cat == "الكل", let o = occasion { OccasionCard(occasion: o).padding(.bottom, 12) }
-                    if let k = todayKind { todayCard(k).id(hijriMode).padding(.bottom, 12).tourTarget("today") }
-                    if query.isEmpty { continueCard.padding(.bottom, 12) }
-                    if cat == "نصوصي", query.isEmpty {
-                        VStack(alignment: .leading, spacing: 10) {
-                            if userTexts.isEmpty {
-                                Text("لم تضف نصاً بعد. أضف دعاءً أو نصاً تحفظه وسمّعه كغيره.")
-                                    .font(.system(size: 14.5)).lineSpacing(4).foregroundColor(Theme.sub)
+            // The bars stand on a container of its own: on the list itself they were made anew with it, and slid back to their start.
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        if query.isEmpty, cat == "الكل", Config.newer.needed {
+                            UpdateCard(url: Config.newer.url).padding(.bottom, 12)
+                        }
+                        if query.isEmpty, cat == "الكل", let n = notice {
+                            NoticeCard(notice: n) { Config.close(n); withAnimation { notice = nil } }.padding(.bottom, 12)
+                        }
+                        if query.isEmpty, cat == "الكل", let o = occasion { OccasionCard(occasion: o).padding(.bottom, 12) }
+                        if let k = todayKind { todayCard(k).id(hijriMode).padding(.bottom, 12).tourTarget("today") }
+                        if query.isEmpty { continueCard.padding(.bottom, 12) }
+                        if cat == "نصوصي", query.isEmpty {
+                            VStack(alignment: .leading, spacing: 10) {
+                                if userTexts.isEmpty {
+                                    Text("لم تضف نصاً بعد. أضف دعاءً أو نصاً تحفظه وسمّعه كغيره.")
+                                        .font(.system(size: 14.5)).lineSpacing(4).foregroundColor(Theme.sub)
+                                }
+                                Button { showAdd = true } label: {
+                                    Label("أضف نصاً", systemImage: "plus").font(.system(size: 15, weight: .bold))
+                                        .foregroundColor(Theme.bg).frame(maxWidth: .infinity, minHeight: 48)
+                                        .background(RoundedRectangle(cornerRadius: 14).fill(Theme.ink))
+                                }
+                                if !userTexts.isEmpty {
+                                    Text("اضغط مطوّلاً على نص لنقله إلى تصنيف آخر أو حذفه")
+                                        .font(.system(size: 12.5)).foregroundColor(Theme.sub)
+                                }
                             }
-                            Button { showAdd = true } label: {
-                                Label("أضف نصاً", systemImage: "plus").font(.system(size: 15, weight: .bold))
-                                    .foregroundColor(Theme.bg).frame(maxWidth: .infinity, minHeight: 48)
-                                    .background(RoundedRectangle(cornerRadius: 14).fill(Theme.ink))
-                            }
-                            if !userTexts.isEmpty {
-                                Text("اضغط مطوّلاً على نص لنقله إلى تصنيف آخر أو حذفه")
-                                    .font(.system(size: 12.5)).foregroundColor(Theme.sub)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 20).padding(.bottom, 8)
+                        }
+                        LazyVStack(spacing: 0) {
+                            // A heading can repeat («العامة» under the du'as and the ziyarat).
+                            ForEach(rows, id: \.id) { r in
+                                switch r.row {
+                                case .head(let h, let small): heading(h, small: small)
+                                case .group(let g): groupHeading(g, key: r.id)
+                                case .text(let t): row(t).tourTarget(r.id == firstText ? "row" : nil)
+                                }
                             }
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 20).padding(.bottom, 8)
-                    }
-                    LazyVStack(spacing: 0) {
-                        // A heading can repeat («العامة» under the du'as and the ziyarat).
-                        ForEach(rows, id: \.id) { r in
-                            switch r.row {
-                            case .head(let h, let small): heading(h, small: small)
-                            case .group(let g): groupHeading(g, key: r.id)
-                            case .text(let t): row(t).tourTarget(r.id == firstText ? "row" : nil)
-                            }
+                        .padding(.horizontal, 20)
+                        if rows.isEmpty, !(cat == "نصوصي" && query.isEmpty) {
+                            Text(cat == "المفضلة" && query.isEmpty ? "اضغط النجمة بجانب أي نص لتجده هنا" : "لا يوجد نص بهذا الاسم")
+                                .foregroundColor(Theme.sub).padding(.top, 40)
                         }
                     }
-                    .padding(.horizontal, 20)
-                    if rows.isEmpty, !(cat == "نصوصي" && query.isEmpty) {
-                        Text(cat == "المفضلة" && query.isEmpty ? "اضغط النجمة بجانب أي نص لتجده هنا" : "لا يوجد نص بهذا الاسم")
-                            .foregroundColor(Theme.sub).padding(.top, 40)
-                    }
+                    .padding(.bottom, 30)
+                    .shrinksBar()
                 }
-                .padding(.bottom, 30)
-                .shrinksBar()
+                // Another category starts from its top.
+                .id(cat + "·" + (sub ?? "") + (byJuz ? "·ج" : ""))
             }
-            // Another category starts from its top.
-            .id(cat + "·" + (sub ?? "") + (byJuz ? "·ج" : ""))
             .floatingTop { topBars }
         }
     }
