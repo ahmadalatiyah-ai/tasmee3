@@ -95,13 +95,7 @@ struct SettingsView: View {
                     } }
 
                     section("المظهر") {
-                        HStack(spacing: 6) {
-                            ForEach(Look.allCases, id: \.self) { l in
-                                segButton(l.label, on: look == l.rawValue) { look = l.rawValue; Occasions.applyLook() }
-                            }
-                        }
-                        .padding(6)
-                        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
+                        GlassSwitch(options: Look.allCases.map { ($0.rawValue, $0.label) }, value: look) { look = $0; Occasions.applyLook() }
                     }
 
                     section("حجم الخط") {
@@ -125,25 +119,15 @@ struct SettingsView: View {
                     }
 
                     section("خط القرآن الكريم") {
-                        HStack(spacing: 6) {
-                            segButton("الخط الرقمي", on: quranFont != "amiri" && quranFont != "hafs") { quranFont = "khatt" }
-                            segButton("مصحف المدينة", on: quranFont == "hafs") { quranFont = "hafs" }
-                            segButton("أميري", on: quranFont == "amiri") { quranFont = "amiri" }
-                        }
-                        .padding(6)
-                        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
+                        GlassSwitch(options: [("khatt", "الخط الرقمي"), ("hafs", "مصحف المدينة"), ("amiri", "أميري")],
+                                    value: quranFont == "amiri" || quranFont == "hafs" ? quranFont : "khatt") { quranFont = $0 }
                         Text(quranFont == "amiri" ? "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ" : "بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ")
                             .font(Theme.quran(24, font: quranFont)).foregroundColor(Theme.ink)
                             .frame(maxWidth: .infinity)
                     }
 
                     section("الكشف بعد القراءة") {
-                        HStack(spacing: 6) {
-                            segButton("كلمة بكلمة", on: reveal == "word") { reveal = "word" }
-                            segButton("الجملة كاملة", on: reveal == "sentence") { reveal = "sentence" }
-                        }
-                        .padding(6)
-                        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
+                        GlassSwitch(options: [("word", "كلمة بكلمة"), ("sentence", "الجملة كاملة")], value: reveal) { reveal = $0 }
                         Text(reveal == "word" ? "تظهر كل كلمة بعد أن تقرأها." : "تظهر كلمات المقطع كلها بعد إتمامه، كي لا تراها أثناء القراءة.")
                             .font(.system(size: 12.5)).foregroundColor(Theme.sub)
                     }
@@ -220,19 +204,7 @@ struct SettingsView: View {
                             Text("اليوم \(Amal.hijri(Date()).text) \(arNum(Amal.hijri(Date()).y)). «تلقائي» يتبع رؤية الهلال كما تُضبط في التطبيق كل شهر، والباقي بتقويم أم القرى")
                                 .font(.system(size: 13)).foregroundColor(Theme.sub)
                                 .id(hijriMode)
-                            HStack(spacing: 6) {
-                                ForEach(["auto", "-1", "0", "1"], id: \.self) { v in
-                                    Button { hijriMode = v } label: {
-                                        Text(v == "auto" ? "تلقائي" : v == "0" ? "أم القرى" : v == "-1" ? "يوم قبله" : "يوم بعده")
-                                            .font(.system(size: 14, weight: .semibold))
-                                            .foregroundColor(hijriMode == v ? Theme.bg : Theme.soft)
-                                            .frame(maxWidth: .infinity, minHeight: 40)
-                                            .background(RoundedRectangle(cornerRadius: 11).fill(hijriMode == v ? Theme.ink : Color.clear))
-                                    }
-                                    .accessibilityAddTraits(hijriMode == v ? .isSelected : [])
-                                }
-                            }
-                            .padding(4).background(RoundedRectangle(cornerRadius: 14).fill(Theme.box))
+                            GlassSwitch(options: [("auto", "تلقائي"), ("-1", "يوم قبله"), ("0", "أم القرى"), ("1", "يوم بعده")], value: hijriMode, inCard: true) { hijriMode = $0 }
                         }
                         .padding(16)
                         .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
@@ -378,16 +350,6 @@ struct SettingsView: View {
         }
     }
 
-    private func segButton(_ t: String, on: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(t).font(.system(size: 14, weight: .semibold))
-                .foregroundColor(on ? Theme.bg : Theme.soft)
-                .frame(maxWidth: .infinity, minHeight: 40)
-                .background(RoundedRectangle(cornerRadius: 11).fill(on ? Theme.ink : Color.clear))
-        }
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-
     /// Tilawa (tilawa.dev), credited as its licence asks.
     #if DEBUG
     private var testRecordingNote: String {
@@ -424,18 +386,7 @@ struct SettingsView: View {
                 Text(t).font(.system(size: 15))
                 if let sub { Text(sub).font(.system(size: 12)).foregroundColor(Theme.sub) }
             }
-            HStack(spacing: 6) {
-                ForEach(options, id: \.0) { o in
-                    Button { v.wrappedValue = o.0 } label: {
-                        Text(o.1).font(.system(size: 14, weight: .semibold))
-                            .foregroundColor(v.wrappedValue == o.0 ? Theme.bg : Theme.soft)
-                            .frame(maxWidth: .infinity, minHeight: 36)
-                            .background(RoundedRectangle(cornerRadius: 10).fill(v.wrappedValue == o.0 ? Theme.ink : Color.clear))
-                    }
-                    .accessibilityAddTraits(v.wrappedValue == o.0 ? .isSelected : [])
-                }
-            }
-            .padding(4).background(RoundedRectangle(cornerRadius: 13).fill(Theme.box))
+            GlassSwitch(options: options, value: v.wrappedValue, inCard: true) { v.wrappedValue = $0 }
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
     }

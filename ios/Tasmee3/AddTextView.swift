@@ -6,6 +6,7 @@ struct AddTextView: View {
     let taken: Set<String>
     let onAdd: (TextItem) -> Void
     @Environment(\.dismiss) private var dismiss
+    @Namespace private var mark
 
     @State private var title = ""
     @State private var cat = "نصوصي"
@@ -47,21 +48,8 @@ struct AddTextView: View {
                     }
 
                     field("التصنيف") {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
-                                ForEach(cats, id: \.self) { c in
-                                    Button { cat = c } label: {
-                                        TitleText(c, 14, ui: .semibold)
-                                            .foregroundColor(cat == c ? Theme.bg : Theme.soft)
-                                            .padding(.horizontal, 15).frame(height: 38)
-                                            .background(
-                                                RoundedRectangle(cornerRadius: 19).fill(cat == c ? Theme.ink : Theme.card)
-                                                    .overlay(RoundedRectangle(cornerRadius: 19).stroke(cat == c ? Color.clear : Theme.line))
-                                            )
-                                    }
-                                    .accessibilityAddTraits(cat == c ? .isSelected : [])
-                                }
-                            }
+                        GlassTabs {
+                            ForEach(cats, id: \.self) { c in GlassTab(on: cat == c, bar: mark) { cat = c } label: { TitleText(c, 14, ui: .semibold) } }
                         }
                     }
 
