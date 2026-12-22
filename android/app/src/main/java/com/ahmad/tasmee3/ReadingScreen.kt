@@ -226,7 +226,7 @@ fun ReadingScreen(model: AppModel, item: TextItem) {
                 if (model.hadith == null) Box(Modifier.tourTarget(model, "chip.range")) { Chip("النطاق", model.range != null, 12) { ranging = true } }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                SideButton("إعادة", rememberVectorPainter(Icons.Filled.Refresh)) { model.startOver() }
+                SideButton("إعادة", rememberVectorPainter(Icons.Filled.Refresh), Modifier.tourTarget(model, "again")) { model.startOver() }
                 SideButton(if (model.peek) "إخفاء الكل" else "إظهار الكل", painterResource(R.drawable.ic_eye), Modifier.tourTarget(model, "chip.peek"), on = model.peek) { model.peek = !model.peek }
                 Box(Modifier.tourTarget(model, "mic")) { MicButton(model.speech, size = 64) }
                 SideButton("اكشف الكلمة", painterResource(R.drawable.ic_eye), Modifier.tourTarget(model, "reveal")) { model.revealWord() }

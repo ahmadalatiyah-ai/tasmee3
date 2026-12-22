@@ -30,6 +30,8 @@ class SayReceiver : BroadcastReceiver() {
         }
         // `--es mic FILE`: raw 16 kHz mono PCM in the app's files folder, read as if spoken.
         intent.getStringExtra("mic")?.let { Mic.testFile = context.filesDir.resolve(it).path; return }
+        // `--ez listen true`: as the microphone button.
+        if (intent.getBooleanExtra("listen", false)) { SpeechEngine.current?.toggle(); return }
         val words = intent.getStringExtra("w").orEmpty().split(' ').filter { it.isNotEmpty() }
         if (intent.getBooleanExtra("start", false)) SpeechEngine.current?.onTaskStart?.invoke()
         SpeechEngine.current?.onWords?.invoke(words, intent.getBooleanExtra("final", false))

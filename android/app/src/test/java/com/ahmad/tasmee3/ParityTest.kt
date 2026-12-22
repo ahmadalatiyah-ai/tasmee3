@@ -73,3 +73,7 @@ class ParityTest {
         }
     }
 }
+
+// (The phone's JSONArray, which the tests compile against, can't be walked over.)
+private fun <T> JSONArray.map(f: (Any) -> T): List<T> = List(length()) { f(get(it)) }
+private fun JSONArray.forEachIndexed(f: (Int, Any) -> Unit) { for (i in 0 until length()) f(i, get(i)) }

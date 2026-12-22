@@ -200,9 +200,21 @@ private fun Settings(model: AppModel, onSources: () -> Unit) {
             }
             Section("متقدم") {
                 Card {
-                    ToggleRow("تزويد الجهاز بالنص المتوقع", "يساعد في التعرّف على الكلمات النادرة", set.useHints) { set.useHints = it }
+                    ToggleRow("محرك «تلاوة» للقرآن الكريم", "يتعرّف على تلاوتك على الجهاز، من دون إنترنت. من مشروع Tilawa ‏(tilawa.dev)" + slow(model.tilawa), set.tilawa) { set.tilawa = it }
                     HairLine()
-                    ToggleRow("التعرّف من دون إنترنت", "إذا كانت العربية محمّلة على الجهاز، ودقته أقل غالباً", set.offline) { set.offline = it }
+                    if (model.sounds.shipped) {
+                        ToggleRow("رأي ثانٍ في القرآن الكريم", "يستمع محرك «الأصوات» مع «تلاوة»، فإن سمع كلمةً غير كلمة النص أعادك إليها. يعمل على الأجهزة السريعة", set.second, enabled = set.tilawa) { set.second = it }
+                        HairLine()
+                        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
+                            Text("محرك الأدعية والزيارات", color = Theme.ink, fontSize = 15.sp)
+                            Text((if (set.sounds) "يسمع الحروف كما نُطقت، فيعرف الكلمة إذا قيلت مكانها كلمةٌ أخرى. على الجهاز، من دون إنترنت. النموذج: zipformer_p-arabic-v2 من Muno459، للتطبيقات المجانية فقط" else "محرك التعرّف في الجهاز نفسه، وقد يحتاج إلى الإنترنت") + (if (set.sounds) slow(model.sounds) else ""), color = Theme.sub, fontSize = 12.sp)
+                            Segments(listOf(true to "الأصوات", false to "قوقل"), set.sounds, flat = true) { set.sounds = it }
+                        }
+                        HairLine()
+                    }
+                    ToggleRow("تزويد قوقل بالنص المتوقع", "يساعد في التعرّف على الكلمات النادرة", set.useHints) { set.useHints = it }
+                    HairLine()
+                    ToggleRow("تعرّف قوقل من دون إنترنت", "إذا كانت العربية محمّلة على الجهاز، ودقته أقل غالباً", set.offline) { set.offline = it }
                     HairLine()
                     ToggleRow("تجاوز الكلمات غير المسموعة تلقائياً", null, set.autoSkip, enabled = !set.strict) { set.autoSkip = it }
                     HairLine()
@@ -300,6 +312,9 @@ private fun LinkRow(text: String, color: androidx.compose.ui.graphics.Color, onC
         Text(text, color = color, fontSize = 15.sp)
     }
 }
+
+/** Said of an engine this phone can't run. */
+private fun slow(e: Ear) = if (e.state == Ear.State.FAILED) "\nتعذّر تشغيله على هذا الجهاز، فيسمعك محرك قوقل بدلاً منه" else ""
 
 @Composable
 private fun ToggleRow(title: String, sub: String?, on: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
