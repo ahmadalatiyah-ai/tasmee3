@@ -5,3 +5,17 @@ compatibility_date = "2026-12-01"
 [[r2_buckets]]
 binding = "BUCKET"
 bucket_name = "tasmee3-recordings"
+
+# Requests a minute from one address (worker.js: LIMIT). Needs wrangler 4.36 or later.
+[[ratelimits]]
+name = "LIMIT"
+namespace_id = "1001"
+simple = { limit = 60, period = 60 }
+
+# Sums the bucket, and shuts the door to uploads when it is nearly full.
+[triggers]
+crons = ["*/15 * * * *"]
+
+# Refused tries at the owner's door, and errors, are kept in Cloudflare's logs.
+[observability]
+enabled = true

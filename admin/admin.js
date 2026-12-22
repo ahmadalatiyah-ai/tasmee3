@@ -12,6 +12,9 @@
 // accounts/{uid}      { email, by, app, created, seen }: written by the apps when a signed-in reader uses them
 import { config, SDK } from "./config.js";
 
+// Never inside another site's page, where a click meant for that page could land here. (GitHub Pages sends no header for it.)
+if (window.top !== window.self) { document.body.replaceChildren(); throw new Error("framed"); }
+
 const local = ["localhost", "127.0.0.1"].includes(location.hostname);
 const conf = local ? { apiKey: "demo", projectId: "demo-tasmee3", authDomain: "demo-tasmee3.firebaseapp.com" } : config;
 const [{ initializeApp }, A, F] = await Promise.all(["app", "auth", "firestore"].map((m) => import(`${SDK}/firebase-${m}.js`)));
