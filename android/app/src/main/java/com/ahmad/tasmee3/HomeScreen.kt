@@ -1,5 +1,8 @@
 package com.ahmad.tasmee3
 
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -91,6 +94,17 @@ fun HomeScreen(model: AppModel) {
     if (!mineOn && cat == MINE) LaunchedEffect(Unit) { model.pick(ALL) }
     // The Qur'an has its own place in the bottom bar, not among the sections above the list.
     val inQuran = cat == QURAN
+    val app = LocalContext.current
+    var askMobile by remember { mutableStateOf(false) }
+    LaunchedEffect(inQuran) { if (inQuran) askMobile = MushafFonts.enter(app) }
+    if (askMobile) AlertDialog(
+        onDismissRequest = { askMobile = false },
+        containerColor = Theme.sheet, titleContentColor = Theme.ink, textContentColor = Theme.soft,
+        title = { Text("تنزيل صفحات المصحف", fontSize = 18.sp, fontWeight = FontWeight.Bold) },
+        text = { Text("أنت على بيانات الجوال، وحجم صفحات المصحف المطبوع نحو ٩٠ ميغابايت. تُنزَّل مرة واحدة، ويمكنك القراءة أثناء ذلك.") },
+        confirmButton = { TextButton({ askMobile = false; MushafFonts.onMobile(app, true) }) { Text("نزّلها الآن", color = Theme.teal) } },
+        dismissButton = { TextButton({ askMobile = false; MushafFonts.onMobile(app, false) }) { Text("على الواي فاي فقط", color = Theme.soft) } },
+    )
     val section = sections.firstOrNull { it.name == cat }
     val favs = model.progress.favs
     val byJuz = model.quranByJuz
