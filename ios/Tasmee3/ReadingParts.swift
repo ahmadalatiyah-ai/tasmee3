@@ -102,7 +102,7 @@ struct SegMark: View {
     let n: Int
     var body: some View {
         Text(arNum(n))
-            .font(.system(size: 11, weight: .semibold))
+            .font(.ui(11, weight: .semibold))
             .foregroundColor(Theme.faint)
             .baselineOffset(10)
             .accessibilityHidden(true)
@@ -117,7 +117,7 @@ struct AyahMark: View {
         ZStack {
             AyahRing().stroke(Theme.ink.opacity(0.8), lineWidth: max(0.9, size / 30))
             Text(arNum(n))
-                .font(Theme.text(size * (n >= 100 ? 0.4 : 0.5), bold: true))
+                .font(Theme.text(size * (n >= 100 ? 0.4 : 0.5), bold: true, fixed: true))
                 .foregroundColor(Theme.ink)
                 .fixedSize()
                 .offset(y: size * 0.03)
@@ -196,7 +196,7 @@ struct SurahHead: View {
     private var medallion: some View {
         ZStack {
             Circle().stroke(Theme.ink.opacity(0.75), lineWidth: 1)
-            Image(systemName: "seal").font(.system(size: 13)).foregroundColor(Theme.ink.opacity(0.75))
+            Image(systemName: "seal").font(.ui(13)).foregroundColor(Theme.ink.opacity(0.75))
         }
         .frame(width: 26, height: 26)
     }

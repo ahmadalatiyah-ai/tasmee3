@@ -197,7 +197,7 @@ struct OccasionCard: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             if joy {
-                Image(systemName: "sparkles").font(.system(size: 20)).foregroundColor(Color(hex: 0xE9C46A)).padding(.top, 4)
+                Image(systemName: "sparkles").font(.ui(20)).foregroundColor(Color(hex: 0xE9C46A)).padding(.top, 4)
                     .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 6) {
@@ -205,7 +205,7 @@ struct OccasionCard: View {
                     .foregroundColor(joy ? Color(hex: 0xF4D98B) : Color(hex: 0xEDE9E0))
                     .fixedSize(horizontal: false, vertical: true)
                 if let b = occasion.body, !b.isEmpty {
-                    Text(b).font(.system(size: 14.5)).foregroundColor(joy ? Theme.onTealSoft : Color(hex: 0xA9A9A4))
+                    Text(b).font(.ui(14.5)).foregroundColor(joy ? Theme.onTealSoft : Color(hex: 0xA9A9A4))
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -277,12 +277,12 @@ struct OccasionPop: View {
                         Banner(still: still).padding(.top, 34).padding(.horizontal, 30).frame(maxHeight: .infinity, alignment: .top)
                     }
                     VStack(spacing: 12) {
-                        if joy { Image(systemName: "sparkles").font(.system(size: 44)).foregroundColor(Color(hex: 0xE9C46A)).accessibilityHidden(true) }
+                        if joy { Image(systemName: "sparkles").font(.ui(44)).foregroundColor(Color(hex: 0xE9C46A)).accessibilityHidden(true) }
                         Text(occasion.title).font(Theme.text(27, bold: true))
                             .foregroundColor(joy ? Color(hex: 0xF4D98B) : Color(hex: 0xEDE9E0))
                             .opacity(step > 0 ? 1 : 0).offset(y: step > 0 ? 0 : 14)
                         if let b = occasion.body, !b.isEmpty {
-                            Text(b).font(.system(size: 16)).foregroundColor(joy ? Theme.onTealSoft : Color(hex: 0xA9A9A4))
+                            Text(b).font(.ui(16)).foregroundColor(joy ? Theme.onTealSoft : Color(hex: 0xA9A9A4))
                                 .opacity(step > 1 ? 1 : 0).offset(y: step > 1 ? 0 : 10)
                         }
                     }
@@ -294,7 +294,7 @@ struct OccasionPop: View {
                 .overlay(RoundedRectangle(cornerRadius: 28).stroke(joy ? Color(hex: 0xE9C46A).opacity(0.55) : Color(hex: 0x3A3A3C), lineWidth: 1))
                 .accessibilityElement(children: .combine)
                 Button(action: onClose) {
-                    Image(systemName: "xmark").font(.system(size: 17, weight: .bold)).foregroundColor(.white)
+                    Image(systemName: "xmark").font(.ui(17, weight: .bold)).foregroundColor(.white)
                         .frame(width: 48, height: 48).background(Circle().fill(Color.white.opacity(0.22)))
                 }
                 .accessibilityLabel("إغلاق")

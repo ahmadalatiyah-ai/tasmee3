@@ -59,6 +59,8 @@ fun AccountScreen(model: AppModel) {
     var new by rememberSaveable { mutableStateOf(false) }
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    /** Written again for a new account: what is typed isn't seen. */
+    var repeated by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
     var note by remember { mutableStateOf<String?>(null) }
@@ -82,10 +84,11 @@ fun AccountScreen(model: AppModel) {
             if (password.isEmpty()) throw Problem("اكتب كلمة المرور.")
             if (new) {
                 if (password.length < 8) throw Problem("اختر كلمة مرور من ٨ أحرف على الأقل.")
+                if (password != repeated) throw Problem("كلمتا المرور غير متطابقتين. أعد كتابتهما.")
                 account.signUp(address, password)
                 note = "أُنشئ حسابك، وأرسلنا رسالة تأكيد إلى بريدك. قد تصل إلى البريد غير المرغوب فيه."
             } else account.signIn(address, password)
-            password = ""
+            password = ""; repeated = ""
         }
     }
 
@@ -93,7 +96,7 @@ fun AccountScreen(model: AppModel) {
         onYes = { run { account.delete(); note = "حُذف الحساب." } }, onDismiss = { deleting = false })
 
     Column(Modifier.fillMaxSize().background(Theme.bg).readable().statusBarsPadding().navigationBarsPadding().imePadding()) {
-        ScreenTitle("الحساب") { model.show(Screen.SETTINGS) }
+        ScreenTitle("الحساب") { model.leaveAccount() }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp), Arrangement.spacedBy(16.dp)) {
             val signedIn = account.email
             if (signedIn != null) {
@@ -108,7 +111,7 @@ fun AccountScreen(model: AppModel) {
                 Text("عند تسجيل الخروج يبقى تقدّمك على هذا الجهاز.", color = Theme.sub, fontSize = 12.5.sp)
                 Link("حذف الحساب", Theme.red) { if (!busy) deleting = true }
             } else {
-                Text("الحساب اختياري. يحفظ موضع قراءتك والكلمات التي أخطأت فيها والنصوص التي أضفتها، لتجدها على كل أجهزتك. ويرى مدير التطبيق بريدك وتاريخ آخر استخدام لك.",
+                Text("الحساب اختياري. يحفظ تقدّمك ومفضلتك والكلمات التي أخطأت فيها والنصوص التي أضفتها، لتجدها على كل أجهزتك. ويرى مدير التطبيق بريدك وتاريخ آخر استخدام لك.",
                     color = Theme.soft, fontSize = 14.5.sp, lineHeight = 23.sp)
                 BigButton("المتابعة بحساب Google", Look.FILLED, Modifier.fillMaxWidth(), !busy) { run { if (activity != null && account.signInWithGoogle(activity)) password = "" } }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -118,7 +121,8 @@ fun AccountScreen(model: AppModel) {
                 }
                 Segments(listOf(false to "تسجيل الدخول", true to "حساب جديد"), new) { new = it; problem = null; note = null }
                 Entry("البريد الإلكتروني", email, KeyboardType.Email) { email = it }
-                Entry(if (new) "كلمة المرور (٨ أحرف على الأقل)" else "كلمة المرور", password, KeyboardType.Password, onGo = ::enter) { password = it }
+                Entry(if (new) "كلمة المرور (٨ أحرف على الأقل)" else "كلمة المرور", password, KeyboardType.Password, onGo = if (new) null else ::enter) { password = it }
+                if (new) Entry("أعد كتابة كلمة المرور", repeated, KeyboardType.Password, onGo = ::enter) { repeated = it }
                 BigButton(if (new) "إنشاء الحساب" else "دخول", Look.OUTLINE, Modifier.fillMaxWidth(), !busy) { enter() }
                 if (!new) {
                     Link("نسيت كلمة المرور؟", Theme.teal) {

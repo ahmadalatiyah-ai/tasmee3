@@ -25,7 +25,7 @@ android {
         applicationId = "com.ahmad.tasmee3"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
+        versionCode = 3
         versionName = "1.0"
         // Phones only: the engines' native code is some 35 MB for each kind of processor.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }

@@ -106,7 +106,7 @@ struct ContentView: View {
             offerNotices = !UserDefaults.standard.bool(forKey: Notices.onKey)
         }
         .sheet(isPresented: $offerNotices) {
-            NoticesOffer { offerNotices = false }.presentationDetents([.fraction(0.72), .large])
+            NoticesOffer { offerNotices = false }.presentationDetents([.height(380), .large])
         }
         .sheet(isPresented: $askMobile) { MushafOffer().presentationDetents([.height(340)]) }
         .onAppear(perform: setup)
@@ -268,16 +268,16 @@ struct ContentView: View {
                             VStack(alignment: .leading, spacing: 10) {
                                 if userTexts.isEmpty {
                                     Text("لم تضف نصاً بعد. أضف دعاءً أو نصاً تحفظه وسمّعه كغيره.")
-                                        .font(.system(size: 14.5)).lineSpacing(4).foregroundColor(Theme.sub)
+                                        .font(.ui(14.5)).lineSpacing(4).foregroundColor(Theme.sub)
                                 }
                                 Button { showAdd = true } label: {
-                                    Label("أضف نصاً", systemImage: "plus").font(.system(size: 15, weight: .bold))
+                                    Label("أضف نصاً", systemImage: "plus").font(.ui(15, weight: .bold))
                                         .foregroundColor(Theme.bg).frame(maxWidth: .infinity, minHeight: 48)
                                         .background(RoundedRectangle(cornerRadius: 14).fill(Theme.ink))
                                 }
                                 if !userTexts.isEmpty {
                                     Text("اضغط مطوّلاً على نص لنقله إلى تصنيف آخر أو حذفه")
-                                        .font(.system(size: 12.5)).foregroundColor(Theme.sub)
+                                        .font(.ui(12.5)).foregroundColor(Theme.sub)
                                 }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -323,7 +323,7 @@ struct ContentView: View {
             Button { open(t) } label: {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("أكمل من حيث توقّفت")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.ui(13, weight: .semibold))
                         .foregroundColor(Theme.onTealSoft)
                     TitleText(t.title, 24, bold: true).foregroundColor(Theme.onTeal)
                     HStack(spacing: 10) {
@@ -335,7 +335,7 @@ struct ContentView: View {
                         }
                         .frame(height: 5)
                         Text("\(arNum(p)) من \(arNum(total))")
-                            .font(.system(size: 12.5))
+                            .font(.ui(12.5))
                             .foregroundColor(Theme.onTealSoft)
                     }
                 }
@@ -390,8 +390,8 @@ struct ContentView: View {
     private func tab(_ small: Bool, _ t: String, _ icon: String, on: Bool = false, tour: String? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 2) {
-                Image(systemName: on ? icon + ".fill" : icon).font(.system(size: small ? 19 : 21)).frame(height: 26)
-                if !small { Text(t).font(.system(size: 11, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8) }
+                Image(systemName: on ? icon + ".fill" : icon).font(.ui(small ? 19 : 21)).frame(height: 26)
+                if !small { Text(t).font(.ui(11, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8) }
             }
             .foregroundColor(on ? Theme.teal : Theme.soft)
             .frame(maxWidth: .infinity, minHeight: small ? 44 : 50)
@@ -410,7 +410,7 @@ struct ContentView: View {
             GlassTabs {
                 ForEach(cats, id: \.self) { c in
                     GlassTab(on: cat == c, bar: catMark) { cat = c } label: {
-                        if c == "المفضلة" { Image(systemName: "star.fill").font(.system(size: 12)) }
+                        if c == "المفضلة" { Image(systemName: "star.fill").font(.ui(12)) }
                         TitleText(c, 14, ui: .semibold)
                     }
                 }
@@ -423,7 +423,7 @@ struct ContentView: View {
     private func subTabs(_ s: Sections.Section) -> some View {
         GlassTabs {
             ForEach([nil] + s.subs.map { Optional($0.name) }, id: \.self) { n in
-                GlassTab(on: sub == n, bar: subMark, height: 32) { sub = n } label: { Text(n ?? "الكل").font(.system(size: 13.5, weight: .semibold)) }
+                GlassTab(on: sub == n, bar: subMark, height: 32) { sub = n } label: { Text(n ?? "الكل").font(.ui(13.5, weight: .semibold)) }
             }
         }
     }
@@ -450,7 +450,7 @@ struct ContentView: View {
                 HStack(spacing: 8) {
                     TitleText(g, 23, bold: true)
                     Spacer(minLength: 8)
-                    Image(systemName: "chevron.down").font(.system(size: 13, weight: .bold))
+                    Image(systemName: "chevron.down").font(.ui(13, weight: .bold))
                         .rotationEffect(.degrees(closed ? -90 : 0))
                 }
                 .foregroundColor(Theme.gold)
@@ -495,21 +495,21 @@ struct ContentView: View {
         if !items.isEmpty || !amal.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 Text("اليوم " + Today.names().day)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.ui(13, weight: .semibold))
                     .foregroundColor(Theme.teal)
                     .padding(.bottom, 4)
                 ForEach(items, id: \.1.title) { label, t in
                     Button { open(t) } label: {
                         HStack(spacing: 10) {
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(label).font(.system(size: 12)).foregroundColor(Theme.sub)
+                                Text(label).font(.ui(12)).foregroundColor(Theme.sub)
                                 TitleText(t.title, 19).foregroundColor(Theme.ink)
                             }
                             Spacer(minLength: 8)
                             if Progress.done(t.title) {
-                                Text("تم ✓").font(.system(size: 12.5, weight: .semibold)).foregroundColor(Theme.teal)
+                                Text("تم ✓").font(.ui(12.5, weight: .semibold)).foregroundColor(Theme.teal)
                             } else {
-                                Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.faint)
+                                Image(systemName: "chevron.left").font(.ui(13, weight: .semibold)).foregroundColor(Theme.faint)
                             }
                         }
                         .padding(.vertical, 8)
@@ -522,12 +522,12 @@ struct ContentView: View {
                     Button { showAmal = true } label: {
                         HStack(spacing: 10) {
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(amal.day.text).font(.system(size: 12)).foregroundColor(Theme.sub)
+                                Text(amal.day.text).font(.ui(12)).foregroundColor(Theme.sub)
                                 Text(amal.count > 0 ? "أعمال اليوم والليلة" : "أعمال \(Amal.months[amal.day.m - 1])")
                                     .font(Theme.text(19)).foregroundColor(Theme.ink)
                             }
                             Spacer(minLength: 8)
-                            Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.faint)
+                            Image(systemName: "chevron.left").font(.ui(13, weight: .semibold)).foregroundColor(Theme.faint)
                         }
                         .padding(.vertical, 8)
                         .contentShape(Rectangle())
@@ -559,13 +559,13 @@ struct ContentView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     TitleText(listTitle(t), 21).foregroundColor(Theme.ink)
                     Text((t.part == nil ? "" : juzStart(t) + " · ") + (total == 0 ? t.cat : searching || cat == "المفضلة" || cat == "نصوصي" ? "\(t.cat) · \(arNum(total)) كلمة" : "\(arNum(total)) كلمة"))
-                        .font(.system(size: 12.5)).foregroundColor(Theme.sub)
+                        .font(.ui(12.5)).foregroundColor(Theme.sub)
                 }
                 Spacer(minLength: 8)
                 if done {
-                    Text("تم ✓").font(.system(size: 12.5, weight: .semibold)).foregroundColor(Theme.teal)
+                    Text("تم ✓").font(.ui(12.5, weight: .semibold)).foregroundColor(Theme.teal)
                 } else if p > 0, total > 0 {
-                    Text("\(arNum(max(1, p * 100 / total)))٪").font(.system(size: 12.5, weight: .semibold)).foregroundColor(Theme.tealSoft)
+                    Text("\(arNum(max(1, p * 100 / total)))٪").font(.ui(12.5, weight: .semibold)).foregroundColor(Theme.tealSoft)
                 }
             }
             .frame(minHeight: 64)
@@ -576,7 +576,7 @@ struct ContentView: View {
             favs = Favourites.all
             account.sync()
         } label: {
-            Image(systemName: fav ? "star.fill" : "star").font(.system(size: 18))
+            Image(systemName: fav ? "star.fill" : "star").font(.ui(18))
                 .foregroundColor(fav ? Theme.gold : Theme.faint)
                 .frame(width: 48, height: 64, alignment: .trailing)
                 .contentShape(Rectangle())

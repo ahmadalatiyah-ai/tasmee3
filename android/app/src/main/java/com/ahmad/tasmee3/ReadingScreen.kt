@@ -639,7 +639,7 @@ private fun RowScope.SideButton(text: String, icon: Painter, modifier: Modifier 
     Column(modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp),
         Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
         Icon(icon, null, tint = color, modifier = Modifier.size(22.dp))
-        Text(text, color = color, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(text, color = color, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = if (LocalDensity.current.fontScale > 1.15f) 2 else 1, textAlign = TextAlign.Center, lineHeight = 14.sp)
     }
 }
 

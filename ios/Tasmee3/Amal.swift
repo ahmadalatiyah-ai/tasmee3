@@ -153,7 +153,7 @@ struct AmalView: View {
                     group("أعمال السحر في \(Amal.months[a.day.m - 1])", a.sahar, date: a.day, kind: "sahar")
                     group("أعمال \(Amal.months[a.day.m - 1]) العامة", a.monthItems, date: a.day, kind: "month")
                     Text("التاريخ يتبع رؤية الهلال كما تُضبط في التطبيق، ويمكنك تعديله من الإعدادات.")
-                        .font(.system(size: 12)).foregroundColor(Theme.sub).padding(.top, 6)
+                        .font(.ui(12)).foregroundColor(Theme.sub).padding(.top, 6)
                 }
                 .padding(20)
             }
@@ -179,10 +179,10 @@ struct AmalView: View {
     private func header(_ a: Amal.Day) -> some View {
         VStack(spacing: 12) {
             HStack {
-                Text("الأعمال").font(.system(size: 22, weight: .bold)).foregroundColor(Theme.ink)
+                Text("الأعمال").font(.ui(22, weight: .bold)).foregroundColor(Theme.ink)
                 Spacer()
                 Button { dismiss() } label: {
-                    Image(systemName: "xmark").font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.soft)
+                    Image(systemName: "xmark").font(.ui(15, weight: .semibold)).foregroundColor(Theme.soft)
                         .frame(width: 40, height: 40).background(Circle().fill(Theme.raised))
                 }
                 .accessibilityLabel("إغلاق")
@@ -193,13 +193,13 @@ struct AmalView: View {
                 VStack(spacing: 2) {
                     Button { picking = true } label: {
                         HStack(spacing: 5) {
-                            Text(Today.days[Amal.weekday(shift)] + " " + a.day.text + " " + arNum(a.day.y)).font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.ink)
-                            Image(systemName: "calendar").font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.teal)
+                            Text(Today.days[Amal.weekday(shift)] + " " + a.day.text + " " + arNum(a.day.y)).font(.ui(17, weight: .semibold)).foregroundColor(Theme.ink)
+                            Image(systemName: "calendar").font(.ui(14, weight: .semibold)).foregroundColor(Theme.teal)
                         }
                     }
                     .accessibilityHint("اختر شهراً ويوماً")
                     Button { shift = 0 } label: {
-                        Text(shift == 0 ? "اليوم" : "العودة إلى اليوم").font(.system(size: 12.5, weight: .semibold))
+                        Text(shift == 0 ? "اليوم" : "العودة إلى اليوم").font(.ui(12.5, weight: .semibold))
                             .foregroundColor(shift == 0 ? Theme.sub : Theme.teal)
                     }
                     .disabled(shift == 0)
@@ -226,7 +226,7 @@ struct AmalView: View {
                     }
                 }
                 .frame(height: 6)
-                Text("\(arNum(n * 100 / keys.count))٪").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.teal)
+                Text("\(arNum(n * 100 / keys.count))٪").font(.ui(13, weight: .semibold)).foregroundColor(Theme.teal)
                     .frame(minWidth: 40, alignment: .trailing)
             }
             .animation(.easeInOut(duration: 0.25), value: n)
@@ -237,7 +237,7 @@ struct AmalView: View {
 
     private func stepButton(_ icon: String, _ label: String, _ act: @escaping () -> Void) -> some View {
         Button(action: act) {
-            Image(systemName: icon).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.soft)
+            Image(systemName: icon).font(.ui(15, weight: .semibold)).foregroundColor(Theme.soft)
                 .frame(width: 44, height: 44).background(Circle().fill(Theme.raised))
         }
         .accessibilityLabel(label)
@@ -246,7 +246,7 @@ struct AmalView: View {
     @ViewBuilder private func group(_ title: String, _ items: [AmalItem], date: Amal.HDate, kind: String) -> some View {
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
-                Text(title).font(.system(size: 15, weight: .bold)).foregroundColor(Theme.teal)
+                Text(title).font(.ui(15, weight: .bold)).foregroundColor(Theme.teal)
                     .padding(.bottom, 6).accessibilityAddTraits(.isHeader)
                 VStack(spacing: 0) {
                     ForEach(Array(items.enumerated()), id: \.offset) { i, it in
@@ -279,16 +279,16 @@ struct AmalView: View {
             HStack(alignment: .top, spacing: 12) {
                 Button { toggle(key) } label: {
                     Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 24)).foregroundColor(isDone ? Theme.teal : Theme.faint)
+                        .font(.ui(24)).foregroundColor(isDone ? Theme.teal : Theme.faint)
                 }
                 .accessibilityLabel(isDone ? "تمّ" : "لم يتمّ")
                 .accessibilityHint("علّمه إذا أدّيته")
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(verbatim: it.title).font(.system(size: 16, weight: .semibold)).foregroundColor(isDone ? Theme.sub : Theme.ink)
+                    Text(verbatim: it.title).font(.ui(16, weight: .semibold)).foregroundColor(isDone ? Theme.sub : Theme.ink)
                     if !lines.isEmpty {
                         Text(verbatim: lines.joined(separator: "\n"))
                             // (Opened in full it is read, not glanced at: the reader's own size, in ink.)
-                            .font(Theme.text(long && expanded ? fontSize : 17))
+                            .font(Theme.text(long && expanded ? fontSize : 17, fixed: long && expanded))
                             .foregroundColor(long && expanded ? Theme.ink : Theme.soft).lineSpacing(long && expanded ? 9 : 5)
                             .lineLimit(long && !expanded ? 3 : nil)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -296,13 +296,13 @@ struct AmalView: View {
                             Button(expanded ? "أقلّ" : "اقرأ الكل") {
                                 if expanded { openLines.remove(key) } else { openLines.insert(key) }
                             }
-                            .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.teal)
+                            .font(.ui(13, weight: .semibold)).foregroundColor(Theme.teal)
                         }
                     }
                     if let t = text {
                         Button { dismiss(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { onOpen(t) } } label: {
                             Label("سمّع «\(t.title)»", systemImage: "mic.fill")
-                                .font(.system(size: 13.5, weight: .semibold)).foregroundColor(Theme.teal)
+                                .font(.ui(13.5, weight: .semibold)).foregroundColor(Theme.teal)
                                 .padding(.horizontal, 12).padding(.vertical, 7)
                                 .background(Capsule().fill(Theme.tealBg))
                         }
@@ -335,12 +335,12 @@ struct AmalCalendar: View {
             let n = keys.filter(done.contains).count
             VStack(alignment: .leading, spacing: 6) {
                 Text(now ? "التزامك في \(Amal.months[m - 1]) حتى اليوم" : "التزامك في \(Amal.months[m - 1])")
-                    .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.soft)
+                    .font(.ui(13, weight: .semibold)).foregroundColor(Theme.soft)
                 HStack(spacing: 10) {
                     ProgressView(value: Double(n), total: Double(keys.count)).tint(Theme.teal)
-                    Text("\(arNum(n * 100 / keys.count))٪").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.teal)
+                    Text("\(arNum(n * 100 / keys.count))٪").font(.ui(13, weight: .semibold)).foregroundColor(Theme.teal)
                 }
-                Text("\(arNum(n)) من \(arNum(keys.count)) من أعمال الأيام والليالي").font(.system(size: 12)).foregroundColor(Theme.sub)
+                Text("\(arNum(n)) من \(arNum(keys.count)) من أعمال الأيام والليالي").font(.ui(12)).foregroundColor(Theme.sub)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(14).background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
@@ -355,16 +355,16 @@ struct AmalCalendar: View {
                     Button { y -= 1 } label: { Image(systemName: "chevron.right").frame(width: 40, height: 40) }
                         .accessibilityLabel("السنة السابقة")
                     Spacer()
-                    Text("\(arNum(y)) هـ").font(.system(size: 18, weight: .bold)).foregroundColor(Theme.ink)
+                    Text("\(arNum(y)) هـ").font(.ui(18, weight: .bold)).foregroundColor(Theme.ink)
                     Spacer()
                     Button { y += 1 } label: { Image(systemName: "chevron.left").frame(width: 40, height: 40) }
                         .accessibilityLabel("السنة التالية")
                 }
-                .font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.soft)
+                .font(.ui(15, weight: .semibold)).foregroundColor(Theme.soft)
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                     ForEach(1...12, id: \.self) { k in
                         Button { m = k } label: {
-                            Text(Amal.months[k - 1]).font(.system(size: 14, weight: .semibold))
+                            Text(Amal.months[k - 1]).font(.ui(14, weight: .semibold))
                                 .foregroundColor(m == k ? Theme.bg : Theme.ink)
                                 .frame(maxWidth: .infinity, minHeight: 40)
                                 .background(RoundedRectangle(cornerRadius: 11).fill(m == k ? Theme.teal : Theme.card))
@@ -374,7 +374,7 @@ struct AmalCalendar: View {
                 }
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 7), spacing: 6) {
                     ForEach(Today.days, id: \.self) { n in
-                        Text(n).font(.system(size: 11.5, weight: .semibold)).foregroundColor(Theme.sub)
+                        Text(n).font(.ui(11.5, weight: .semibold)).foregroundColor(Theme.sub)
                             .lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity)
                     }
                     // The first of the month under its day of the week.
@@ -384,7 +384,7 @@ struct AmalCalendar: View {
                         let isToday = today == Amal.HDate(y: y, m: m, d: d)
                         Button { onPick(Amal.HDate(y: y, m: m, d: d)) } label: {
                             VStack(spacing: 3) {
-                                Text(arNum(d)).font(.system(size: 16, weight: isToday ? .bold : .medium))
+                                Text(arNum(d)).font(.ui(16, weight: isToday ? .bold : .medium))
                                     .foregroundColor(isToday ? Theme.bg : Theme.ink)
                                 Circle().fill(Amal.hasItems(m: m, d: d) ? (isToday ? Theme.bg : Theme.gold) : .clear).frame(width: 5, height: 5)
                             }
@@ -394,7 +394,7 @@ struct AmalCalendar: View {
                         .accessibilityLabel("\(arNum(d)) \(Amal.months[m - 1])" + (Amal.hasItems(m: m, d: d) ? "، فيه أعمال" : ""))
                     }
                 }
-                Text("النقطة: يوم أو ليلة لها أعمال خاصة").font(.system(size: 12)).foregroundColor(Theme.sub)
+                Text("النقطة: يوم أو ليلة لها أعمال خاصة").font(.ui(12)).foregroundColor(Theme.sub)
                 commitment
             }
             .padding(20)

@@ -1,5 +1,7 @@
 package com.ahmad.tasmee3
 
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -121,6 +123,8 @@ fun WordView(
         WState.BAD -> Theme.red
         WState.HIDDEN -> if (chronic) Theme.red.copy(alpha = 0.6f) else if (weak) Theme.weakInk.copy(alpha = 0.5f) else Theme.ink.copy(alpha = 0.28f)
     }
+    // What the colour says, in words (TalkBack); a line under the word says it to who can't tell the colours.
+    val mark = if (word.state == WState.BAD || (word.wrong && word.state == WState.SHOWN)) "خطأ" else if (word.state == WState.MISSED) "لم تُسمع" else ""
     val coverColor = when {
         held -> Theme.teal.copy(alpha = 0.25f)
         word.state == WState.BAD -> Theme.red.copy(alpha = 0.5f)
@@ -133,7 +137,7 @@ fun WordView(
         if (word.open) Bracket("[")
         Box(
             Modifier.padding(horizontal = if (glyph != null) 0.dp else 2.dp)
-                .then(if (covered) Modifier.clearAndSetSemantics {} else Modifier)
+                .then(if (covered) Modifier.clearAndSetSemantics {} else if (mark.isNotEmpty()) Modifier.semantics { stateDescription = mark } else Modifier)
                 .then(if (peek && isCursor) Modifier.drawBehind {
                     val x = 5.dp.toPx()
                     val h = this.size.height * 0.9f
@@ -143,6 +147,7 @@ fun WordView(
         ) {
             Plain(glyph ?: word.display(quranFont == "amiri").let { if (tashkeel) it else AR.stripDiacritics(it) }, color = color,
                 fontFamily = if (glyph != null) glyphFont else if (word.shown.isEmpty()) Theme.amiri else Theme.quran(quranFont), fontSize = fontSize,
+                textDecoration = if (mark.isNotEmpty() && Theme.noColor) TextDecoration.Underline else null,
                 maxLines = 1, softWrap = false, modifier = Modifier.wrapContentHeight(unbounded = true).alpha(1f - cover))
             if (cover > 0f) Box(
                 Modifier.matchParentSize().alpha(cover), Alignment.Center,

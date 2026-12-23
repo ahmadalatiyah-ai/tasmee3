@@ -1,5 +1,7 @@
 package com.ahmad.tasmee3
 
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
 import com.ahmad.tasmee3.core.Sections
 import android.content.Context
 import com.ahmad.tasmee3.core.TextItem
@@ -143,13 +145,17 @@ class Catalog(private val context: Context) {
         if (list.length() == 0 || new.getInt("v") == have?.v) { checked = now; return false }
         val bodies = HashMap<String, List<String>>()
         for (t in Texts.shipped(context) + have?.items.orEmpty().map { it.text }) bodies[hash(t.lines.joinToString("\n"))] = t.lines
+        // What the phone lacks is asked for together, not one after another.
+        val missing = (0 until list.length()).map { list.getJSONObject(it).getString("hash") }.distinct().filter { it !in bodies }
+        val pool = Executors.newFixedThreadPool(6)
+        try {
+            missing.map { h -> h to pool.submit(Callable { Cloud.text("bodies/$h", "text")?.takeIf { hash(it) == h } }) }
+                .forEach { (h, t) -> bodies[h] = (t.get() ?: return false).split("\n") }
+        } finally { pool.shutdownNow() }
         val out = JSONArray()
         for (n in 0 until list.length()) {
             val i = list.getJSONObject(n)
-            val h = i.getString("hash")
-            val lines = bodies.getOrPut(h) {
-                (Cloud.text("bodies/$h", "text")?.takeIf { hash(it) == h } ?: return false).split("\n")
-            }
+            val lines = bodies.getValue(i.getString("hash"))
             out.put(JSONObject().put("cat", i.getString("cat")).put("title", i.getString("title")).put("lines", JSONArray(lines))
                 .put("old", i.optJSONArray("old") ?: JSONArray()))
         }

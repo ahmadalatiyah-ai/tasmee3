@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Right to left whatever the phone's language: the text is Arabic. Its ground is drawn in Widgets.kt. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/w_root"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:layoutDirection="rtl" android:textDirection="rtl">
+    <ImageView android:id="@+id/w_ground" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:src="@drawable/w_green"/>
+    <LinearLayout android:id="@+id/w_body" android:padding="14dp" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="أيام متتالية" android:textColor="@color/w_gold" android:textSize="12sp" android:textStyle="bold" android:textAlignment="viewStart"/>
+        <TextView android:id="@+id/w_snum" android:text="٣" android:textColor="@color/w_gold" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical|start" android:textStyle="bold" android:fontFamily="serif" android:includeFontPadding="false" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="20sp" android:autoSizeMaxTextSize="46sp" android:autoSizeStepGranularity="1sp"/>
+        <TextView android:id="@+id/w_scap" android:text="سمّع اليوم لتحفظ تتابعك" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/w_sub" android:textSize="12sp" android:textAlignment="viewStart"/>
+        <TextView android:id="@+id/w_dots" android:text="● ● ○ ● ● ○ ●" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:textColor="@color/w_ink" android:textSize="12sp" android:textAlignment="viewStart"/>
+    </LinearLayout>
+</FrameLayout>

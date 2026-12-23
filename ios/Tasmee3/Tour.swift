@@ -122,19 +122,19 @@ private struct TourOverlay: View {
                 if below { Spacer().frame(height: h.maxY + 14) } else { Spacer(minLength: 0) }
             } else { Spacer(minLength: 0) }
             VStack(alignment: .leading, spacing: 12) {
-                Text("\(arNum(i + 1)) من \(arNum(steps.count))").font(.system(size: 12.5, weight: .semibold)).foregroundColor(Theme.sub)
-                Text(step.text).font(.system(size: 16)).foregroundColor(Theme.ink).lineSpacing(4)
+                Text("\(arNum(i + 1)) من \(arNum(steps.count))").font(.ui(12.5, weight: .semibold)).foregroundColor(Theme.sub)
+                Text(step.text).font(.ui(16)).foregroundColor(Theme.ink).lineSpacing(4)
                     .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 6) {
-                    Button("تخطَّ الجولة") { finish() }.font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.sub)
+                    Button("تخطَّ الجولة") { finish() }.font(.ui(14, weight: .semibold)).foregroundColor(Theme.sub)
                         .frame(minHeight: 44)
                     Spacer(minLength: 8)
                     if i > 0 {
-                        Button("السابق") { i -= 1 }.font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.teal)
+                        Button("السابق") { i -= 1 }.font(.ui(14, weight: .semibold)).foregroundColor(Theme.teal)
                             .padding(.horizontal, 12).frame(minHeight: 44)
                     }
                     Button { if i + 1 < steps.count { i += 1 } else { finish() } } label: {
-                        Text(i + 1 < steps.count ? "التالي" : "تم").font(.system(size: 15, weight: .bold)).foregroundColor(Theme.bg)
+                        Text(i + 1 < steps.count ? "التالي" : "تم").font(.ui(15, weight: .bold)).foregroundColor(Theme.bg)
                             .fixedSize().padding(.horizontal, 22).frame(minHeight: 44).background(Capsule().fill(Theme.ink))
                     }
                 }
@@ -160,21 +160,21 @@ struct NoticesOffer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Image(systemName: "bell.badge").font(.system(size: 30)).foregroundColor(Theme.teal)
-            Text("هل تريد أن يذكّرك التطبيق؟").font(.system(size: 21, weight: .bold)).foregroundColor(Theme.ink)
+            Image(systemName: "bell.badge").font(.ui(30)).foregroundColor(Theme.teal)
+            Text("هل تريد أن يذكّرك التطبيق؟").font(.ui(21, weight: .bold)).foregroundColor(Theme.ink)
             Text("يذكّرك بدعاء اليوم، وبمناسبات أهل البيت عليهم السلام، وبليالي الأعمال قبل حلولها. تختار ما تشاء منها وتوقفها متى شئت من الإعدادات.")
-                .font(.system(size: 15)).foregroundColor(Theme.soft).lineSpacing(4).fixedSize(horizontal: false, vertical: true)
+                .font(.ui(15)).foregroundColor(Theme.soft).lineSpacing(4).fixedSize(horizontal: false, vertical: true)
             if refused {
                 Text("الإشعارات غير مسموحة لهذا التطبيق. يمكنك السماح بها من إعدادات الجهاز ثم تشغيلها من إعدادات التطبيق.")
-                    .font(.system(size: 13)).foregroundColor(Theme.orange).fixedSize(horizontal: false, vertical: true)
+                    .font(.ui(13)).foregroundColor(Theme.orange).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
             Button { Notices.enable { ok in if ok { onDone() } else { refused = true } } } label: {
-                Text("فعّل الإشعارات").font(.system(size: 16, weight: .bold)).foregroundColor(Theme.onTeal)
+                Text("فعّل الإشعارات").font(.ui(16, weight: .bold)).foregroundColor(Theme.onTeal)
                     .frame(maxWidth: .infinity, minHeight: 52).background(RoundedRectangle(cornerRadius: 16).fill(Theme.tealButton))
             }
             Button(action: onDone) {
-                Text(refused ? "إغلاق" : "ليس الآن").font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.sub)
+                Text(refused ? "إغلاق" : "ليس الآن").font(.ui(15, weight: .semibold)).foregroundColor(Theme.sub)
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
         }

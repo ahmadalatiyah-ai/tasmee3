@@ -171,8 +171,12 @@ private fun HadithList(model: AppModel, modifier: Modifier, planned: List<Hadith
     // The doors are many and will be more: one chip opens them all, and carries the name of the one chosen.
     val inDoor = cat !in cats
     var doors by remember { mutableStateOf(false) }
-    val shown = when (cat) { ALL -> all; PLAN -> planned; LEARNT -> known; else -> all.filter { it.cat == cat } }
-        .filter { query.isEmpty() || query in AR.stripDiacritics("${it.title} ${it.by} ${it.text} ${it.src}") }
+    // Every narration without its marks, made at the first letter searched for and not again at each one.
+    val bare = remember(all) { lazy { all.associate { it.title to AR.stripDiacritics("${it.title} ${it.by} ${it.text} ${it.src}") } } }
+    val shown = remember(all, planned, known, cat, query) {
+        when (cat) { ALL -> all; PLAN -> planned; LEARNT -> known; else -> all.filter { it.cat == cat } }
+            .filter { query.isEmpty() || query in bare.value[it.title].orEmpty() }
+    }
     if (doors) DoorsSheet(model, all, cat) { doors = false }
     UnderBars(modifier, {
         SearchField(model.hadithQuery, "ابحث في الروايات") { model.hadithQuery = it }

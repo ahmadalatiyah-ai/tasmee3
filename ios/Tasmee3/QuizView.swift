@@ -257,7 +257,7 @@ struct QuizView: View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 roundButton("xmark", "إغلاق") { dismiss() }
-                Text("اختبرني").font(.system(size: 22, weight: .bold))
+                Text("اختبرني").font(.ui(22, weight: .bold))
                 Spacer()
             }
             .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 8)
@@ -275,9 +275,9 @@ struct QuizView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("كيف يعمل؟").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.onTealSoft)
+                        Text("كيف يعمل؟").font(.ui(13, weight: .semibold)).foregroundColor(Theme.onTealSoft)
                         Text(start.hadith != nil ? "أسئلة عن الروايات التي حفظتها. الرواية التي تخطئ فيها تعود إليك أكثر من غيرها." : quran ? "تظهر لك آية، وتكمل من حفظك الآية التي بعدها. اختبر نفسك في كل ما أتممته، أو اختر السور والأجزاء التي تريد." : "تظهر لك بداية مقطع من موضع عشوائي، وتكمل أنت الباقي من حفظك. كل كلمة تكشفها تُحسب خطأً.")
-                            .font(.system(size: 14.5)).lineSpacing(5).foregroundColor(Theme.onTeal)
+                            .font(.ui(14.5)).lineSpacing(5).foregroundColor(Theme.onTeal)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(18)
@@ -289,7 +289,7 @@ struct QuizView: View {
                         VStack(spacing: 8) {
                             sourceRow(.one, "نص واحد", textLabel, enabled: text != nil) {
                                 Button { picking = true } label: {
-                                    Text("تغيير").font(.system(size: 13.5, weight: .semibold)).foregroundColor(Theme.tealSoft)
+                                    Text("تغيير").font(.ui(13.5, weight: .semibold)).foregroundColor(Theme.tealSoft)
                                         .padding(.horizontal, 12).frame(height: 44)
                                 }
                                 .accessibilityLabel("تغيير النص")
@@ -316,7 +316,7 @@ struct QuizView: View {
             VStack(spacing: 8) {
                 if nothing {
                     Text(quran ? "الآيات هنا لا تكفي لسؤال. اختر نطاقاً أكبر." : "المقاطع هنا قصيرة ولا تكفي لسؤال. اختر نصاً أو نطاقاً أكبر.")
-                        .font(.system(size: 13)).foregroundColor(Theme.orange)
+                        .font(.ui(13)).foregroundColor(Theme.orange)
                 }
                 Button { begin() } label: { filled("ابدأ الاختبار") }
                     .disabled(!canBegin)
@@ -337,7 +337,7 @@ struct QuizView: View {
                         .disabled(done == 0).opacity(done == 0 ? 0.5 : 1)
                     scopeRow("picked", "سور وأجزاء أختارها", picked == 0 ? "لم تختر شيئاً بعد" : "المختار: \(arNum(picked))") {
                         Button { pickingSurahs = true } label: {
-                            Text("اختيار").font(.system(size: 13.5, weight: .semibold)).foregroundColor(Theme.tealSoft)
+                            Text("اختيار").font(.ui(13.5, weight: .semibold)).foregroundColor(Theme.tealSoft)
                                 .padding(.horizontal, 12).frame(height: 44)
                         }
                         .accessibilityLabel("اختيار السور والأجزاء")
@@ -364,8 +364,8 @@ struct QuizView: View {
                     Circle().strokeBorder(on ? Theme.teal : Theme.faint, lineWidth: on ? 6 : 2)
                         .frame(width: 20, height: 20)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(title).font(.system(size: 15, weight: .semibold))
-                        Text(sub).font(.system(size: 12.5)).foregroundColor(Theme.sub).lineLimit(1)
+                        Text(title).font(.ui(15, weight: .semibold))
+                        Text(sub).font(.ui(12.5)).foregroundColor(Theme.sub).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }
@@ -385,9 +385,9 @@ struct QuizView: View {
         return VStack(alignment: .leading, spacing: 20) {
             if known == 0 {
                 Text("لم تحفظ أي رواية حتى الآن. سمّع رواية من حفظك أولاً، ثم اختبر نفسك فيها.")
-                    .font(.system(size: 14.5)).lineSpacing(5).foregroundColor(Theme.orange)
+                    .font(.ui(14.5)).lineSpacing(5).foregroundColor(Theme.orange)
             } else {
-                Text("الروايات التي حفظتها: \(arNum(known))").font(.system(size: 14.5, weight: .semibold))
+                Text("الروايات التي حفظتها: \(arNum(known))").font(.ui(14.5, weight: .semibold))
             }
             section("نوع الأسئلة") {
                 VStack(spacing: 8) {
@@ -399,7 +399,7 @@ struct QuizView: View {
             section("عدد الأسئلة") {
                 segments([5, 10, 15, 20].map { ($0, arNum($0)) }, $count)
                 if known > 0, known < count {
-                    Text("لكل رواية سؤال واحد، فسيكون عدد الأسئلة \(arNum(known)).").font(.system(size: 12.5)).foregroundColor(Theme.sub)
+                    Text("لكل رواية سؤال واحد، فسيكون عدد الأسئلة \(arNum(known)).").font(.ui(12.5)).foregroundColor(Theme.sub)
                 }
             }
         }
@@ -409,10 +409,10 @@ struct QuizView: View {
         let on = asks & a.rawValue != 0
         return Button { asks ^= a.rawValue } label: {
             HStack(spacing: 12) {
-                Image(systemName: on ? "checkmark.square.fill" : "square").font(.system(size: 21)).foregroundColor(on ? Theme.teal : Theme.faint)
+                Image(systemName: on ? "checkmark.square.fill" : "square").font(.ui(21)).foregroundColor(on ? Theme.teal : Theme.faint)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(a.name).font(.system(size: 15, weight: .semibold))
-                    Text(sub).font(.system(size: 12.5)).foregroundColor(Theme.sub)
+                    Text(a.name).font(.ui(15, weight: .semibold))
+                    Text(sub).font(.ui(12.5)).foregroundColor(Theme.sub)
                 }
                 Spacer(minLength: 0)
             }
@@ -433,8 +433,8 @@ struct QuizView: View {
                     Circle().strokeBorder(on ? Theme.teal : Theme.faint, lineWidth: on ? 6 : 2)
                         .frame(width: 20, height: 20)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(title).font(.system(size: 15, weight: .semibold))
-                        Text(sub).font(.system(size: 12.5)).foregroundColor(Theme.sub).lineLimit(1)
+                        Text(title).font(.ui(15, weight: .semibold))
+                        Text(sub).font(.ui(12.5)).foregroundColor(Theme.sub).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }
@@ -457,7 +457,7 @@ struct QuizView: View {
 
     private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.sub)
+            Text(title).font(.ui(13, weight: .semibold)).foregroundColor(Theme.sub)
             content()
         }
     }
@@ -524,10 +524,10 @@ struct QuizView: View {
             VStack(spacing: 12) {
                 HStack(spacing: 10) {
                     roundButton("xmark", "إنهاء الاختبار") { leaving = true }
-                    Text("سؤال \(arNum(at + 1)) من \(arNum(cards.count))").font(.system(size: 18, weight: .bold))
+                    Text("سؤال \(arNum(at + 1)) من \(arNum(cards.count))").font(.ui(18, weight: .bold))
                     Spacer()
                     Text("صحيح: \(arNum(results.filter(\.ok).count))")
-                        .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.tealSoft)
+                        .font(.ui(13, weight: .semibold)).foregroundColor(Theme.tealSoft)
                         .padding(.horizontal, 10).padding(.vertical, 5)
                         .background(RoundedRectangle(cornerRadius: 10).fill(Theme.tealBg))
                 }
@@ -545,7 +545,7 @@ struct QuizView: View {
             card.padding(.horizontal, 16).padding(.top, 4)
 
             Text(session.heardNow.isEmpty || answered ? " " : "سُمع: " + session.heardNow)
-                .font(.system(size: 12)).foregroundColor(Theme.tealSoft.opacity(0.8))
+                .font(.ui(12)).foregroundColor(Theme.tealSoft.opacity(0.8))
                 .lineLimit(1).truncationMode(.head)
                 .padding(.horizontal, 16).padding(.top, 10)
 
@@ -557,7 +557,7 @@ struct QuizView: View {
                 Spacer()
                 if answered {
                     Button { next() } label: {
-                        Text(at + 1 < cards.count ? "التالي" : "النتيجة").font(.system(size: 15, weight: .bold))
+                        Text(at + 1 < cards.count ? "التالي" : "النتيجة").font(.ui(15, weight: .bold))
                             .foregroundColor(Theme.bg)
                             .frame(width: 104, height: 46)
                             .background(RoundedRectangle(cornerRadius: 14).fill(Theme.ink))
@@ -574,14 +574,14 @@ struct QuizView: View {
         let c = cards[at]
         return VStack(alignment: .leading, spacing: 12) {
             if let q = c.hadith {
-                Text(q.ask.name).font(.system(size: 12.5)).foregroundColor(Theme.sub)
+                Text(q.ask.name).font(.ui(12.5)).foregroundColor(Theme.sub)
                 if q.ask != .who {
                     Text(verbatim: c.item.title).font(Theme.text(23, bold: true))
-                    Text(verbatim: q.hadith.by).font(.system(size: 13.5, weight: .semibold)).foregroundColor(Theme.teal)
+                    Text(verbatim: q.hadith.by).font(.ui(13.5, weight: .semibold)).foregroundColor(Theme.teal)
                 }
             } else {
                 Text(c.label ?? "\(c.item.title) · مقطع \(arNum(c.segs.lowerBound + 1))")
-                    .font(.system(size: 12.5)).foregroundColor(Theme.sub).lineLimit(1)
+                    .font(.ui(12.5)).foregroundColor(Theme.sub).lineLimit(1)
             }
             if let q = c.hadith, q.ask == .who { who(q) } else {
             ScrollViewReader { proxy in
@@ -603,7 +603,7 @@ struct QuizView: View {
                 }
             }
             }
-            Text(note.0).font(.system(size: 13.5)).foregroundColor(note.1)
+            Text(note.0).font(.ui(13.5)).foregroundColor(note.1)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
         }
@@ -624,14 +624,14 @@ struct QuizView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 Text(verbatim: tashkeel ? q.hadith.text : AR.stripDiacritics(q.hadith.text))
-                    .font(Theme.text(fontSize)).lineSpacing(6)
+                    .font(Theme.text(fontSize, fixed: true)).lineSpacing(6)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.bottom, 10)
                 ForEach(q.names, id: \.self) { n in
                     let right = answered && n == q.hadith.by, wrong = answered && n == picked && !right
                     Button { pick(n) } label: {
                         HStack {
-                            Text(n).font(.system(size: 15.5, weight: .semibold))
+                            Text(n).font(.ui(15.5, weight: .semibold))
                             Spacer()
                             if right { Image(systemName: "checkmark") } else if wrong { Image(systemName: "xmark") }
                         }
@@ -687,11 +687,11 @@ struct QuizView: View {
         return VStack(spacing: 18) {
             HStack(spacing: 10) {
                 roundButton("xmark", "إغلاق") { dismiss() }
-                Text(start.hadith == .review ? "نتيجة المراجعة" : "نتيجة الاختبار").font(.system(size: 18, weight: .bold))
+                Text(start.hadith == .review ? "نتيجة المراجعة" : "نتيجة الاختبار").font(.ui(18, weight: .bold))
                 Spacer()
             }
             VStack(spacing: 4) {
-                Text("\(arNum(good)) من \(arNum(results.count))").font(.system(size: 46, weight: .bold)).foregroundColor(Theme.teal)
+                Text("\(arNum(good)) من \(arNum(results.count))").font(.ui(46, weight: .bold)).foregroundColor(Theme.teal)
                 Text(wrong.isEmpty ? "ما شاء الله، بلا أي خطأ" : good * 10 >= results.count * 7 ? "أحسنت" : "تحتاج إلى مراجعة")
                     .font(Theme.text(24, bold: true))
             }
@@ -714,7 +714,7 @@ struct QuizView: View {
                     withAnimation(.easeInOut(duration: 0.2)) { phase = .setup }
                 } label: {
                     if wrong.isEmpty { filled(again) } else {
-                        Text(again).font(.system(size: 15, weight: .semibold))
+                        Text(again).font(.ui(15, weight: .semibold))
                             .frame(maxWidth: .infinity, minHeight: 52)
                             .background(RoundedRectangle(cornerRadius: 16).stroke(Theme.line))
                     }
@@ -733,22 +733,22 @@ struct QuizView: View {
                 .split(separator: " ").prefix(5).joined(separator: " ") : ""
         return HStack(spacing: 12) {
             Image(systemName: r.ok ? "checkmark" : r.skipped ? "forward.fill" : "xmark")
-                .font(.system(size: 12, weight: .bold))
+                .font(.ui(12, weight: .bold))
                 .foregroundColor(r.ok ? Theme.teal : Theme.red)
                 .frame(width: 28, height: 28)
                 .background(Circle().fill(r.ok ? Theme.tealBg : Theme.redBg))
             VStack(alignment: .leading, spacing: 0) {
                 Text(verbatim: opening + " …").font(Theme.text(18)).lineLimit(1)
                 Text(r.card.hadith.map { "\($0.hadith.title) · \($0.ask.name)" } ?? "\(r.card.item.title) · مقطع \(arNum(r.card.segs.lowerBound + 1))")
-                    .font(.system(size: 12)).foregroundColor(Theme.sub).lineLimit(1)
+                    .font(.ui(12)).foregroundColor(Theme.sub).lineLimit(1)
             }
             Spacer(minLength: 8)
             if r.review != nil {
-                Text("راجع").font(.system(size: 12.5, weight: .bold)).foregroundColor(Theme.teal)
+                Text("راجع").font(.ui(12.5, weight: .bold)).foregroundColor(Theme.teal)
                     .padding(.horizontal, 9).padding(.vertical, 4).background(Capsule().fill(Theme.tealBg))
             }
             Text(r.skipped ? "تم تخطّيه" : r.mistakes > 0 ? "أخطاء: \(arNum(r.mistakes))" : r.missed > 0 ? "لم تُسمع: \(arNum(r.missed))" : "صحيح")
-                .font(.system(size: 12.5, weight: .semibold))
+                .font(.ui(12.5, weight: .semibold))
                 .foregroundColor(r.ok ? Theme.teal : r.mistakes > 0 || r.skipped ? Theme.red : Theme.orange)
         }
         .frame(minHeight: 60)
@@ -759,14 +759,14 @@ struct QuizView: View {
     // MARK: pieces
 
     private func filled(_ t: String) -> some View {
-        Text(t).font(.system(size: 15.5, weight: .bold)).foregroundColor(Theme.bg)
+        Text(t).font(.ui(15.5, weight: .bold)).foregroundColor(Theme.bg)
             .frame(maxWidth: .infinity, minHeight: 52)
             .background(RoundedRectangle(cornerRadius: 16).fill(Theme.ink))
     }
 
     private func roundButton(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.soft)
+            Image(systemName: icon).font(.ui(15, weight: .semibold)).foregroundColor(Theme.soft)
                 .frame(width: 44, height: 44).background(Circle().fill(Theme.raised))
         }
         .accessibilityLabel(label)
@@ -774,7 +774,7 @@ struct QuizView: View {
 
     private func sideButton(_ t: String, color: Color, border: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(t).font(.system(size: 14, weight: .semibold)).foregroundColor(color)
+            Text(t).font(.ui(14, weight: .semibold)).foregroundColor(color)
                 .frame(width: 104, height: 46)
                 .background(RoundedRectangle(cornerRadius: 14).stroke(border))
                 .contentShape(Rectangle())
@@ -847,7 +847,7 @@ private struct SurahPicker: View {
         let list = shown(all)
         return Group {
             if !list.isEmpty {
-                Text(head).font(.system(size: 14, weight: .bold)).foregroundColor(Theme.teal)
+                Text(head).font(.ui(14, weight: .bold)).foregroundColor(Theme.teal)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 14).padding(.bottom, 2)
                     .accessibilityAddTraits(.isHeader)
             }
@@ -871,15 +871,15 @@ private struct SurahPicker: View {
     var body: some View {
         VStack(spacing: 12) {
             HStack {
-                Text(chosen.isEmpty ? "اختر السور والأجزاء" : "المختار: \(arNum(chosen.count))").font(.system(size: 20, weight: .bold))
+                Text(chosen.isEmpty ? "اختر السور والأجزاء" : "المختار: \(arNum(chosen.count))").font(.ui(20, weight: .bold))
                 Spacer()
                 if !chosen.isEmpty {
                     Button("مسح الكل") { chosen.removeAll() }
-                        .font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.red)
+                        .font(.ui(14, weight: .semibold)).foregroundColor(Theme.red)
                         .padding(.horizontal, 10).frame(minHeight: 44)
                 }
                 Button("تم") { onDone((ajza + surahs).filter(chosen.contains)); dismiss() }
-                    .font(.system(size: 15, weight: .bold)).foregroundColor(Theme.bg)
+                    .font(.ui(15, weight: .bold)).foregroundColor(Theme.bg)
                     .padding(.horizontal, 18).frame(minHeight: 44).background(Capsule().fill(Theme.ink))
             }
             .padding(.horizontal, 20).padding(.top, 18)
