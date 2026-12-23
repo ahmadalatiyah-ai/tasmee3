@@ -18,6 +18,10 @@ object Streak {
 class WidgetData(
     /** The local day (days since 1970) of `days[0]`. */
     val from: Int, val days: List<Day>, val last: Last?, val streak: Int, val streakDay: Int, val words: Int,
+    /** Lines the reader has recited, to finish from memory. */
+    val prompts: List<Prompt> = emptyList(),
+    /** The days (as [dayNumber]) something was recited on, the last few. */
+    val recited: List<Int> = emptyList(),
 ) {
     /**
      * [hadith]: who said it, then its text. [hijri]: «١٢ رجب». [occasion]: its title, and whether it is one of joy.
@@ -26,6 +30,21 @@ class WidgetData(
     class Day(val name: String, val rows: List<Pair<String, String>>, val hadith: Pair<String, String>?,
               val hijri: String = "", val occasion: Pair<String, Boolean>? = null, val maghrib: Long = Long.MAX_VALUE)
     class Last(val title: String, val pos: Int, val total: Int)
+    /** A line to finish from memory: its opening words, and how many words are held back. */
+    class Prompt(val title: String, val lead: String, val rest: Int)
+
+    /** The prompt for an hour: they take turns through the day. */
+    fun prompt(now: Long): Prompt? = prompts.takeIf { it.isNotEmpty() }?.let { it[Math.floorMod(now / 3_600_000L, it.size.toLong()).toInt()] }
+
+    /** The week ending [today], oldest first: whether each day had a recital. */
+    fun week(today: Int): List<Boolean> {
+        // Days before the first one kept: the streak itself says which they were.
+        val run = if (streakOn(today) > 0) (streakDay - streak + 1)..streakDay else IntRange.EMPTY
+        return (0 until 7).map { (today - 6 + it).let { d -> d in recited || (d in run && d < (recited.minOrNull() ?: Int.MAX_VALUE)) } }
+    }
+
+    /** Days in a row on [today]; a day missed and it is none. */
+    fun streakOn(today: Int) = Streak.live(streak, streakDay, today)
 
     fun day(today: Int): Day? = days.getOrNull(today - from)
 
@@ -34,6 +53,8 @@ class WidgetData(
 
     fun json(): String = JSONObject().apply {
         put("from", from); put("streak", streak); put("streakDay", streakDay); put("words", words)
+        put("prompts", JSONArray(prompts.map { JSONObject().put("title", it.title).put("lead", it.lead).put("rest", it.rest) }))
+        put("recited", JSONArray(recited))
         last?.let { put("last", JSONObject().put("title", it.title).put("pos", it.pos).put("total", it.total)) }
         put("days", JSONArray(days.map { d ->
             JSONObject().put("name", d.name)
@@ -59,7 +80,9 @@ class WidgetData(
                 }
             }
             WidgetData(o.getInt("from"), days, o.optJSONObject("last")?.let { Last(it.getString("title"), it.getInt("pos"), it.getInt("total")) },
-                o.optInt("streak"), o.optInt("streakDay"), o.optInt("words"))
+                o.optInt("streak"), o.optInt("streakDay"), o.optInt("words"),
+                runCatching { o.optJSONArray("prompts")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) }.map { Prompt(it.getString("title"), it.getString("lead"), it.getInt("rest")) } } }.getOrNull().orEmpty(),
+                o.optJSONArray("recited")?.let { a -> (0 until a.length()).map { a.getInt(it) } }.orEmpty())
         }.getOrNull()
     }
 }

@@ -126,6 +126,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         private set
     /** Days from Umm al-Qura: the control panel's, unless the reader chose otherwise in the settings. */
     init { settings.panel = config?.defaults ?: Config.Defaults() }
+    /** True once, ever: after the first text is finished, for someone not signed in. */
+    fun offerSignIn() = !off("accounts") && account.email == null && !prefs.getBoolean("signInOffered", false)
+    /** Called once the card is on screen, so a recreated screen has already counted it. */
+    fun offered() = prefs.edit().putBoolean("signInOffered", true).apply()
+
     fun off(feature: String) = config?.off?.contains(feature) == true
     private val version = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull().orEmpty()
     /** «ساهم بتسجيلاتك». */
@@ -302,8 +307,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         else if (settings.tilawa) { tilawa.prepare(); if (settings.second) sounds.prepare() }
     }
 
+    private var accountFrom = Screen.SETTINGS
+    /** Back from the account: to the screen it was opened from. */
+    fun leaveAccount() = show(accountFrom)
+
     fun show(s: Screen) {
         speech.stop()
+        if (s == Screen.ACCOUNT) accountFrom = over?.takeIf { it == Screen.RESULT } ?: Screen.SETTINGS
         over = s
     }
 

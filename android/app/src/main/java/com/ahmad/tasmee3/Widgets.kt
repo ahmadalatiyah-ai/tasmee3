@@ -18,12 +18,14 @@ import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
+import com.ahmad.tasmee3.core.AR
 import com.ahmad.tasmee3.core.Amal
 import com.ahmad.tasmee3.core.Config
 import com.ahmad.tasmee3.core.Streak
 import com.ahmad.tasmee3.core.Sun
 import com.ahmad.tasmee3.core.Today
 import com.ahmad.tasmee3.core.WidgetData
+import com.ahmad.tasmee3.core.arNum
 import java.util.Calendar
 import java.util.TimeZone
 import kotlin.math.PI
@@ -40,7 +42,28 @@ object WidgetFeed {
     fun recited(c: Context, gain: Int) {
         val d = prefs(c); val today = today()
         d.edit().putInt("streak", Streak.next(d.getInt("streak", 0), d.getInt("streakDay", 0), today)).putInt("streakDay", today)
+            .putString("recitedDays", ((d.getString("recitedDays", "").orEmpty().split(',').mapNotNull { it.toIntOrNull() }.filter { it != today && it > today - 14 }) + today).joinToString(","))
             .apply { if (gain > 0) putInt("words", d.getInt("words", 0) + gain) }.apply()
+    }
+
+    /** Lines the reader has got through, from the texts recited: up to 24, a few from each. */
+    private fun prompts(model: AppModel): List<WidgetData.Prompt> {
+        val out = mutableListOf<WidgetData.Prompt>(); val p = model.progress
+        for (t in model.texts.shuffled()) {
+            if (out.size >= 24) break
+            val reached = if (p.done(t.title)) Int.MAX_VALUE else p.pos(t.title)
+            if (reached <= 0 || t.part != 0) continue
+            var from = 0L; val mine = mutableListOf<WidgetData.Prompt>()
+            for (line in t.lines) {
+                val ws = line.split(' ').filter { it.isNotEmpty() }
+                from += AR.wordCount(line, t.shown != null)
+                if (from > reached) break
+                // Long enough to hold something back, short enough to fit.
+                if (ws.size in 5..14) { val k = maxOf(2, ws.size * 2 / 5); mine += WidgetData.Prompt(t.title, ws.take(k).joinToString(" "), ws.size - k) }
+            }
+            out += mine.shuffled().take(4)
+        }
+        return out.shuffled()
     }
 
     fun refresh(model: AppModel) {
@@ -65,13 +88,14 @@ object WidgetFeed {
         val p = model.progress
         val last = p.last?.takeIf { t -> p.pos(t) > 0 && !p.done(t) && texts.any { it.title == t } }
             ?.let { WidgetData.Last(it, p.pos(it), maxOf(p.pos(it), model.wordCounts[it] ?: 0)) }
-        d.edit().putString("json", WidgetData(today(), days, last, d.getInt("streak", 0), d.getInt("streakDay", 0), d.getInt("words", 0)).json()).apply()
+        d.edit().putString("json", WidgetData(today(), days, last, d.getInt("streak", 0), d.getInt("streakDay", 0), d.getInt("words", 0),
+            prompts(model), d.getString("recitedDays", "").orEmpty().split(',').mapNotNull { it.toIntOrNull() }).json()).apply()
         redraw(c)
     }
 
     fun redraw(c: Context) {
         val m = AppWidgetManager.getInstance(c)
-        for (p in listOf(SmallWidget::class.java, MediumWidget::class.java, LargeWidget::class.java))
+        for (p in listOf(SmallWidget::class.java, MediumWidget::class.java, LargeWidget::class.java, RecallWidget::class.java, StreakWidget::class.java))
             draw(c, m, m.getAppWidgetIds(ComponentName(c, p)), p)
     }
 
@@ -88,12 +112,21 @@ object WidgetFeed {
         for (id in ids) {
             // Its size held upright, as the home screen gives it.
             val o = m.getAppWidgetOptions(id)
-            m.updateAppWidget(id, view(c, data, now, kind, o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH), o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)))
+            val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH); val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+            m.updateAppWidget(id, when (kind) {
+                RecallWidget::class.java -> recallView(c, data, now, w, h)
+                StreakWidget::class.java -> streakView(c, data, now, w, h)
+                else -> view(c, data, now, kind, w, h)
+            })
         }
         // Again a little after midnight, for the next day's rows, or at maghrib, when an occasion begins or ends
         // (an alarm that need not be exact asks no permission).
         val midnight = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 5) }.timeInMillis
-        val at = data?.day(today(now))?.maghrib?.takeIf { it > now }?.let { minOf(it + 1000, midnight) } ?: midnight
+        // And at the top of each hour, when the line to finish takes its turn.
+        val hour = (now / 3_600_000L + 1) * 3_600_000L + 1000
+        val recall = m.getAppWidgetIds(ComponentName(c, RecallWidget::class.java)).isNotEmpty()
+        val day = data?.day(today(now))?.maghrib?.takeIf { it > now }?.let { minOf(it + 1000, midnight) } ?: midnight
+        val at = if (recall) minOf(day, hour) else day
         val again = PendingIntent.getBroadcast(c, 0, Intent(c, SmallWidget::class.java).setAction(AGAIN), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         c.getSystemService(AlarmManager::class.java)?.set(AlarmManager.RTC, at, again)
     }
@@ -137,6 +170,36 @@ object WidgetFeed {
                 }
             }
         }
+        return v
+    }
+
+    private fun ground(c: Context, v: RemoteViews, w: Int, h: Int) =
+        v.setImageViewBitmap(R.id.w_ground, WidgetGround.draw(if (w > 0) w else 150, if (h > 0) h else 150, null))
+
+    /** «أكمِل من حفظك»: the opening of a line the reader has recited, the rest held back as blanks. */
+    fun recallView(c: Context, data: WidgetData?, now: Long, width: Int = 0, height: Int = 0): RemoteViews {
+        val v = RemoteViews(c.packageName, R.layout.widget_recall); val p = data?.prompt(now)
+        ground(c, v, width, height)
+        v.setViewVisibility(R.id.w_empty, if (p == null) View.VISIBLE else View.GONE); v.setViewVisibility(R.id.w_body, if (p != null) View.VISIBLE else View.GONE)
+        if (p != null) {
+            val blanks = List(minOf(p.rest, 6)) { "ـــ" }.joinToString(" ")
+            v.setTextViewText(R.id.w_rtext, p.lead + " " + blanks); v.setTextViewText(R.id.w_rtitle, p.title)
+            v.setContentDescription(R.id.w_rtext, p.lead + "، ثم " + arNum(p.rest) + " كلمات تكملها من حفظك")
+            v.setOnClickPendingIntent(R.id.w_root, open(c, textLink(p.title)))
+        } else v.setOnClickPendingIntent(R.id.w_root, open(c, "tasmee3://home"))
+        return v
+    }
+
+    /** «أيام متتالية»: the number, and the week's recitals as seven dots, today's last. */
+    fun streakView(c: Context, data: WidgetData?, now: Long, width: Int = 0, height: Int = 0): RemoteViews {
+        val v = RemoteViews(c.packageName, R.layout.widget_streak); val today = today(now)
+        val s = data?.streakOn(today) ?: 0; val week = data?.week(today) ?: List(7) { false }; val did = week.last()
+        ground(c, v, width, height)
+        v.setTextViewText(R.id.w_snum, arNum(s)); v.setTextColor(R.id.w_snum, if (did) 0xFF8CE6C2.toInt() else c.getColor(R.color.w_gold))
+        v.setTextViewText(R.id.w_scap, if (did) "سمّعت اليوم" else if (s > 0) "سمّع اليوم لتحفظ تتابعك" else "ابدأ اليوم")
+        v.setTextViewText(R.id.w_dots, week.joinToString(" ") { if (it) "●" else "○" })
+        v.setContentDescription(R.id.w_root, arNum(s) + " أيام متتالية" + (if (did) "، سمّعت اليوم" else "") + ". سمّعت في " + arNum(week.count { it }) + " من آخر سبعة أيام")
+        v.setOnClickPendingIntent(R.id.w_root, open(c, "tasmee3://home"))
         return v
     }
 
@@ -205,3 +268,7 @@ open class SmallWidget : AppWidgetProvider() {
 class MediumWidget : SmallWidget()
 /** All of it: the date, the occasion, the day's rows, the narration of the day. */
 class LargeWidget : SmallWidget()
+/** «أكمِل من حفظك»: a line to finish, a new one each hour. */
+class RecallWidget : SmallWidget()
+/** «أيام متتالية»: the days in a row, and the week. */
+class StreakWidget : SmallWidget()

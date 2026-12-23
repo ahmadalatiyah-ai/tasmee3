@@ -17,6 +17,9 @@ struct ResultView: View {
     /// Off for a test's question: only hearing it and taking a mark off.
     var actions = true
     @Environment(\.dismiss) private var dismiss
+    /// Offered once, ever, after the first text is finished: «لاحقاً» and it never comes back.
+    @State private var offer = false
+    @State private var signing = false
 
     private var passed: [Word] { session.words.prefix(session.pos).filter { !$0.opt && !$0.prior } }
     /// Also the word the reading is held up at, when it was marked wrong: it can be heard too.
@@ -54,6 +57,8 @@ struct ResultView: View {
                             .font(Theme.text(26, bold: true))
                         Text(summaryLine).font(.ui(14)).foregroundColor(Theme.sub)
                     }
+
+                    if offer { signInCard }
 
                     HStack(spacing: 8) {
                         stat(arNum(good), "صحيحة", Theme.teal)
@@ -108,6 +113,35 @@ struct ResultView: View {
         .background(Theme.bg.ignoresSafeArea())
         .onDisappear { voice.stopPlaying() }
         .environment(\.layoutDirection, .rightToLeft)
+        .sheet(isPresented: $signing) { AccountView() }
+        .onAppear {
+            let key = "signInOffered"
+            guard session.finished, actions, Config.on("accounts"), Account.shared.email == nil,
+                  !UserDefaults.standard.bool(forKey: key) else { return }
+            UserDefaults.standard.set(true, forKey: key)
+            offer = true
+        }
+    }
+
+    private var signInCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("احفظ تقدّمك على كل أجهزتك").font(.ui(15, weight: .bold))
+            Text("سجّل الدخول ليبقى حفظك ونصوصك معك إن غيّرت الجهاز. والتطبيق يعمل بدونه كما هو.")
+                .font(.ui(13)).foregroundColor(Theme.sub)
+            HStack(spacing: 10) {
+                Button { signing = true; offer = false } label: {
+                    Text("سجّل الدخول").font(.ui(14, weight: .bold)).foregroundColor(Theme.bg)
+                        .padding(.horizontal, 16).frame(minHeight: 44).background(Capsule().fill(Theme.ink))
+                }
+                Button { offer = false } label: {
+                    Text("لاحقاً").font(.ui(14, weight: .semibold)).foregroundColor(Theme.sub)
+                        .padding(.horizontal, 12).frame(minHeight: 44)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
     }
 
     private var summaryLine: String {

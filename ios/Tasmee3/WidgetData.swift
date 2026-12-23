@@ -29,8 +29,11 @@ struct WidgetData: Codable {
 
     /// The week ending on `date`, oldest first: whether each day had a recital.
     func week(_ date: Date) -> [Bool] {
-        let today = Self.dayNumber(date), had = Set(recited ?? [])
-        return (0..<7).map { had.contains(today - 6 + $0) }
+        let today = Self.dayNumber(date), kept = recited ?? [], had = Set(kept)
+        // Days before the first one kept: the streak itself says which they were.
+        let live = Streak.live(streak, last: streakDay, today: today)
+                let first = kept.min() ?? Int.max
+        return (0..<7).map { let d = today - 6 + $0; return had.contains(d) || (live > 0 && d > streakDay - streak && d <= streakDay && d < first) }
     }
 
     static let group = "group.com.ahmad.tasmee3"
