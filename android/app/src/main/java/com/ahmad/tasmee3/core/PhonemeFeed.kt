@@ -130,6 +130,8 @@ class PhonemeFeed(
         fun add(to: HashMap<Int, Double>, w: Int, c: Double) { to[w] = (to[w] ?: 0.0) + c }
         var i = top; var j = m
         var pending = 0.0      // sounds heard that are none of the text's, since the last one that is
+        class Gap(val cost: Double, val after: Int)
+        val said = HashMap<Int, Int>(); val gaps = HashMap<Int, ArrayList<Gap>>()
         while (i > nb) {
             val w = own[i - 1]
             when (bk[i][j].toInt()) {
@@ -138,8 +140,11 @@ class PhonemeFeed(
                     add(err, w, c); add(other, w, c)
                     okAt[i - 1] = c < 1
                     // (Sounds added inside a word are that word's; between two words, nobody's.)
-                    if (pending > 0 && i < top && own[i] == w) { add(err, w, pending); add(other, w, pending) }
+                    if (pending > 0 && i < top && own[i] == w) {
+                        if (quran) { add(err, w, pending); add(other, w, pending) } else gaps.getOrPut(w) { ArrayList() }.add(Gap(pending, said[w] ?: 0))
+                    }
                     pending = 0.0
+                    if (c < 1) said[w] = (said[w] ?: 0) + 1
                     if (w !in end) end[w] = j
                     start[w] = j - 1
                     i -= 1; j -= 1
@@ -148,6 +153,8 @@ class PhonemeFeed(
                 else -> { pending += 1; j -= 1 }
             }
         }
+        // (A word begun, then said again whole but for its first sound, «الـ… عليم»: only that sound is wanting.)
+        for ((w, g) in gaps) for (x in g) add(err, w, if (x.cost <= 3 && x.after >= 3 && x.after >= weight(w) - 1) minOf(x.cost, 1.0) else x.cost)
         val out = ArrayList<Judged>()
         var carried = 0
         for (w in list) {
@@ -174,12 +181,15 @@ class PhonemeFeed(
 
     /** Words given right so far, and whether a beginning elsewhere was looked for. */
     private var given = 0
-    private var triedBegin = false
+    /** How many sounds the place is looked for with next: more each time it isn't clear yet («سُبْحَانَكَ
+     *  يَا…» begins a hundred lines of دعاء المجير), up to [BEGIN_LAST]. Null once settled. */
+    private var beginWith: Int? = BEGIN_SOUNDS
 
-    /** The one word after [p] whose text what was heard first begins, if it is clear which. */
-    private fun elsewhere(p: Int): Int? {
-        val head = buf.take(BEGIN_SOUNDS)
-        if (head.size < 10) return null
+    /** The one word after [p] whose text what was heard first begins, if it is clear which; true when it
+     *  is somewhere after [p], and more must be heard to know where. */
+    private fun elsewhere(p: Int, count: Int): Pair<Int?, Boolean> {
+        val head = buf.take(count)
+        if (head.size < 10) return null to false
         val costs = ArrayList<Pair<Double, Int>>()
         // (Every word of the text is tried: what was heard may as well be words before the place,
         // read again, and then the reader hasn't begun elsewhere.)
@@ -195,10 +205,14 @@ class PhonemeFeed(
             for (h in head) step(d, ref, h)
             costs.add((head.size - 2 until d.size).minOf { d[it] } to q)
         }
-        val best = costs.minWithOrNull(compareBy<Pair<Double, Int>> { it.first }.thenByDescending { it.second }) ?: return null
+        val best = costs.minWithOrNull(compareBy<Pair<Double, Int>> { it.first }.thenByDescending { it.second }) ?: return null to false
         // (The words next to the best place begin nearly the same sounds: they are no other place.)
         val second = costs.filter { abs(it.second - best.second) > 2 }.minOfOrNull { it.first } ?: 99.0
-        return best.second.takeIf { it > p && best.first <= 1.5 && second - best.first >= 2 }
+        if (best.second <= p) return null to false
+        // (A sound or two misheard, and no other place anywhere near it, is clear too.)
+        val near = best.first <= head.size * 0.2
+        if (best.first <= 1.5 && second - best.first >= 2 || near && second - best.first >= 4) return best.second to false
+        return null to (near && head.size < BEGIN_LAST)
     }
 
     private fun dropFirst(n: Int) { buf = ArrayList(buf.subList(minOf(n, buf.size), buf.size)) }
@@ -216,9 +230,12 @@ class PhonemeFeed(
             val stopped = held?.invoke() == true
             // Nothing read yet: the reader may have begun somewhere further on. (Looked for as soon
             // as enough is heard to know where, the waited word's own place among the candidates.)
-            if (!stopped && given == 0 && !triedBegin && (buf.size >= BEGIN_SOUNDS || flush)) {
-                triedBegin = true
-                val q = elsewhere(p)
+            val n = beginWith
+            if (!stopped && given == 0 && n != null && (buf.size >= n || flush)) {
+                val (q, wait) = elsewhere(p, n)
+                // (Not judged meanwhile: the word waited for is not what was read.)
+                if (wait) { if (buf.size >= n) beginWith = n + 8; return }
+                beginWith = null
                 if (q != null) {
                     onBegin?.invoke(q)
                     if (expected?.invoke() == q) { note { "بدأ القارئ من «${words[q].txt}» ($q)" }; continue }
@@ -244,6 +261,8 @@ class PhonemeFeed(
                 dropFirst(cut)
                 continue
             }
+            // (Marked wrong, the first word would hold the reader there: not before their place was looked for.)
+            if (!stopped && given == 0 && beginWith != null && !flush) return
             if (!stopped) {
                 note { "«${words[p].txt}» ✗ سُمع ${text(0, 12)}" }
                 giveUnsounded(at, p)
@@ -336,6 +355,7 @@ class PhonemeFeed(
         /** A word is judged once this many sounds after it are heard right. */
         const val AFTER = 3
         const val BEGIN_SOUNDS = 14
+        const val BEGIN_LAST = 38
         /** How many sounds the words read right after a red one must have between them, to go on. */
         const val GO_ON_SOUNDS = 7
 
