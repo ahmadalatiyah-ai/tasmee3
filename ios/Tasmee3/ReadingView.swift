@@ -459,8 +459,9 @@ struct ReadingView: View {
                     } else if isPoem {
                         let segs = segments
                         poemProbe(segs)
-                        ForEach(Array(stride(from: 0, to: segs.count, by: 2)), id: \.self) { k in
-                            verse(segs[k], k + 1 < segs.count ? segs[k + 1] : nil)
+                        // A verse goes by its first half's id, never by its number: verse 30 was taken for word 30.
+                        ForEach(stride(from: 0, to: segs.count, by: 2).map { (segs[$0], $0 + 1 < segs.count ? segs[$0 + 1] : nil) }, id: \.0.0) { v in
+                            verse(v.0, v.1)
                         }
                     } else if joined && hadith == nil {
                         ForEach(paragraphs, id: \.0) { p in paragraph(p.1) }
@@ -768,8 +769,9 @@ struct ReadingView: View {
         }.prefix(3)
         return ViewThatFits(in: .horizontal) {
             ZStack {
-                ForEach(Array(widest.enumerated()), id: \.offset) { _, v in
-                    HStack(spacing: 7) { ForEach(v, id: \.self) { wordView($0) } }.padding(.trailing, 36 - 7).fixedSize()
+                // (Ids of their own, or a scroll to one of these words could come here.)
+                ForEach(Array(widest.enumerated()), id: \.offset.probeID) { _, v in
+                    HStack(spacing: 7) { ForEach(v, id: \.probeID) { wordView($0) } }.padding(.trailing, 36 - 7).fixedSize()
                 }
             }
             .preference(key: PoemSideKey.self, value: true)
@@ -793,7 +795,6 @@ struct ReadingView: View {
                     FlowLayout(spacing: 7, lineSpacing: 2, centered: true) { ForEach(halfWords(h), id: \.self) { wordView($0).id($0) } }
                 }
             }
-            .id(h.0)
         }
         return VStack(spacing: 12) {
             if !note.isEmpty { LineNote(text: note) }
@@ -936,7 +937,9 @@ struct ReadingView: View {
 
     /// The part of the laid out text that holds word `w`.
     private func partID(_ w: Int) -> String? {
-        asPages
+        // A half has no view until its verse is laid out: the verse is what can be scrolled to.
+        if isPoem, let k = segments.firstIndex(where: { $0.1.contains(w) }) { return segments[k - k % 2].0 }
+        return asPages
             ? pageRows.first { $0.ids.contains(w) }?.id
             : joined && hadith == nil && !isPoem
             ? paragraphs.first { $0.1.contains { $0.contains(w) } }?.0
@@ -1125,4 +1128,9 @@ private struct PulseRing: View {
                 withAnimation(.easeOut(duration: 1.6).repeatForever(autoreverses: false)) { on = true }
             }
     }
+}
+
+private extension Int {
+    /// An id for what is not a word in its place: in the text, an Int id is a word's.
+    var probeID: String { "probe\(self)" }
 }
