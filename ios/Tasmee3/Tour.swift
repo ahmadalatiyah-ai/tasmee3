@@ -160,15 +160,20 @@ struct NoticesOffer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Image(systemName: "bell.badge").font(.ui(30)).foregroundColor(Theme.teal)
-            Text("هل تريد أن يذكّرك التطبيق؟").font(.ui(21, weight: .bold)).foregroundColor(Theme.ink)
-            Text("يذكّرك بدعاء اليوم، وبمناسبات أهل البيت عليهم السلام، وبليالي الأعمال قبل حلولها. تختار ما تشاء منها وتوقفها متى شئت من الإعدادات.")
-                .font(.ui(15)).foregroundColor(Theme.soft).lineSpacing(4).fixedSize(horizontal: false, vertical: true)
-            if refused {
-                Text("الإشعارات غير مسموحة لهذا التطبيق. يمكنك السماح بها من إعدادات الجهاز ثم تشغيلها من إعدادات التطبيق.")
-                    .font(.ui(13)).foregroundColor(Theme.orange).fixedSize(horizontal: false, vertical: true)
+            // (Large text scrolls; the buttons stay in sight.)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Image(systemName: "bell.badge").font(.ui(30)).foregroundColor(Theme.teal)
+                    Text("هل تريد أن يذكّرك التطبيق؟").font(.ui(21, weight: .bold)).foregroundColor(Theme.ink)
+                    Text("يذكّرك بدعاء اليوم، وبمناسبات أهل البيت عليهم السلام، وبليالي الأعمال قبل حلولها. تختار ما تشاء منها وتوقفها متى شئت من الإعدادات.")
+                        .font(.ui(15)).foregroundColor(Theme.soft).lineSpacing(4).fixedSize(horizontal: false, vertical: true)
+                    if refused {
+                        Text("الإشعارات غير مسموحة لهذا التطبيق. يمكنك السماح بها من إعدادات الجهاز ثم تشغيلها من إعدادات التطبيق.")
+                            .font(.ui(13)).foregroundColor(Theme.orange).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Spacer(minLength: 0)
             Button { Notices.enable { ok in if ok { onDone() } else { refused = true } } } label: {
                 Text("فعّل الإشعارات").font(.ui(16, weight: .bold)).foregroundColor(Theme.onTeal)
                     .frame(maxWidth: .infinity, minHeight: 52).background(RoundedRectangle(cornerRadius: 16).fill(Theme.tealButton))

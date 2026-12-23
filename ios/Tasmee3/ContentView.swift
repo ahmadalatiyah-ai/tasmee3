@@ -106,9 +106,9 @@ struct ContentView: View {
             offerNotices = !UserDefaults.standard.bool(forKey: Notices.onKey)
         }
         .sheet(isPresented: $offerNotices) {
-            NoticesOffer { offerNotices = false }.presentationDetents([.height(380), .large])
+            NoticesOffer { offerNotices = false }.presentationDetents([.height(380 * Font.grown), .large])
         }
-        .sheet(isPresented: $askMobile) { MushafOffer().presentationDetents([.height(340)]) }
+        .sheet(isPresented: $askMobile) { MushafOffer().presentationDetents([.height(340 * Font.grown)]) }
         .onAppear(perform: setup)
         .onAppear(perform: greet)
         .onChange(of: phase) { now in 
@@ -752,7 +752,7 @@ struct ContentView: View {
         }
     }
 
-    private func feedWidgets() { WidgetFeed.refresh(texts) { wordCounts[$0] ?? 0 } }
+    private func feedWidgets() { WidgetFeed.refresh(texts, own: Set(userTexts.map(\.title))) { wordCounts[$0] ?? 0 } }
 
     private func open(_ t: TextItem, hadith h: Hadith? = nil) {
         Notices.markOpened(h == nil ? [t.title, "cat:" + t.cat] : ["hadith"])
