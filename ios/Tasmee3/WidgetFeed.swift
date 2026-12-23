@@ -37,7 +37,7 @@ enum WidgetFeed {
         return out.shuffled()
     }
 
-    static func refresh(_ texts: [TextItem], total: (String) -> Int) {
+    static func refresh(_ texts: [TextItem], own: Set<String>, total: (String) -> Int) {
         guard !texts.isEmpty else { return }
         let cal = Calendar.current, noon = cal.date(bySettingHour: 12, minute: 0, second: 0, of: Date()) ?? Date()
         // (Eight: the evening of the seventh shows the eighth's occasion.)
@@ -57,7 +57,8 @@ enum WidgetFeed {
         }
         WidgetData(from: WidgetData.dayNumber(Date()), days: days, last: last, streak: d.integer(forKey: "streak"),
                    streakDay: d.integer(forKey: "streakDay"), words: d.integer(forKey: "wordsRead"),
-                   prompts: prompts(texts), recited: d.array(forKey: "recitedDays") as? [Int]).save()
+                   prompts: prompts(texts.filter { !own.contains($0.title) }),   // (Not the reader's own: the Home Screen is seen by others.)
+                   recited: d.array(forKey: "recitedDays") as? [Int]).save()
         WidgetCenter.shared.reloadAllTimelines()
     }
 }
