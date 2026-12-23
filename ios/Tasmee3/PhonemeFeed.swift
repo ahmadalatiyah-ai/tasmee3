@@ -246,6 +246,7 @@ final class PhonemeFeed {
         var other = [Int: Double](), err = [Int: Double](), end = [Int: Int](), start = [Int: Int](), okAt = [Bool](repeating: false, count: n)
         var i = top, j = m
         var pending = 0.0      // sounds heard that are none of the text's, since the last one that is
+        var hits = [Int: Double](), gaps = [Int: [(cost: Double, after: Double)]]()
         while i > nb {
             let w = own[i - 1]
             switch bk[i][j] {
@@ -254,8 +255,11 @@ final class PhonemeFeed {
                 err[w, default: 0] += c; other[w, default: 0] += c
                 okAt[i - 1] = c < 1
                 // (Sounds added inside a word are that word's; between two words, nobody's.)
-                if pending > 0, i < top, own[i] == w { err[w, default: 0] += pending; other[w, default: 0] += pending }
+                if pending > 0, i < top, own[i] == w {
+                    if quran { err[w, default: 0] += pending; other[w, default: 0] += pending } else { gaps[w, default: []].append((pending, hits[w] ?? 0)) }
+                }
                 pending = 0
+                if c < 1 { hits[w, default: 0] += 1 }
                 if end[w] == nil { end[w] = j }
                 start[w] = j - 1
                 i -= 1; j -= 1
@@ -266,6 +270,8 @@ final class PhonemeFeed {
                 pending += 1; j -= 1
             }
         }
+        // (A word begun, then said again whole but for its first sound, «الـ… عليم»: only that sound is wanting.)
+        for (w, g) in gaps { for x in g { err[w, default: 0] += x.cost <= 3 && x.after >= 3 && Int(x.after) >= weight(w) - 1 ? min(x.cost, 1) : x.cost } }
         var out: [Judged] = []
         var carried = 0
         for w in list {
@@ -301,15 +307,19 @@ final class PhonemeFeed {
 
     /// Words given right so far, and whether a beginning elsewhere was looked for.
     private var given = 0
-    private var triedBegin = false
     static let beginSounds = 14
+    /// How many sounds the place is looked for with next: more each time it isn't clear yet («سُبْحَانَكَ
+    /// يَا…» begins a hundred lines of دعاء المجير), up to `beginLast`. Nil once settled.
+    private var beginWith: Int? = PhonemeFeed.beginSounds
+    static let beginLast = 38
     /// How many sounds the words read right after a red one must have between them, to go on.
     static let goOnSounds = 7
 
-    /// The one word after `p` whose text what was heard first begins, if it is clear which.
-    private func elsewhere(after p: Int) -> Int? {
-        let head = Array(buf.prefix(Self.beginSounds))
-        guard head.count >= 10 else { return nil }
+    /// The one word after `p` whose text what was heard first begins, if it is clear which; `wait` when it
+    /// is somewhere after `p`, and more must be heard to know where.
+    private func elsewhere(after p: Int, _ count: Int) -> (at: Int?, wait: Bool) {
+        let head = Array(buf.prefix(count))
+        guard head.count >= 10 else { return (nil, false) }
         var costs: [(cost: Double, at: Int)] = []
         // (Every word of the text is tried: what was heard may as well be words before the place,
         // read again, and then the reader hasn't begun elsewhere.)
@@ -325,10 +335,13 @@ final class PhonemeFeed {
             let c = d[(head.count - 2)...].min() ?? 99
             costs.append((c, q))
         }
-        guard let best = costs.min(by: { ($0.cost, -$0.at) < ($1.cost, -$1.at) }) else { return nil }
+        guard let best = costs.min(by: { ($0.cost, -$0.at) < ($1.cost, -$1.at) }) else { return (nil, false) }
         // (The words next to the best place begin nearly the same sounds: they are no other place.)
         let second = costs.filter { abs($0.at - best.at) > 2 }.map(\.cost).min() ?? 99
-        return best.at > p && best.cost <= 1.5 && second - best.cost >= 2 ? best.at : nil
+        guard best.at > p else { return (nil, false) }
+        // (A sound or two misheard, and no other place anywhere near it, is clear too.)
+        if best.cost <= 1.5 && second - best.cost >= 2 || best.cost <= Double(head.count) * 0.2 && second - best.cost >= 4 { return (best.at, false) }
+        return (nil, best.cost <= Double(head.count) * 0.2 && head.count < Self.beginLast)
     }
 
     private func drain(flush: Bool) {
@@ -343,9 +356,12 @@ final class PhonemeFeed {
             let stopped = held?() == true
             // Nothing read yet: the reader may have begun somewhere further on. (Looked for as soon
             // as enough is heard to know where, the waited word's own place among the candidates.)
-            if !stopped, given == 0, !triedBegin, buf.count >= Self.beginSounds || flush {
-                triedBegin = true
-                if let q = elsewhere(after: p) {
+            if !stopped, given == 0, let n = beginWith, buf.count >= n || flush {
+                let found = elsewhere(after: p, n)
+                // (Not judged meanwhile: the word waited for is not what was read.)
+                if found.wait { if buf.count >= n { beginWith = n + 8 }; return }
+                beginWith = nil
+                if let q = found.at {
                     onBegin?(q)
                     if expected?() == q { note("بدأ القارئ من «\(words[q].txt)» (\(q))"); continue }
                 }
@@ -369,6 +385,8 @@ final class PhonemeFeed {
                 buf.removeFirst(cut)
                 continue
             }
+            // (Marked wrong, the first word would hold the reader there: not before their place was looked for.)
+            if !stopped, given == 0, beginWith != nil, !flush { return }
             if !stopped {
                 note("«\(words[p].txt)» ✗ سُمع \(String(buf.prefix(12)))")
                 giveUnsounded(at..<p)
