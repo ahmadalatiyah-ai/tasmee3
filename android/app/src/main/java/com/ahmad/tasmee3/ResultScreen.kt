@@ -22,6 +22,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,6 +54,8 @@ fun ResultScreen(model: AppModel) {
     val held = s.pos.takeIf { it < s.words.size && s.words[it].state == WState.BAD && model.voice.runs(listOf(it)).isNotEmpty() }
     val weak = s.weakIDs + listOfNotNull(held)
     val segs = weak.map { s.words[it].seg }.distinct()
+    var offer by rememberSaveable { mutableStateOf(s.finished && model.offerSignIn()) }
+    LaunchedEffect(offer) { if (offer) model.offered() }
     Column(Modifier.fillMaxSize().background(Theme.bg).readable().statusBarsPadding().navigationBarsPadding()) {
         ScreenTitle(if (s.finished) "النتيجة" else "مراجعة") { model.close() }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
@@ -56,6 +64,14 @@ fun ResultScreen(model: AppModel) {
                     fontFamily = Theme.amiri, fontSize = 26.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold)
                 Text(listOfNotNull(s.accuracy?.let { "الدقة ${arNum(it)}٪" }, "وصلت ${arNum(s.pos)} من ${arNum(s.words.size)} كلمة").joinToString(" · "),
                     color = Theme.sub, fontSize = 14.sp)
+                if (offer) Column(Modifier.padding(top = 14.dp).fillMaxWidth().background(Theme.card, RoundedCornerShape(14.dp)).padding(14.dp), Arrangement.spacedBy(8.dp)) {
+                    Text("احفظ تقدّمك على كل أجهزتك", color = Theme.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text("سجّل الدخول ليبقى حفظك ونصوصك معك إن غيّرت الجهاز. والتطبيق يعمل بدونه كما هو.", color = Theme.sub, fontSize = 13.sp, lineHeight = 19.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        BigButton("سجّل الدخول", Look.FILLED) { model.show(Screen.ACCOUNT) }
+                        BigButton("لاحقاً", Look.OUTLINE) { offer = false }
+                    }
+                }
                 Row(Modifier.padding(vertical = 18.dp), Arrangement.spacedBy(8.dp)) {
                     Stat(good, "صحيحة", Theme.teal, Modifier.weight(1f))
                     Stat(s.missedCount, "لم تُسمع", Theme.orange, Modifier.weight(1f))

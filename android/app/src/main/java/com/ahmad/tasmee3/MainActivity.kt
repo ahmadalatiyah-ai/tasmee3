@@ -83,7 +83,7 @@ class MainActivity : ComponentActivity() {
                             }
                             screen == Screen.HOME || screen == Screen.READING -> HomeScreen(model)
                             else -> {
-                                BackHandler { if (screen == Screen.ACCOUNT) model.show(Screen.SETTINGS) else model.close() }
+                                BackHandler { if (screen == Screen.ACCOUNT) model.leaveAccount() else model.close() }
                                 when (screen) {
                                     Screen.SETTINGS -> SettingsScreen(model)
                                     Screen.ACCOUNT -> AccountScreen(model)

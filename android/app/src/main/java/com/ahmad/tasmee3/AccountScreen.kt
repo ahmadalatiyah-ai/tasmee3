@@ -96,7 +96,7 @@ fun AccountScreen(model: AppModel) {
         onYes = { run { account.delete(); note = "حُذف الحساب." } }, onDismiss = { deleting = false })
 
     Column(Modifier.fillMaxSize().background(Theme.bg).readable().statusBarsPadding().navigationBarsPadding().imePadding()) {
-        ScreenTitle("الحساب") { model.show(Screen.SETTINGS) }
+        ScreenTitle("الحساب") { model.leaveAccount() }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp), Arrangement.spacedBy(16.dp)) {
             val signedIn = account.email
             if (signedIn != null) {

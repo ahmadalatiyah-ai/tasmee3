@@ -106,7 +106,7 @@ struct ContentView: View {
             offerNotices = !UserDefaults.standard.bool(forKey: Notices.onKey)
         }
         .sheet(isPresented: $offerNotices) {
-            NoticesOffer { offerNotices = false }.presentationDetents([.fraction(0.72), .large])
+            NoticesOffer { offerNotices = false }.presentationDetents([.height(380), .large])
         }
         .sheet(isPresented: $askMobile) { MushafOffer().presentationDetents([.height(340)]) }
         .onAppear(perform: setup)
