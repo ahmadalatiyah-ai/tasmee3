@@ -103,6 +103,8 @@ final class ArabicEar {
     private func tick() {
         if let e = second { e.tick(); flushLog(e.log) }
         guard let f = feed else { return }
+        // («دقيق» can be turned on or off while the reader recites.)
+        if let r = reading { f.lenient = !r.strict }
         f.tick()
         flushLog(f)
     }
