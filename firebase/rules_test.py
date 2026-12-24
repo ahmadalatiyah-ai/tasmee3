@@ -21,7 +21,8 @@ T=[('anon reads reports','GET','reports/r1',None,None,403),('anon lists users','
 ('helper reads reports','GET','reports/r1',helper,None,200),('helper outside their part','PATCH','published/config',helper,doc,403),('helper widens own part','PATCH','helpers/h@x.com',helper,{'at':1,'can':['reports','app']},403),('helper sees accounts','GET','accounts/me',helper,None,403),
 ('helper sees own entry','GET','helpers/h@x.com',helper,None,200),('UNVERIFIED address of a helper: entry','GET','helpers/h@x.com',fake,None,403),('UNVERIFIED address: reports','GET','reports/r1',fake,None,403),
 ('head publishes','PATCH','published/config',head,doc,200),('head reads log','GET','log',head,None,200),
-('good report, no sign-in','POST','reports',None,{'kind':'a','note':'n','app':'x','at':1},200),('huge report','POST','reports',None,{'kind':'a','note':'n'*5001,'app':'x','at':1},403),('report with extra field','POST','reports',None,{'kind':'a','note':'n','app':'x','at':1,'z':1},403)]
+('good report, no sign-in','POST','reports',None,{'kind':'a','note':'n','app':'x','at':1},200),('huge report','POST','reports',None,{'kind':'a','note':'n'*5001,'app':'x','at':1},403),('report with extra field','POST','reports',None,{'kind':'a','note':'n','app':'x','at':1,'z':1},403),
+('offered text','POST','reports',None,{'kind':'a','text':'t','note':'','app':'x','at':1,'body':'ن'*100000},200),('offered text too long','POST','reports',None,{'kind':'a','note':'','app':'x','at':1,'body':'n'*100001},403),('offered text not a string','POST','reports',None,{'kind':'a','note':'','app':'x','at':1,'body':5},403)]
 bad=0
 for n,m,p,t,f,w in T:
     g=q(m,p,t,f); bad+=g!=w; print('ok  ' if g==w else 'FAIL',n,g)

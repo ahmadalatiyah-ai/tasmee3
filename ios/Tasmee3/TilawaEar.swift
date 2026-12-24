@@ -273,6 +273,8 @@ final class TilawaEar: ObservableObject {
     private func tick() {
         guard let f = feed else { return }
         let before = f.log.count
+        // («دقيق» can be turned on or off while the reader recites.)
+        if let r = reading { f.lenient = surah > 114 && !r.strict }
         f.tick()
         for line in f.log.dropFirst(before) { LogFile.write("تلاوة: \(line)") }
         guard let r = reading, session != nil else { return }

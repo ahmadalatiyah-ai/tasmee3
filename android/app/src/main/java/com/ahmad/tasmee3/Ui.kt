@@ -201,14 +201,14 @@ fun UnderBars(modifier: Modifier, bars: @Composable ColumnScope.() -> Unit, list
 }
 
 @Composable
-fun Confirm(title: String, yes: String, text: String? = null, onYes: () -> Unit, onDismiss: () -> Unit) {
+fun Confirm(title: String, yes: String, text: String? = null, no: String = "إلغاء", color: Color = Theme.red, onYes: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Theme.sheet, titleContentColor = Theme.ink, textContentColor = Theme.soft,
         title = { Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
         text = text?.let { { Text(it, fontSize = 14.5.sp) } },
-        confirmButton = { TextButton({ onDismiss(); onYes() }) { Text(yes, color = Theme.red, fontWeight = FontWeight.Bold) } },
-        dismissButton = { TextButton(onDismiss) { Text("إلغاء", color = Theme.soft) } },
+        confirmButton = { TextButton({ onDismiss(); onYes() }) { Text(yes, color = color, fontWeight = FontWeight.Bold) } },
+        dismissButton = { TextButton(onDismiss) { Text(no, color = Theme.soft) } },
     )
 }
 

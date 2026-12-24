@@ -222,6 +222,7 @@ fun ReadingScreen(model: AppModel, item: TextItem) {
             // The less used ones, behind «أدوات»; open until the tour has shown them.
             if (tools || (!set.tourReadingDone && model.hadith == null)) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp), Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.tourTarget(model, "chip.hint")) { Chip("تلميح", model.hint, 12) { model.hint = !model.hint } }
+                Chip("دقيق", set.strict, 12) { model.toggleStrict() }
                 Chip("اكشف الجملة", false, 12) { model.revealSentence() }
                 if (model.hadith == null) Box(Modifier.tourTarget(model, "chip.range")) { Chip("النطاق", model.range != null, 12) { ranging = true } }
             }
@@ -236,6 +237,12 @@ fun ReadingScreen(model: AppModel, item: TextItem) {
     }
     }
     if (ranging) RangeSheet(model, item) { ranging = false }
+    var offering by remember { mutableStateOf<TextItem?>(null) }
+    model.asking?.let { t ->
+        Confirm("هل تود أن يُنشر هذا النص للجميع؟", "نعم، أرسله إليكم", "يصلنا النص لنراجعه، وقد نضيفه إلى التطبيق.", "لا، شكراً", Theme.teal,
+            onYes = { offering = t }, onDismiss = { model.asking = null })
+    }
+    offering?.let { OfferTextSheet(model.outbox, it) { offering = null } }
     if (suggesting) SuggestSheet(model.outbox) { suggesting = false }
     reporting?.let { ReportSheet(model.outbox, item.title, it) { reporting = null } }
 }
