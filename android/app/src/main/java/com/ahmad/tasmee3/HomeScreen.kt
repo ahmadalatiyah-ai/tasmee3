@@ -340,6 +340,7 @@ private fun TextRow(model: AppModel, t: TextItem, fav: Boolean, showCat: Boolean
     val mine = model.isMine(t)
     var menu by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf(false) }
+    var offering by remember { mutableStateOf(false) }
     val total = model.wordCounts[t.title] ?: 0
     val p = model.progress.pos(t.title)
     Column(Modifier.tourTarget(model, if (tour) "row" else null).combinedClickable(onLongClick = if (mine) ({ menu = true }) else null) { model.open(t) }.padding(horizontal = 20.dp)) {
@@ -369,9 +370,11 @@ private fun TextRow(model: AppModel, t: TextItem, fav: Boolean, showCat: Boolean
         HairLine()
         DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(14.dp), containerColor = Theme.box) {
             DropdownMenuItem({ Text("انقل إلى تصنيف آخر", color = Theme.ink) }, { menu = false; moving = true })
+            if (model.canOffer(t)) DropdownMenuItem({ Text("اقترح نشره للجميع", color = Theme.ink) }, { menu = false; offering = true })
             DropdownMenuItem({ Text("حذف", color = Theme.red) }, { menu = false; onDelete() })
         }
     }
+    if (offering) OfferTextSheet(model.outbox, t) { offering = false }
     if (moving) {
         val cats = model.addCats
         PickList("انقل إلى", cats, cats.indexOf(t.cat), onPick = { model.move(t, cats[it]) }, onDismiss = { moving = false })

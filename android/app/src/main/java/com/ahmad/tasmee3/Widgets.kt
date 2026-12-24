@@ -23,11 +23,18 @@ import com.ahmad.tasmee3.core.Amal
 import com.ahmad.tasmee3.core.Config
 import com.ahmad.tasmee3.core.Streak
 import com.ahmad.tasmee3.core.Sun
+import com.ahmad.tasmee3.core.TextItem
 import com.ahmad.tasmee3.core.Today
 import com.ahmad.tasmee3.core.WidgetData
 import com.ahmad.tasmee3.core.arNum
 import java.util.Calendar
 import java.util.TimeZone
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -47,9 +54,9 @@ object WidgetFeed {
     }
 
     /** Lines the reader has got through, from the texts recited: up to 24, a few from each. */
-    private fun prompts(model: AppModel): List<WidgetData.Prompt> {
-        val out = mutableListOf<WidgetData.Prompt>(); val p = model.progress
-        for (t in model.texts.shuffled()) {
+    private fun prompts(texts: List<TextItem>, p: Progress): List<WidgetData.Prompt> {
+        val out = mutableListOf<WidgetData.Prompt>()
+        for (t in texts.shuffled()) {
             if (out.size >= 24) break
             val reached = if (p.done(t.title)) Int.MAX_VALUE else p.pos(t.title)
             if (reached <= 0 || t.part != 0) continue
@@ -66,7 +73,20 @@ object WidgetFeed {
         return out.shuffled()
     }
 
+    // Outlives the screen: the widgets are written as the app is left.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var writing: Job? = null
+
     fun refresh(model: AppModel) {
+        writing?.cancel()
+        writing = scope.launch {
+            // (Not the reader's own texts: the Home Screen is seen by others.)
+            val texts = model.texts.filter { !model.isMine(it) }
+            write(model, withContext(Dispatchers.Default) { prompts(texts, model.progress) })
+        }
+    }
+
+    private fun write(model: AppModel, prompts: List<WidgetData.Prompt>) {
         val c = model.getApplication<android.app.Application>(); val texts = model.texts
         if (texts.isEmpty()) return
         val cfg = model.config; val d = prefs(c)
@@ -89,7 +109,7 @@ object WidgetFeed {
         val last = p.last?.takeIf { t -> p.pos(t) > 0 && !p.done(t) && texts.any { it.title == t } }
             ?.let { WidgetData.Last(it, p.pos(it), maxOf(p.pos(it), model.wordCounts[it] ?: 0)) }
         d.edit().putString("json", WidgetData(today(), days, last, d.getInt("streak", 0), d.getInt("streakDay", 0), d.getInt("words", 0),
-            prompts(model), d.getString("recitedDays", "").orEmpty().split(',').mapNotNull { it.toIntOrNull() }).json()).apply()
+            prompts, d.getString("recitedDays", "").orEmpty().split(',').mapNotNull { it.toIntOrNull() }).json()).apply()
         redraw(c)
     }
 
@@ -184,7 +204,7 @@ object WidgetFeed {
         if (p != null) {
             val blanks = List(minOf(p.rest, 6)) { "ـــ" }.joinToString(" ")
             v.setTextViewText(R.id.w_rtext, p.lead + " " + blanks); v.setTextViewText(R.id.w_rtitle, p.title)
-            v.setContentDescription(R.id.w_rtext, p.lead + "، ثم " + arNum(p.rest) + " كلمات تكملها من حفظك")
+            v.setContentDescription(R.id.w_rtext, p.lead + "، والباقي تكمله من حفظك")
             v.setOnClickPendingIntent(R.id.w_root, open(c, textLink(p.title)))
         } else v.setOnClickPendingIntent(R.id.w_root, open(c, "tasmee3://home"))
         return v

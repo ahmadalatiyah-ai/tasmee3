@@ -6,13 +6,20 @@ import UIKit
 struct Report: Codable, Identifiable {
     var id = UUID()
     var date = Date()
-    /// «كلمة», «اقتراح», «مشكلة» or «شكوى».
+    /// «كلمة», «اقتراح», «مشكلة», «شكوى» or «نص مقترح».
     var kind: String
     var text: String? = nil
     var seg: Int? = nil
     var word: String? = nil
     var reason: String? = nil
     var note: String = ""
+    /// A text of the reader's own, offered to be published to everyone: its lines. (`text` is its title.)
+    var body: String? = nil
+
+    /// The longest text that can be offered (firestore.rules).
+    static let longest = 100_000
+    /// Whether «اقترح نشره للجميع» is offered for a text.
+    static func canOffer(_ t: TextItem) -> Bool { Config.on("reports") && t.lines.joined(separator: "\n").unicodeScalars.count <= longest }
 }
 
 /// Reports go to the control panel, and to the app's Google Form, which fills a sheet and
@@ -32,6 +39,7 @@ private enum ReportForm {
         if let t = r.text { f["text"] = s(t, 400) }
         if let w = r.word { f["word"] = s(w, 200) }
         if let w = r.reason { f["reason"] = s(w, 200) }
+        if let b = r.body { f["body"] = s(b, Report.longest) }
         if let n = r.seg { f["seg"] = ["integerValue": String(n)] }
         var q = URLRequest(url: u, timeoutInterval: 20)
         q.httpMethod = "POST"
@@ -164,6 +172,30 @@ struct SuggestView: View {
     }
 }
 
+/// «اقترح نشره للجميع»: a text the reader added, sent to the control panel to be looked over there.
+struct OfferTextView: View {
+    let item: TextItem
+    @State private var source = ""
+    @State private var name = ""
+
+    var body: some View {
+        NoteSheet(title: "اقترح نشر النص", ready: true, sending: "جارٍ إرسال النص…", arrived: "وصلنا النص، شكراً لك", kept: "حُفظ اقتراحك",
+                  footer: "يصلنا النص وعنوانه وما كتبته هنا، من دون بريدك أو حسابك. نراجعه، وقد ننشره للجميع في التطبيق.", onSave: {
+            let said = [("المصدر", source), ("الاسم", name)].map { ($0, $1.trimmingCharacters(in: .whitespacesAndNewlines)) }.filter { !$1.isEmpty }
+            Outbox.shared.add(Report(kind: "نص مقترح", text: item.title, note: said.map { "\($0): \($1)" }.joined(separator: "\n"),
+                                     body: item.lines.joined(separator: "\n")))
+        }) {
+            VStack(spacing: 2) {
+                TitleText(item.title, 24)
+                Text("\(arNum(item.lines.reduce(0) { $0 + AR.wordCount($1) })) كلمة").font(.ui(13)).foregroundColor(Theme.sub)
+            }
+            .frame(maxWidth: .infinity)
+            NoteField(text: $source, hint: "من أين النص؟ كتاب أو رابط، إن كنت تعرفه", lines: 2)
+            NoteField(text: $name, hint: "اسمك، إن أردت (اختياري)", lines: 1)
+        }
+    }
+}
+
 private struct NoteField: View {
     @Binding var text: String
     let hint: String
@@ -182,6 +214,10 @@ private struct NoteField: View {
 private struct NoteSheet<C: View>: View {
     let title: String
     let ready: Bool
+    var sending = "جارٍ إرسال ملاحظتك…"
+    var arrived = "وصلتنا ملاحظتك، شكراً لك"
+    var kept = "حُفظت ملاحظتك"
+    var footer = "تصلنا ملاحظتك عبر نموذج Google، من دون اسمك أو بريدك الإلكتروني."
     let onSave: () -> Void
     @ViewBuilder let content: () -> C
     @Environment(\.dismiss) private var dismiss
@@ -204,14 +240,14 @@ private struct NoteSheet<C: View>: View {
                 VStack(spacing: 14) {
                     if outbox.sending {
                         ProgressView().controlSize(.large).frame(height: 46)
-                        Text("جارٍ إرسال ملاحظتك…").font(.ui(17, weight: .bold))
+                        Text(sending).font(.ui(17, weight: .bold))
                     } else if outbox.items.isEmpty {
                         Image(systemName: "checkmark.circle.fill").font(.ui(46)).foregroundColor(Theme.teal)
-                        Text("وصلتنا ملاحظتك، شكراً لك").font(.ui(17, weight: .bold))
+                        Text(arrived).font(.ui(17, weight: .bold))
                     } else {
                         Image(systemName: "clock").font(.ui(46)).foregroundColor(Theme.orange)
-                        Text("حُفظت ملاحظتك").font(.ui(17, weight: .bold))
-                        Text("تعذّر إرسالها الآن. ستُرسل عندما تفتح التطبيق مع توفّر الإنترنت.").font(.ui(14)).foregroundColor(Theme.sub)
+                        Text(kept).font(.ui(17, weight: .bold))
+                        Text("تعذّر الإرسال الآن. سنعيد المحاولة عندما تفتح التطبيق مع توفّر الإنترنت.").font(.ui(14)).foregroundColor(Theme.sub)
                     }
                     Button { dismiss() } label: { big("تم", filled: true) }
                 }
@@ -226,8 +262,8 @@ private struct NoteSheet<C: View>: View {
                 Button { onSave(); withAnimation { saved = true } } label: { big("إرسال", filled: true) }
                     .disabled(!ready).opacity(ready ? 1 : 0.4)
                     .padding(.horizontal, 20).padding(.top, 12)
-                Text("تصلنا ملاحظتك عبر نموذج Google، من دون اسمك أو بريدك الإلكتروني.")
-                    .font(.ui(12)).foregroundColor(Theme.sub).padding(.top, 8).padding(.bottom, 12)
+                Text(footer)
+                    .font(.ui(12)).foregroundColor(Theme.sub).multilineTextAlignment(.center).padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 12)
             }
         }
         .foregroundColor(Theme.ink)

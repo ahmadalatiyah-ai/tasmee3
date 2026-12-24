@@ -287,7 +287,7 @@ struct RecallView: View {
                     Text(verbatim: p.lead + " " + Array(repeating: "ـــ", count: min(p.rest, 6)).joined(separator: " "))
                         .font(Look.ar(lock ? 13 : family == .systemSmall ? 17 : 20, bold: true))
                         .lineSpacing(lock ? 0 : 5).lineLimit(lock ? 2 : 4).minimumScaleFactor(0.7)
-                        .accessibilityLabel(Text(verbatim: p.lead + "، ثم \(Look.num(p.rest)) كلمات تكملها من حفظك"))
+                        .accessibilityLabel(Text(verbatim: p.lead + "، والباقي تكمله من حفظك"))
                     if !lock {
                         Spacer(minLength: 0)
                         Text(verbatim: p.title).font(Look.ar(11.5)).foregroundColor(.white.opacity(0.7)).lineLimit(1)

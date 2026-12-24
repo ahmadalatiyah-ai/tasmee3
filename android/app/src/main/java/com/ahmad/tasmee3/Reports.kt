@@ -40,7 +40,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ahmad.tasmee3.core.AR
+import com.ahmad.tasmee3.core.TextItem
 import com.ahmad.tasmee3.core.Word
+import com.ahmad.tasmee3.core.arNum
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -67,7 +70,7 @@ private object ReportForm {
         fun n(v: Long) = JSONObject().put("integerValue", v.toString())
         val f = JSONObject().put("kind", s(o.getString("kind"), 40)).put("note", s(o.optString("note"), 5000))
             .put("app", s("أندرويد $version", 60)).put("at", n(o.getLong("date")))
-        for ((k, max) in listOf("text" to 400, "word" to 200, "reason" to 200)) if (o.has(k)) f.put(k, s(o.getString(k), max))
+        for ((k, max) in listOf("text" to 400, "word" to 200, "reason" to 200, "body" to LONGEST)) if (o.has(k)) f.put(k, s(o.getString(k), max))
         if (o.has("seg")) f.put("seg", n(o.getLong("seg")))
         return Cloud.create("reports", o.getString("id"), f)
     }
@@ -92,6 +95,9 @@ private object ReportForm {
     }.getOrDefault(false)
 }
 
+/** The longest text that can be offered to everyone (firestore.rules). */
+const val LONGEST = 100_000
+
 /** Reports and suggestions written in the app, kept on the phone until they have been received. */
 class Outbox(context: Context, private val scope: CoroutineScope) {
     private val file = File(context.filesDir, "reports.json")
@@ -105,6 +111,10 @@ class Outbox(context: Context, private val scope: CoroutineScope) {
         .put("seg", w.seg).put("word", w.txt).put("reason", reason).put("note", note))
 
     fun addNote(kind: String, note: String) = add(JSONObject().put("kind", kind).put("note", note))
+
+    /** A text of the reader's own, offered to be published to everyone: looked over in the control panel. */
+    fun addText(t: TextItem, note: String) = add(JSONObject().put("kind", "نص مقترح").put("text", t.title).put("note", note)
+        .put("body", t.lines.joinToString("\n")))
 
     private fun add(o: JSONObject) { save(items + o.put("date", System.currentTimeMillis()).put("id", UUID.randomUUID().toString())); flush() }
     fun clear() = save(emptyList())
@@ -168,10 +178,30 @@ fun SuggestSheet(outbox: Outbox, onDismiss: () -> Unit) {
     }
 }
 
+/** «اقترح نشره للجميع»: a text the reader added, sent to the control panel to be looked over there. */
+@Composable
+fun OfferTextSheet(outbox: Outbox, item: TextItem, onDismiss: () -> Unit) {
+    var source by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }
+    NoteSheet(outbox, "اقترح نشر النص", true, {
+        outbox.addText(item, listOf("المصدر" to source.trim(), "الاسم" to name.trim()).filter { it.second.isNotEmpty() }.joinToString("\n") { "${it.first}: ${it.second}" })
+    }, onDismiss, "جارٍ إرسال النص…", "وصلنا النص، شكراً لك", "حُفظ اقتراحك",
+        "يصلنا النص وعنوانه وما كتبته هنا، من دون بريدك أو حسابك. نراجعه، وقد ننشره للجميع في التطبيق.") {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            TitleText(item.title, 24f)
+            Text("${arNum(item.lines.sumOf { AR.wordCount(it) })} كلمة", color = Theme.sub, fontSize = 13.sp)
+        }
+        Field(source, "من أين النص؟ كتاب أو رابط، إن كنت تعرفه", { source = it }, singleLine = false, minHeight = 48)
+        Field(name, "اسمك، إن أردت (اختياري)", { name = it })
+    }
+}
+
 /** A sheet with its fields and a send button, that then says whether it arrived. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NoteSheet(outbox: Outbox, title: String, ready: Boolean, onSave: () -> Unit, onDismiss: () -> Unit, content: @Composable () -> Unit) {
+private fun NoteSheet(outbox: Outbox, title: String, ready: Boolean, onSave: () -> Unit, onDismiss: () -> Unit,
+                      sending: String = "جارٍ إرسال ملاحظتك…", arrived: String = "وصلتنا ملاحظتك، شكراً لك", kept: String = "حُفظت ملاحظتك",
+                      footer: String = "تصلنا ملاحظتك عبر نموذج Google، من دون اسمك أو بريدك الإلكتروني.", content: @Composable () -> Unit) {
     var saved by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Theme.sheet, contentColor = Theme.ink) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 16.dp).navigationBarsPadding().imePadding(),
@@ -180,19 +210,19 @@ private fun NoteSheet(outbox: Outbox, title: String, ready: Boolean, onSave: () 
             if (saved) {
                 if (outbox.sending) {
                     CircularProgressIndicator(Modifier.padding(top = 10.dp).size(52.dp), color = Theme.teal)
-                    Text("جارٍ إرسال ملاحظتك…", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text(sending, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 } else if (outbox.items.isEmpty()) {
                     Icon(Icons.Filled.CheckCircle, null, tint = Theme.teal, modifier = Modifier.padding(top = 10.dp).size(52.dp))
-                    Text("وصلتنا ملاحظتك، شكراً لك", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text(arrived, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 } else {
-                    Text("حُفظت ملاحظتك", Modifier.padding(top = 10.dp), fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Text("تعذّر إرسالها الآن. ستُرسل عندما تفتح التطبيق مع توفّر الإنترنت.", color = Theme.sub, fontSize = 14.sp, textAlign = TextAlign.Center)
+                    Text(kept, Modifier.padding(top = 10.dp), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text("تعذّر الإرسال الآن. سنعيد المحاولة عندما تفتح التطبيق مع توفّر الإنترنت.", color = Theme.sub, fontSize = 14.sp, textAlign = TextAlign.Center)
                 }
                 BigButton("تم", Look.FILLED, Modifier.fillMaxWidth(), onClick = onDismiss)
             } else {
                 content()
                 BigButton("إرسال", Look.FILLED, Modifier.fillMaxWidth(), enabled = ready) { onSave(); saved = true }
-                Text("تصلنا ملاحظتك عبر نموذج Google، من دون اسمك أو بريدك الإلكتروني.", color = Theme.sub, fontSize = 12.sp, textAlign = TextAlign.Center)
+                Text(footer, color = Theme.sub, fontSize = 12.sp, textAlign = TextAlign.Center)
             }
         }
     }

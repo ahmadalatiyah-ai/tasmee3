@@ -146,6 +146,8 @@ class SoundsEar(private val context: Context) : Ear {
 
     private val ticks = object : Runnable {
         override fun run() {
+            // («دقيق» can be turned on or off while the reader recites.)
+            reading?.now?.let { feed?.lenient = !it.strict }
             second?.tick(); feed?.tick()
             if (active != 0) main.postDelayed(this, TICK)
         }
