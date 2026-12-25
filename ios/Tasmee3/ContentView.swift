@@ -160,7 +160,7 @@ struct ContentView: View {
             AmalView(texts: texts) { open($0) }
         }
         .sheet(isPresented: $showAdd) {
-            AddTextView(cats: addCats, taken: Set(texts.map(\.title))) { t in
+            AddTextView(taken: Set(texts.map(\.title))) { t in
                 userTexts.append(t)
                 UserTexts.save(userTexts)
                 account.sync()
@@ -204,13 +204,6 @@ struct ContentView: View {
     private var inQuran: Bool { cat == Self.quran }
 
     private var section: Sections.Section? { sections.first { $0.name == cat } }
-
-    /// Categories offered when adding or moving a text of your own.
-    private var addCats: [String] {
-        var seen = ["نصوصي"]
-        for t in bundled where !seen.contains(t.cat) { seen.append(t.cat) }
-        return seen
-    }
 
     private func isUser(_ t: TextItem) -> Bool { userTexts.contains { $0.title == t.title } }
 
@@ -276,7 +269,7 @@ struct ContentView: View {
                                         .background(RoundedRectangle(cornerRadius: 14).fill(Theme.ink))
                                 }
                                 if !userTexts.isEmpty {
-                                    Text("اضغط مطوّلاً على نص لنقله إلى تصنيف آخر أو حذفه")
+                                    Text("اضغط مطوّلاً على نص لحذفه")
                                         .font(.ui(12.5)).foregroundColor(Theme.sub)
                                 }
                             }
@@ -558,7 +551,7 @@ struct ContentView: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     TitleText(listTitle(t), 21).foregroundColor(Theme.ink)
-                    Text((t.part == nil ? "" : juzStart(t) + " · ") + (total == 0 ? t.cat : searching || cat == "المفضلة" || cat == "نصوصي" ? "\(t.cat) · \(arNum(total)) كلمة" : "\(arNum(total)) كلمة"))
+                    Text((t.part == nil ? "" : juzStart(t) + " · ") + (total == 0 ? t.cat : searching || cat == "المفضلة" || cat == "نصوصي" ? "\(isUser(t) ? "نصوصي" : t.cat) · \(arNum(total)) كلمة" : "\(arNum(total)) كلمة"))
                         .font(.ui(12.5)).foregroundColor(Theme.sub)
                 }
                 Spacer(minLength: 8)
@@ -586,11 +579,6 @@ struct ContentView: View {
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
         .contextMenu {
             if isUser(t) {
-                Menu("انقل إلى…") {
-                    ForEach(addCats.filter { $0 != t.cat }, id: \.self) { c in
-                        Button(c) { move(t, to: c) }
-                    }
-                }
                 Button(role: .destructive) { deleting = t } label: { Label("حذف", systemImage: "trash") }
             }
         }
@@ -600,14 +588,6 @@ struct ContentView: View {
     private func listTitle(_ t: TextItem) -> String {
         guard let g = t.group, !searching, cat != "المفضلة", t.title.hasSuffix(" — " + g) else { return t.title }
         return String(t.title.dropLast(g.count + 3))
-    }
-
-    private func move(_ t: TextItem, to c: String) {
-        guard let i = userTexts.firstIndex(where: { $0.title == t.title }) else { return }
-        userTexts[i] = TextItem(cat: c, title: t.title, lines: t.lines)
-        UserTexts.save(userTexts)
-        account.sync()
-        rebuild()
     }
 
     // MARK: logic
