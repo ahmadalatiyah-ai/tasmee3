@@ -406,7 +406,7 @@ object Texts {
                 shown = sh?.let { a2 -> List(a2.length()) { a2.getString(it) } },
                 shownAlt = alt?.let { a2 -> List(a2.length()) { a2.getString(it) } },
                 notes = nt?.let { a2 -> List(a2.length()) { a2.getString(it) } },
-                group = o.optString("group").ifEmpty { null })
+                group = o.optString("group").ifEmpty { null }, src = o.optString("src").ifEmpty { null })
         }
     }
 }

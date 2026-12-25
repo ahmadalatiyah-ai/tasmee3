@@ -470,8 +470,8 @@ struct ReadingView: View {
                             segment(seg.1)
                         }
                     }
-                    if let h = hadith {
-                        Text(verbatim: h.src).font(.ui(13)).foregroundColor(Theme.sub)
+                    if let src = hadith?.src ?? item.src {
+                        Text(verbatim: src).font(.ui(13)).foregroundColor(Theme.sub)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
