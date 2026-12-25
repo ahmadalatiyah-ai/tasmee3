@@ -57,6 +57,8 @@ struct TextItem: Codable, Identifiable {
     /// Under which header the text is listed in a grouped sub-section (sections.json): the
     /// Ma'sum it is of, or the city of the shrine.
     var group: String? = nil
+    /// The book a short du'a or a hirz is from, shown under it as a narration's is.
+    var src: String? = nil
     var id: String { title }
 }
 
