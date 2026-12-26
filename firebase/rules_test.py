@@ -10,7 +10,8 @@ def q(m,p,t=None,f=None):
     try: return urllib.request.urlopen(r).status
     except urllib.error.HTTPError as e: return e.code
 O='owner'
-q('PATCH','admins/head',O,{}); q('PATCH','helpers/h@x.com',O,{'at':1,'can':['reports']}); q('PATCH','reports/r1',O,{'kind':'a','note':'n','app':'x','at':1})
+q('PATCH','admins/head',O,{}); q('PATCH','helpers/h@x.com',O,{'at':1,'can':['reports']}); q('PATCH','helpers/t@x.com',O,{'at':1,'can':['texts']}); q('PATCH','reports/r1',O,{'kind':'a','note':'n','app':'x','at':1})
+texts=tok('tx','t@x.com')
 head,helper,fake,me,other=tok('head','o@x.com'),tok('hh','h@x.com'),tok('ff','h@x.com',False),tok('me','m@x.com'),tok('ot','q@x.com')
 doc={'json':'{}'}; acc={'email':'m@x.com','by':'p','app':'i','created':1,'seen':1}
 T=[('anon reads reports','GET','reports/r1',None,None,403),('anon lists users','GET','accounts',None,None,403),('anon publishes','PATCH','published/current',None,doc,403),
@@ -22,7 +23,9 @@ T=[('anon reads reports','GET','reports/r1',None,None,403),('anon lists users','
 ('helper sees own entry','GET','helpers/h@x.com',helper,None,200),('UNVERIFIED address of a helper: entry','GET','helpers/h@x.com',fake,None,403),('UNVERIFIED address: reports','GET','reports/r1',fake,None,403),
 ('head publishes','PATCH','published/config',head,doc,200),('head reads log','GET','log',head,None,200),
 ('good report, no sign-in','POST','reports',None,{'kind':'a','note':'n','app':'x','at':1},200),('huge report','POST','reports',None,{'kind':'a','note':'n'*5001,'app':'x','at':1},403),('report with extra field','POST','reports',None,{'kind':'a','note':'n','app':'x','at':1,'z':1},403),
-('offered text','POST','reports',None,{'kind':'a','text':'t','note':'','app':'x','at':1,'body':'ن'*100000},200),('offered text too long','POST','reports',None,{'kind':'a','note':'','app':'x','at':1,'body':'n'*100001},403),('offered text not a string','POST','reports',None,{'kind':'a','note':'','app':'x','at':1,'body':5},403)]
+('offered text','POST','reports',None,{'kind':'نص مقترح','text':'t','note':'','app':'x','at':1,'body':'ن'*60000},200),('offered text too long','POST','reports',None,{'kind':'نص مقترح','note':'','app':'x','at':1,'body':'n'*60001},403),('offered text not a string','POST','reports',None,{'kind':'نص مقترح','note':'','app':'x','at':1,'body':5},403),
+('body on another kind','POST','reports',None,{'kind':'a','note':'','app':'x','at':1,'body':'n'},403),('report dated far ahead','POST','reports',None,{'kind':'a','note':'n','app':'x','at':int(time.time()*1000)+3*86400000},403),('report dated now','POST','reports',None,{'kind':'a','note':'n','app':'x','at':int(time.time()*1000)},200),
+('helper without reports reads them','GET','reports/r1',texts,None,403)]
 bad=0
 for n,m,p,t,f,w in T:
     g=q(m,p,t,f); bad+=g!=w; print('ok  ' if g==w else 'FAIL',n,g)
