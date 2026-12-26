@@ -1,10 +1,8 @@
 package com.ahmad.tasmee3
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -30,11 +28,10 @@ import com.ahmad.tasmee3.core.TextItem
 import com.ahmad.tasmee3.core.UserText
 import com.ahmad.tasmee3.core.arNum
 
-/** «أضف نصاً»: paste a text, give it a title and a category, and start reading it. */
+/** «أضف نصاً»: paste a text, give it a title, and start reading it. */
 @Composable
 fun AddTextScreen(model: AppModel) {
     var title by rememberSaveable { mutableStateOf("") }
-    var cat by rememberSaveable { mutableStateOf(MINE) }
     var body by rememberSaveable { mutableStateOf("") }
     val segs = remember(body) { UserText.segments(body) }
     val words = remember(segs) { segs.sumOf { AR.wordCount(it) } }
@@ -47,11 +44,6 @@ fun AddTextScreen(model: AppModel) {
             Section("العنوان") {
                 Field(title, "مثل: الخطبة الفدكية", { title = it }, error = taken)
                 if (taken) Text("يوجد نص بهذا العنوان، اختر عنواناً آخر", color = Theme.red, fontSize = 12.5.sp)
-            }
-            Section("التصنيف") {
-                FloatingBar { Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(5.dp), Arrangement.spacedBy(2.dp)) {
-                    for (c in model.addCats) Chip(c, on = c == cat) { cat = c }
-                } }
             }
             Section("النص") {
                 Field(body, "الصق النص هنا. كل سطر مقطع، وإذا لصقته كتلة واحدة فسيُقسَّم تلقائياً عند الفواصل.", { body = it },
@@ -66,7 +58,7 @@ fun AddTextScreen(model: AppModel) {
         }
         BottomButtons {
             BigButton("استخدم النص", Look.FILLED, Modifier.weight(1.6f), enabled = clean.isNotEmpty() && !taken && words > 0) {
-                model.add(TextItem(cat, clean, segs))
+                model.add(TextItem(MINE, clean, segs))
             }
             BigButton("إلغاء", Look.OUTLINE, Modifier.weight(1f)) { model.close() }
         }

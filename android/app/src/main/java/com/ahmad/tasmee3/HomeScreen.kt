@@ -197,7 +197,7 @@ fun HomeScreen(model: AppModel) {
                         if (model.userTexts.isEmpty()) Text("لم تضف نصاً بعد. أضف دعاءً أو نصاً تحفظه وسمّعه كغيره.", color = Theme.sub, fontSize = 14.5.sp, lineHeight = 24.sp,
                             modifier = Modifier.padding(top = 18.dp))
                         BigButton("أضف نصاً", Look.FILLED, Modifier.fillMaxWidth()) { model.show(Screen.ADD) }
-                        if (model.userTexts.isNotEmpty()) Text("اضغط مطوّلاً على نص لنقله إلى تصنيف آخر أو حذفه", color = Theme.sub, fontSize = 12.5.sp)
+                        if (model.userTexts.isNotEmpty()) Text("اضغط مطوّلاً على نص لاقتراح نشره أو حذفه", color = Theme.sub, fontSize = 12.5.sp)
                     }
                 }
                 // A heading can repeat («العامة» under the du'as and the ziyarat).
@@ -339,7 +339,6 @@ fun Chip(text: String, on: Boolean, horizontal: Int = 15, icon: Painter? = null,
 private fun TextRow(model: AppModel, t: TextItem, fav: Boolean, showCat: Boolean, short: Boolean, tour: Boolean = false, onDelete: () -> Unit) {
     val mine = model.isMine(t)
     var menu by remember { mutableStateOf(false) }
-    var moving by remember { mutableStateOf(false) }
     var offering by remember { mutableStateOf(false) }
     val total = model.wordCounts[t.title] ?: 0
     val p = model.progress.pos(t.title)
@@ -350,7 +349,7 @@ private fun TextRow(model: AppModel, t: TextItem, fav: Boolean, showCat: Boolean
                 val g = t.group
                 TitleText(if (short && g != null && t.title.endsWith(" — $g")) t.title.dropLast(g.length + 3) else t.title, 21f)
                 val words = if (total > 0) "${arNum(total)} كلمة" else ""
-                Text((if (t.part > 0) juzStart(t) + " · " else "") + if (showCat) listOf(t.cat, words).filter { it.isNotEmpty() }.joinToString(" · ") else words,
+                Text((if (t.part > 0) juzStart(t) + " · " else "") + if (showCat) listOf(if (mine) MINE else t.cat, words).filter { it.isNotEmpty() }.joinToString(" · ") else words,
                     color = Theme.sub, fontSize = 12.5.sp, lineHeight = 16.sp)
             }
             if (model.progress.done(t.title)) {
@@ -369,16 +368,11 @@ private fun TextRow(model: AppModel, t: TextItem, fav: Boolean, showCat: Boolean
         }
         HairLine()
         DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(14.dp), containerColor = Theme.box) {
-            DropdownMenuItem({ Text("انقل إلى تصنيف آخر", color = Theme.ink) }, { menu = false; moving = true })
             if (model.canOffer(t)) DropdownMenuItem({ Text("اقترح نشره للجميع", color = Theme.ink) }, { menu = false; offering = true })
             DropdownMenuItem({ Text("حذف", color = Theme.red) }, { menu = false; onDelete() })
         }
     }
     if (offering) OfferTextSheet(model.outbox, t) { offering = false }
-    if (moving) {
-        val cats = model.addCats
-        PickList("انقل إلى", cats, cats.indexOf(t.cat), onPick = { model.move(t, cats[it]) }, onDismiss = { moving = false })
-    }
 }
 
 /** The sub-sections of a section, smaller than the sections above them. */

@@ -402,11 +402,13 @@ object Texts {
             val sh = o.optJSONArray("shown")
             val alt = o.optJSONArray("shownAlt")
             val nt = o.optJSONArray("notes")
+            val was = o.optJSONArray("was")
             TextItem(o.getString("cat"), o.getString("title"), List(l.length()) { l.getString(it) },
                 shown = sh?.let { a2 -> List(a2.length()) { a2.getString(it) } },
                 shownAlt = alt?.let { a2 -> List(a2.length()) { a2.getString(it) } },
                 notes = nt?.let { a2 -> List(a2.length()) { a2.getString(it) } },
-                group = o.optString("group").ifEmpty { null })
+                was = was?.let { a2 -> List(a2.length()) { a2.getString(it) } },
+                group = o.optString("group").ifEmpty { null }, src = o.optString("src").ifEmpty { null })
         }
     }
 }

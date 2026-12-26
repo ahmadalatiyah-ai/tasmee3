@@ -164,7 +164,7 @@ struct ContentView: View {
             AmalView(texts: texts) { open($0) }
         }
         .sheet(isPresented: $showAdd, onDismiss: { if let t = added { added = nil; asking = t } }) {
-            AddTextView(cats: addCats, taken: Set(texts.map(\.title))) { t in
+            AddTextView(taken: Set(texts.map(\.title))) { t in
                 userTexts.append(t)
                 UserTexts.save(userTexts)
                 account.sync()
@@ -214,13 +214,6 @@ struct ContentView: View {
     private var inQuran: Bool { cat == Self.quran }
 
     private var section: Sections.Section? { sections.first { $0.name == cat } }
-
-    /// Categories offered when adding or moving a text of your own.
-    private var addCats: [String] {
-        var seen = ["نصوصي"]
-        for t in bundled where !seen.contains(t.cat) { seen.append(t.cat) }
-        return seen
-    }
 
     private func isUser(_ t: TextItem) -> Bool { userTexts.contains { $0.title == t.title } }
 
@@ -286,7 +279,7 @@ struct ContentView: View {
                                         .background(RoundedRectangle(cornerRadius: 14).fill(Theme.ink))
                                 }
                                 if !userTexts.isEmpty {
-                                    Text("اضغط مطوّلاً على نص لنقله إلى تصنيف آخر أو اقتراح نشره أو حذفه")
+                                    Text("اضغط مطوّلاً على نص لاقتراح نشره أو حذفه")
                                         .font(.ui(12.5)).foregroundColor(Theme.sub)
                                 }
                             }
@@ -568,7 +561,7 @@ struct ContentView: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     TitleText(listTitle(t), 21).foregroundColor(Theme.ink)
-                    Text((t.part == nil ? "" : juzStart(t) + " · ") + (total == 0 ? t.cat : searching || cat == "المفضلة" || cat == "نصوصي" ? "\(t.cat) · \(arNum(total)) كلمة" : "\(arNum(total)) كلمة"))
+                    Text((t.part == nil ? "" : juzStart(t) + " · ") + (total == 0 ? t.cat : searching || cat == "المفضلة" || cat == "نصوصي" ? "\(isUser(t) ? "نصوصي" : t.cat) · \(arNum(total)) كلمة" : "\(arNum(total)) كلمة"))
                         .font(.ui(12.5)).foregroundColor(Theme.sub)
                 }
                 Spacer(minLength: 8)
@@ -596,11 +589,6 @@ struct ContentView: View {
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
         .contextMenu {
             if isUser(t) {
-                Menu("انقل إلى…") {
-                    ForEach(addCats.filter { $0 != t.cat }, id: \.self) { c in
-                        Button(c) { move(t, to: c) }
-                    }
-                }
                 if Report.canOffer(t) { Button { offering = t } label: { Label("اقترح نشره للجميع", systemImage: "paperplane") } }
                 Button(role: .destructive) { deleting = t } label: { Label("حذف", systemImage: "trash") }
             }
@@ -611,14 +599,6 @@ struct ContentView: View {
     private func listTitle(_ t: TextItem) -> String {
         guard let g = t.group, !searching, cat != "المفضلة", t.title.hasSuffix(" — " + g) else { return t.title }
         return String(t.title.dropLast(g.count + 3))
-    }
-
-    private func move(_ t: TextItem, to c: String) {
-        guard let i = userTexts.firstIndex(where: { $0.title == t.title }) else { return }
-        userTexts[i] = TextItem(cat: c, title: t.title, lines: t.lines)
-        UserTexts.save(userTexts)
-        account.sync()
-        rebuild()
     }
 
     // MARK: logic
@@ -718,7 +698,18 @@ struct ContentView: View {
             let mine = Set(userTexts.map(\.title))
             for i in s.items { for old in i.old where !mine.contains(old) { Renames.carry(old, to: i.title) } }
             favs = Favourites.all
-            bundled = s.items.map { TextItem(cat: $0.cat, title: $0.title, lines: $0.lines) }
+            // A published list carries no notes: each text takes the ones the app came with, while its lines still match.
+            // A list published before a correction (`was`) gives way to the corrected lines.
+            let came = Dictionary((Catalog.shipped() ?? []).map { ($0.title, $0) }, uniquingKeysWith: { a, _ in a })
+            bundled = s.items.map { e in
+                var t = TextItem(cat: e.cat, title: e.title, lines: e.lines)
+                if let c = came[e.title] ?? e.old.lazy.compactMap({ came[$0] }).first {
+                    if c.was?.contains(Catalog.hash(e.lines.joined(separator: "\n"))) == true {
+                        t = TextItem(cat: e.cat, title: e.title, lines: c.lines, notes: c.notes)
+                    } else if c.lines.count == e.lines.count { t.notes = c.notes }
+                }
+                return t
+            }
         } else if let arr = Catalog.shipped() {
             // Hidden for now at the owner's request; the texts stay in texts.json.
             let hidden: Set<String> = ["دعاء الجوشن الكبير", "دعاء أبي حمزة الثمالي"]
