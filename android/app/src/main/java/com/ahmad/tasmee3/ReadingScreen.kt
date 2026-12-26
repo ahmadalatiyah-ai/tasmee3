@@ -528,7 +528,7 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
                 val mark = item.marks?.getOrNull(si) ?: 0
                 // Where each segment starts, small and faint, so «النطاق» can still be found;
                 // the Qur'an has its ayah numbers instead.
-                if (joined && item.marks == null) SegMark(si + 1)
+                if (item.marks == null && model.hadith == null) SegMark(si + 1)
                 for (i in range) if (i < now.words.size && !now.words[i].glue) word(i, set.fontSize.toFloat(), null, null)
                 // The ayah's number, as in the mushaf: always shown, never read.
                 if (mark > 0) AyahMark(mark, set.fontSize.toFloat())

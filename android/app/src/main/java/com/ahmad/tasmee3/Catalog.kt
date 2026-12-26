@@ -124,7 +124,18 @@ class Catalog(private val context: Context) {
     }.getOrNull()?.takeIf { it.items.isNotEmpty() }
 
     fun load(): List<Entry> {
-        val list = saved()?.items ?: Texts.bundled(context).map { Entry(it, emptyList()) }
+        // A published list carries no notes: each text takes the ones the app came with, while its lines still match.
+        // A list published before a correction (`was`) gives way to the corrected lines.
+        val came = Texts.shipped(context).associateBy { it.title }
+        val list = saved()?.items?.map { e ->
+            val c = came[e.text.title] ?: e.old.firstNotNullOfOrNull { came[it] }
+            when {
+                c == null -> e
+                c.was?.contains(hash(e.text.lines.joinToString("\n"))) == true -> Entry(e.text.copy(lines = c.lines, notes = c.notes), e.old)
+                c.notes != null && c.lines.size == e.text.lines.size -> Entry(e.text.copy(notes = c.notes), e.old)
+                else -> e
+            }
+        } ?: Texts.bundled(context).map { Entry(it, emptyList()) }
         val have = list.map { it.text.title }.toSet()
         val place = Sections.parsePlace(runCatching { context.assets.open("sections.json").bufferedReader().use { it.readText() } }.getOrDefault("{}"))
         return Sections.place(list + (Texts.haqiba(context) + Texts.sahifa(context) + Texts.quran(context)).filter { it.title !in have }.map { Entry(it, emptyList()) },

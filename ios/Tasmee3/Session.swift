@@ -54,6 +54,8 @@ struct TextItem: Codable, Identifiable {
     /// Instructions and narrations around a du'a or ziyara (from Haqibat al-Mumin), shown in
     /// small type above the line they go before, and never read: one for each line, "" for none.
     var notes: [String]? = nil
+    /// Hashes of earlier lines of a corrected text: a published list still holding one shows these lines.
+    var was: [String]? = nil
     /// Under which header the text is listed in a grouped sub-section (sections.json): the
     /// Ma'sum it is of, or the city of the shrine.
     var group: String? = nil

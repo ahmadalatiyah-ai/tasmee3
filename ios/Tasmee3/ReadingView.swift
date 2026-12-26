@@ -828,6 +828,7 @@ struct ReadingView: View {
             if !note.isEmpty { LineNote(text: note) }
             if isBasmala(ids) { basmala(ids) } else {
             FlowLayout(spacing: 7, lineSpacing: item.marks == nil ? fontSize * 0.42 : 2) {
+                if item.marks == nil && hadith == nil { SegMark(n: si + 1) }
                 ForEach(ids.filter { !session.words[$0].glue }, id: \.self) { i in wordView(i).id(i).segTop(i == ids.first || i == tracker.kept ? i : nil) }
                 // The ayah's number, as in the mushaf: always shown, never read.
                 if mark > 0 { AyahMark(n: mark, size: fontSize) }
