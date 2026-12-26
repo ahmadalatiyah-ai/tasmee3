@@ -156,7 +156,16 @@ struct ReadingView: View {
     let refresh: Int
     /// «اختبرني» on this text, or on some of its segments.
     let onTest: (ClosedRange<Int>?) -> Void
+    /// An iPad or an open folding phone.
+    var wide = false
     let onBack: () -> Void
+
+    @AppStorage("listHidden") private var listHidden = true
+    /// One large page rather than two side by side.
+    @AppStorage("onePage") private var onePage = false
+    /// The pair of pages in sight.
+    @State private var spread = 0
+    private var twoPages: Bool { wide && listHidden && !onePage && asPages }
 
     @Environment(\.accessibilityDifferentiateWithoutColor) private var noColor
     @State private var hint = false
@@ -209,9 +218,9 @@ struct ReadingView: View {
             topBar
             badges
             // The text passes under the floating bar.
-            textArea.safeAreaInset(edge: .bottom, spacing: 0) { bottom }
+            Group { if twoPages { spreadArea } else { textArea } }.safeAreaInset(edge: .bottom, spacing: 0) { bottom }
         }
-        .readable()
+        .frame(maxWidth: twoPages ? .infinity : Theme.readableWidth).frame(maxWidth: .infinity)
         .background(Theme.bg.ignoresSafeArea())
         .foregroundColor(Theme.ink)
         .tour(Config.tour(Tour.reading), key: Tour.readingKey, active: hadith == nil && UserDefaults.standard.string(forKey: "openText") == nil)
@@ -344,6 +353,16 @@ struct ReadingView: View {
                     .padding(.horizontal, 16).frame(height: 44).glass(Capsule())
                 Spacer(minLength: 0)
                 HStack(spacing: 10) {
+                    if wide {
+                        headButton("sidebar.right", on: !listHidden, label: listHidden ? "أظهر القائمة" : "أخف القائمة") {
+                            listHidden.toggle()
+                        }
+                    }
+                    if wide, listHidden, asPages {
+                        headButton(onePage ? "rectangle.split.2x1" : "doc.text", on: false, label: onePage ? "صفحتين" : "صفحة واحدة كبيرة") {
+                            onePage.toggle()
+                        }
+                    }
                     if hadith == nil, item.marks != nil, Mushaf.ready {
                         Button { change { paged.toggle() } } label: {
                             Image(systemName: paged ? "book.fill" : "book")
@@ -391,6 +410,14 @@ struct ReadingView: View {
         }
         .padding(.horizontal, 16)
         .padding(.top, 6)
+    }
+
+    private func headButton(_ icon: String, on: Bool, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.ui(16, weight: .semibold)).foregroundColor(on ? Theme.teal : Theme.soft)
+                .frame(width: 44, height: 44).glass(Circle())
+        }
+        .accessibilityLabel(label)
     }
 
     private var badges: some View {
@@ -458,7 +485,7 @@ struct ReadingView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     if asPages {
-                        ForEach(pageRows) { row in pageRow(row) }
+                        ForEach(pageRows) { row in pageRow(row, width: pageWidth) }
                     } else if isPoem {
                         let segs = segments
                         poemProbe(segs)
@@ -624,9 +651,43 @@ struct ReadingView: View {
         pages.flatMap { $0.2 + [PageRow(id: $0.0, number: $0.1)] }
     }
 
-    @ViewBuilder private func pageRow(_ row: PageRow) -> some View {
+    /// Two pages side by side as an open book, the odd one on the right; a swipe turns them.
+    // shortcut: its own few lines rather than a TabView, whose paging misbehaves right to left.
+    private var spreadArea: some View {
+        let spreads = Dictionary(grouping: pages) { ($0.1 - 1) / 2 }.sorted { $0.key < $1.key }.map { $0.value.sorted { $0.1 % 2 > $1.1 % 2 } }
+        let at = min(spread, max(spreads.count - 1, 0))
+        func holding(_ c: Int) -> Int? { spreads.firstIndex { $0.contains { $0.2.contains { $0.ids.contains(onScreen(c)) } } } }
+        return GeometryReader { g in
+            // As wide as half the screen, and no wider than lets fifteen lines stand in its height.
+            let width = max(1, min(g.size.width / 2, g.size.height / 29 * 14.6 + 36))
+            HStack(alignment: .top, spacing: 0) {
+                ForEach(spreads.isEmpty ? [] : spreads[at], id: \.0) { page in
+                    ScrollView(showsIndicators: false) {
+                        VStack(spacing: 2) {
+                            ForEach(page.2 + [PageRow(id: page.0, number: page.1)]) { pageRow($0, width: width) }
+                        }
+                        .padding(.horizontal, 6).padding(.vertical, 8)
+                    }
+                    .frame(width: width)
+                }
+            }
+            .frame(width: g.size.width, height: g.size.height)
+            .overlay { if !spreads.isEmpty, spreads[at].count > 1 { Rectangle().fill(Theme.line).frame(width: 1).padding(.vertical, 8) } }
+            .contentShape(Rectangle())
+            // (As a book is turned in Arabic: drawn to the right for the next pages.)
+            .gesture(DragGesture(minimumDistance: 30).onEnded { v in
+                guard abs(v.translation.width) > abs(v.translation.height) else { return }
+                spread = min(max(at + (v.translation.width > 0 ? 1 : -1), 0), max(spreads.count - 1, 0))
+                fonts.load(spreads[spread].map(\.1))
+            })
+        }
+        .onAppear { wantFonts(near: session.cursor); spread = holding(session.cursor) ?? 0 }
+        .onChange(of: session.cursor) { c in if let n = holding(c) { spread = n } }
+    }
+
+    @ViewBuilder private func pageRow(_ row: PageRow, width: CGFloat) -> some View {
         // A size at which a line of the mushaf fits the width; a line still too wide is drawn smaller.
-        let size = max(11, min(fontSize, (pageWidth - 36) / 17.5))
+        let size = max(11, min(fontSize, (width - 36) / 17.5))
         if row.number > 0 {
             VStack(spacing: 4) {
                 Text(arNum(row.number)).font(.ui(12, weight: .semibold)).foregroundColor(Theme.sub)
@@ -639,9 +700,9 @@ struct ReadingView: View {
         else if fonts.ready.contains(row.page), !row.codes.contains("") {
             // In the page's own font every full line is about as wide as every other (14 to 15 times the
             // size): the size that makes that the width of the screen. A short line stays in the middle.
-            glyphLine(row, size: (pageWidth - 36) / max(14.6, glyphWidth(row))).frame(maxWidth: .infinity)
+            glyphLine(row, size: (width - 36) / max(14.6, glyphWidth(row))).frame(maxWidth: .infinity)
         }
-        else { pageLine(row, size: size * fit(row, size: size)).frame(maxWidth: .infinity).onAppear { fonts.want(row.page) } }
+        else { pageLine(row, size: size * fit(row, size: size, width: width)).frame(maxWidth: .infinity).onAppear { fonts.want(row.page) } }
     }
 
     /// A line in its page's font, as printed: the words one against the next, each ayah's sign after it.
@@ -679,7 +740,7 @@ struct ReadingView: View {
     }
 
     /// How much smaller a line must be drawn to fit the width: measured once, not tried on screen.
-    private func fit(_ row: PageRow, size: CGFloat) -> CGFloat {
+    private func fit(_ row: PageRow, size: CGFloat, width: CGFloat) -> CGFloat {
         let key = row.id + quranFont
         let natural: CGFloat
         if let w = tracker.lineWidths[key] { natural = w } else {
@@ -692,7 +753,7 @@ struct ReadingView: View {
             }
             tracker.lineWidths[key] = natural
         }
-        return min(1, max(0.5, (pageWidth - 36) * 100 / (max(natural, 1) * size)))
+        return min(1, max(0.5, (width - 36) * 100 / (max(natural, 1) * size)))
     }
 
     /// A line of the mushaf: its words spread from edge to edge. The few words of a line cut
@@ -1003,18 +1064,21 @@ struct ReadingView: View {
                         .tint(Theme.teal)
                         .frame(maxWidth: 220)
                     }
-                    Text(statusLine).font(.ui(13)).foregroundColor(Theme.soft).lineLimit(1)
+                    // (On a wide screen what was heard takes the place of «أستمع إليك…»: one line, not two.)
+                    if !(wide && statusLine == "أستمع إليك…" && !session.heardNow.isEmpty) {
+                        Text(statusLine).font(.ui(13)).foregroundColor(Theme.soft).lineLimit(1)
+                    }
                     if !session.heardNow.isEmpty {
                         Text("سُمع: " + session.heardNow).font(.ui(12)).foregroundColor(Theme.teal)
                             .lineLimit(1).truncationMode(.head)
                     }
                 }
-                .padding(.horizontal, 16).padding(.vertical, 7)
+                .padding(.horizontal, 16).padding(.vertical, wide ? 4 : 7)
                 .glass(Capsule())
                 .transition(.opacity)
             }
             // In sight once the mic stops, so it isn't missed in the menu.
-            if !speech.listening, session.pos > 0, !session.words.isEmpty {
+            if !wide, reviewable {
                 Button { showResult = true } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "checklist").font(.ui(14, weight: .semibold))
@@ -1049,21 +1113,27 @@ struct ReadingView: View {
                         withAnimation(.easeInOut(duration: 0.2)) { peek.toggle() }
                     }
                     .tourTarget("chip.peek")
-                    MicButton(speech: speech, size: 64).padding(.horizontal, 6).tourTarget("mic")
+                    MicButton(speech: speech, size: wide ? 48 : 64).padding(.horizontal, 6).tourTarget("mic")
                     barButton("اكشف الكلمة", icon: "eye.circle") { session.revealWord() }.tourTarget("reveal")
+                    if wide, reviewable {
+                        barButton(session.errs > 0 ? "المراجعة (\(arNum(session.errs)))" : "المراجعة", icon: "checklist", on: true) { showResult = true }
+                    }
                     barButton("أدوات", icon: open ? "chevron.down" : "ellipsis", on: open) {
                         withAnimation(.spring(response: 0.36, dampingFraction: 0.8)) { tools.toggle() }
                     }
                     .accessibilityValue(open ? "مفتوحة" : "مغلقة")
                 }
             }
-            .padding(.horizontal, 6).padding(.vertical, 7)
+            .padding(.horizontal, 6).padding(.vertical, wide ? 3 : 7)
             .glass(RoundedRectangle(cornerRadius: 34, style: .continuous))
+            .frame(maxWidth: wide ? 560 : .infinity)
         }
         .padding(.horizontal, 12)
         .padding(.bottom, 6)
         .animation(.easeInOut(duration: 0.2), value: talking)
     }
+
+    private var reviewable: Bool { !speech.listening && session.pos > 0 && !session.words.isEmpty }
 
     private var chips: some View {
         HStack(spacing: 5) {
@@ -1083,7 +1153,7 @@ struct ReadingView: View {
                 Text(t).font(.ui(10.5, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
             }
             .foregroundColor(on ? Theme.teal : Theme.soft)
-            .frame(maxWidth: .infinity, minHeight: 52)
+            .frame(maxWidth: .infinity, minHeight: wide ? 44 : 52)
             .contentShape(Rectangle())
         }
     }

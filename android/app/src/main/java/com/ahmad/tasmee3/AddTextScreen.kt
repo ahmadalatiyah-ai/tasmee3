@@ -42,7 +42,7 @@ fun AddTextScreen(model: AppModel) {
         ScreenTitle("أضف نصاً") { model.close() }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(18.dp)) {
             Section("العنوان") {
-                Field(title, "مثل: الخطبة الفدكية", { title = it }, error = taken)
+                Field(title, "مثل: دعاء الصباح", { title = it }, error = taken)
                 if (taken) Text("يوجد نص بهذا العنوان، اختر عنواناً آخر", color = Theme.red, fontSize = 12.5.sp)
             }
             Section("النص") {
@@ -53,7 +53,7 @@ fun AddTextScreen(model: AppModel) {
                     else Text("${arNum(segs.size)} مقطع · ${arNum(words)} كلمة", color = Theme.sub, fontSize = 12.5.sp)
                 }
             }
-            Text("راجع النص من مصدر موثوق قبل التسميع. يمكنك وضع الكلمات الاختيارية بين [ ].", color = Theme.noteInk, fontSize = 13.sp,
+            Text("راجع النص من مصدر موثوق قبل الإضافة. يمكنك وضع الكلمات الاختيارية بين [ ].", color = Theme.noteInk, fontSize = 13.sp,
                 modifier = Modifier.fillMaxWidth().background(Theme.noteBg, RoundedCornerShape(12.dp)).padding(12.dp))
         }
         BottomButtons {
