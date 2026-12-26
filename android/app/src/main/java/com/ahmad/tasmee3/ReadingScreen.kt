@@ -412,8 +412,10 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
 
     // Scroll only when the cursor has left the comfortable part of the screen, so the text
     // stays still while a page is being read.
-    LaunchedEffect(cursor, height, rows, pages) {
-        if (height == 0 || (paged && twoPages)) return@LaunchedEffect
+    LaunchedEffect(cursor, height, rows, pages, twoPages) {
+        // (Two pages turn by themselves; back from them, the list is taken to the cursor again.)
+        if (paged && twoPages) { kept.followed = -1; return@LaunchedEffect }
+        if (height == 0) return@LaunchedEffect
         // (Only a cursor that moved is followed: a change of layout leaves the reader where they were.)
         if (kept.followed == cursor) return@LaunchedEffect
         delay(60)

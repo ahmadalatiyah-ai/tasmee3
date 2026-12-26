@@ -143,7 +143,7 @@ A.onAuthStateChanged(auth, async (u) => {
     }
   } catch (e) { return drawFailed(e); }
   let first = 0;
-  const ready = () => { first += 1; if (first >= 5) { S.loaded = true; draw(); } };
+  const ready = () => { first += 1; if (first >= (may("reports") ? 5 : 4)) { S.loaded = true; draw(); } };
   const watch = (q, f) => {
     let seen = false;
     stops.push(F.onSnapshot(q, (s) => { f(s); if (!seen) { seen = true; ready(); } else if (S.loaded) refresh(); }, drawFailed));
@@ -152,7 +152,7 @@ A.onAuthStateChanged(auth, async (u) => {
   watch(F.doc(db, "published", "current"), (s) => { S.live = s.exists() ? JSON.parse(s.data().json) : null; });
   watch(F.doc(db, "published", "config"), (s) => { S.config = settled(s.exists() ? JSON.parse(s.data().json) : { v: 0, notice: null, sections: null }); });
   watch(F.doc(db, "published", "hadith"), (s) => { S.added = s.exists() ? JSON.parse(s.data().json) : { v: 0, items: [] }; });
-  watch(F.query(F.collection(db, "reports"), F.orderBy("at", "desc"), F.limit(400)), (s) => { S.reports = s.docs.map((d) => ({ ...d.data(), id: d.id })); });
+  if (may("reports")) watch(F.query(F.collection(db, "reports"), F.orderBy("at", "desc"), F.limit(400)), (s) => { S.reports = s.docs.map((d) => ({ ...d.data(), id: d.id })); });
 });
 
 function drawLogin(msg) {

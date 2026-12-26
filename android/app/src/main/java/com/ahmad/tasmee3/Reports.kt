@@ -96,7 +96,7 @@ private object ReportForm {
 }
 
 /** The longest text that can be offered to everyone (firestore.rules). */
-const val LONGEST = 100_000
+const val LONGEST = 60_000
 
 /** Reports and suggestions written in the app, kept on the phone until they have been received. */
 class Outbox(context: Context, private val scope: CoroutineScope) {
@@ -119,15 +119,16 @@ class Outbox(context: Context, private val scope: CoroutineScope) {
     private fun add(o: JSONObject) { save(items + o.put("date", System.currentTimeMillis()).put("id", UUID.randomUUID().toString())); flush() }
     fun clear() = save(emptyList())
 
-    /** Sends what is waiting, oldest first; what fails stays for the next time. */
+    /** Sends what is waiting, oldest first; what fails stays for the next time and holds up nothing behind it. */
     fun flush() {
         if (sending || items.isEmpty()) return
         sending = true
         scope.launch {
+            val tried = mutableSetOf<String>()
             while (true) {
-                val o = items.firstOrNull() ?: break
-                if (!withContext(Dispatchers.IO) { ReportForm.send(o, version) }) break
-                save(items.filter { it !== o })
+                val o = items.firstOrNull { it.getString("id") !in tried } ?: break
+                tried += o.getString("id")
+                if (withContext(Dispatchers.IO) { ReportForm.send(o, version) }) save(items.filter { it !== o })
             }
             sending = false
         }
@@ -186,7 +187,7 @@ fun OfferTextSheet(outbox: Outbox, item: TextItem, onDismiss: () -> Unit) {
     NoteSheet(outbox, "اقترح نشر النص", true, {
         outbox.addText(item, listOf("المصدر" to source.trim(), "الاسم" to name.trim()).filter { it.second.isNotEmpty() }.joinToString("\n") { "${it.first}: ${it.second}" })
     }, onDismiss, "جارٍ إرسال النص…", "وصلنا النص، شكراً لك", "حُفظ اقتراحك",
-        "يصلنا النص وعنوانه وما كتبته هنا، من دون بريدك أو حسابك. نراجعه، وقد ننشره للجميع في التطبيق.") {
+        "يصلنا النص وعنوانه وما كتبته هنا، من دون بريدك أو حسابك، ويمرّ العنوان وما كتبته عبر نماذج Google. نراجعه، وقد ننشره للجميع في التطبيق.") {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             TitleText(item.title, 24f)
             Text("${arNum(item.lines.sumOf { AR.wordCount(it) })} كلمة", color = Theme.sub, fontSize = 13.sp)

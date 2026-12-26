@@ -17,7 +17,7 @@ struct Report: Codable, Identifiable {
     var body: String? = nil
 
     /// The longest text that can be offered (firestore.rules).
-    static let longest = 100_000
+    static let longest = 60_000
     /// Whether «اقترح نشره للجميع» is offered for a text.
     static func canOffer(_ t: TextItem) -> Bool { Config.on("reports") && t.lines.joined(separator: "\n").unicodeScalars.count <= longest }
 }
@@ -91,12 +91,15 @@ final class Outbox: ObservableObject {
     func add(_ r: Report) { items.append(r); save(); flush() }
     func clear() { items = []; save() }
 
-    /// Sends what is waiting, oldest first; what fails stays for the next time.
+    /// Sends what is waiting, oldest first; what fails stays for the next time and holds up nothing behind it.
     func flush() {
         guard !sending, !items.isEmpty else { return }
         sending = true
         Task {
-            while let r = items.first, await ReportForm.send(r) {
+            var tried = Set<UUID>()
+            while let r = items.first(where: { !tried.contains($0.id) }) {
+                tried.insert(r.id)
+                guard await ReportForm.send(r) else { continue }
                 items.removeAll { $0.id == r.id }
                 save()
             }
@@ -180,7 +183,7 @@ struct OfferTextView: View {
 
     var body: some View {
         NoteSheet(title: "اقترح نشر النص", ready: true, sending: "جارٍ إرسال النص…", arrived: "وصلنا النص، شكراً لك", kept: "حُفظ اقتراحك",
-                  footer: "يصلنا النص وعنوانه وما كتبته هنا، من دون بريدك أو حسابك. نراجعه، وقد ننشره للجميع في التطبيق.", onSave: {
+                  footer: "يصلنا النص وعنوانه وما كتبته هنا، من دون بريدك أو حسابك، ويمرّ العنوان وما كتبته عبر نماذج Google. نراجعه، وقد ننشره للجميع في التطبيق.", onSave: {
             let said = [("المصدر", source), ("الاسم", name)].map { ($0, $1.trimmingCharacters(in: .whitespacesAndNewlines)) }.filter { !$1.isEmpty }
             Outbox.shared.add(Report(kind: "نص مقترح", text: item.title, note: said.map { "\($0): \($1)" }.joined(separator: "\n"),
                                      body: item.lines.joined(separator: "\n")))
