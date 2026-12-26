@@ -63,7 +63,9 @@ struct ContentView: View {
     /// Wide enough (an open folding phone, an iPad) for the list to stay beside the text.
     @State private var wide = false
     /// The list beside the text, rather than under it.
-    private var beside: Bool { wide && reading }
+    private var beside: Bool { wide && reading && !listHidden }
+    /// On a wide screen the list folds away while a text is read, until asked back.
+    @AppStorage("listHidden") private var listHidden = true
     private static let listWidth: CGFloat = 340
 
     var body: some View {
@@ -88,12 +90,12 @@ struct ContentView: View {
                 .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar.frame(height: 68, alignment: .bottom) }
             }
             .frame(width: beside ? Self.listWidth : nil)
-            .opacity(reading && !wide ? 0 : 1)
-            .allowsHitTesting(!reading || wide)
-            .accessibilityHidden(reading && !wide)
+            .opacity(reading && !beside ? 0 : 1)
+            .allowsHitTesting(!reading || beside)
+            .accessibilityHidden(reading && !beside)
             if reading, let t = current {
                 ReadingView(session: session, speech: speech, voice: voice, item: t, hadith: hadith, refresh: refresh,
-                            onTest: { quiz = QuizStart(text: t, range: $0) }) {
+                            onTest: { quiz = QuizStart(text: t, range: $0) }, wide: wide) {
                     withAnimation(.easeInOut(duration: 0.25)) { reading = false; refresh += 1 }
                 }
                 // Another text chosen from the list beside it starts afresh.

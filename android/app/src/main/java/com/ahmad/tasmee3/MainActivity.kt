@@ -76,7 +76,7 @@ class MainActivity : ComponentActivity() {
                             screen == Screen.READING && t != null -> {
                                 BackHandler { model.leave() }
                                 if (wide) Row {
-                                    Box(Modifier.width(340.dp).fillMaxHeight()) { HomeScreen(model) }
+                                    if (!model.settings.listHidden) Box(Modifier.width(340.dp).fillMaxHeight()) { HomeScreen(model) }
                                     // Another text chosen from the list beside it starts afresh.
                                     Box(Modifier.weight(1f).fillMaxHeight()) { key(t.title, model.hadith) { ReadingScreen(model, t) } }
                                 } else ReadingScreen(model, t)

@@ -34,7 +34,8 @@ struct AddTextView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     field("العنوان") {
-                        TextField("", text: $title, prompt: Text("مثل: الخطبة الفدكية").foregroundColor(Theme.sub))
+                        TextField("", text: $title, prompt: Text("مثل: دعاء الصباح").foregroundColor(Theme.sub))
+                            .startsRight()
                             .font(.ui(16))
                             .padding(.horizontal, 14).frame(height: 50)
                             .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
@@ -55,6 +56,7 @@ struct AddTextView: View {
                             TextEditor(text: $body_)
                                 .focused($focus)
                                 .font(Theme.text(20))
+                                .startsRight()
                                 .scrollContentBackground(.hidden)
                                 .padding(10)
                                 .frame(minHeight: 240)
@@ -71,7 +73,7 @@ struct AddTextView: View {
 
                     HStack(alignment: .top, spacing: 8) {
                         Image(systemName: "info.circle").foregroundColor(Theme.gold)
-                        Text("راجع النص من مصدر موثوق قبل التسميع. يمكنك وضع الكلمات الاختيارية بين [ ].")
+                        Text("راجع النص من مصدر موثوق قبل الإضافة. يمكنك وضع الكلمات الاختيارية بين [ ].")
                             .font(.ui(13)).foregroundColor(Theme.noteInk)
                     }
                     .padding(12)

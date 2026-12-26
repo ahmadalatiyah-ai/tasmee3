@@ -3,6 +3,13 @@ package com.ahmad.tasmee3
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.Image
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -158,16 +165,22 @@ fun ReadingScreen(model: AppModel, item: TextItem) {
     }
     var tools by remember { mutableStateOf(false) }
     var barHeight by remember { mutableIntStateOf(0) }
-    Box(Modifier.fillMaxSize().background(Theme.bg).readable().statusBarsPadding().navigationBarsPadding()) {
+    // An open folding phone or a tablet: the list can be put away, and the mushaf shows two pages.
+    val wide = LocalConfiguration.current.screenWidthDp >= 700
+    val twoPages = wide && set.listHidden && !set.onePage && set.quranPages && model.hadith == null && item.marks != null && model.mushaf != null
+    Box(Modifier.fillMaxSize().background(Theme.bg).then(if (twoPages) Modifier else Modifier.readable()).statusBarsPadding().navigationBarsPadding()) {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             RoundButton(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") { model.leave() }
             TitleText(item.title, 18f, Modifier.weight(1f), FontWeight.Bold, ui = true)
             val paged = set.quranPages && model.hadith == null && item.marks != null && model.mushaf != null
             Row(Modifier.tourTarget(model, "view"), Arrangement.spacedBy(10.dp)) {
+                if (wide) HeadButton(R.drawable.ic_sidebar, if (set.listHidden) "أظهر القائمة" else "أخف القائمة", !set.listHidden) { set.listHidden = !set.listHidden }
+                if (wide && set.listHidden && paged) HeadButton(if (set.onePage) R.drawable.ic_two_pages else R.drawable.ic_one_page,
+                    if (set.onePage) "اعرض صفحتين" else "اعرض صفحة واحدة", false) { change { set.onePage = !set.onePage } }
                 if (model.hadith == null && item.marks != null && model.mushaf != null) Box(Modifier.size(44.dp).clip(CircleShape).background(Theme.raised)
                     .clickable(role = Role.Button) { change { set.quranPages = !set.quranPages } }, Alignment.Center) {
-                    Icon(painterResource(R.drawable.ic_quran), if (set.quranPages) "اعرض الآيات متتابعة" else "اعرض صفحات المصحف",
+                    Icon(painterResource(R.drawable.ic_book_open), if (set.quranPages) "اعرض الآيات متتابعة" else "اعرض صفحات المصحف",
                         tint = if (set.quranPages) Theme.teal else Theme.soft, modifier = Modifier.size(20.dp))
                 }
                 if (model.hadith == null && !paged && !item.cat.isPoem()) RoundButton(if (set.joined) Icons.Filled.Menu else Icons.AutoMirrored.Filled.List,
@@ -193,26 +206,29 @@ fun ReadingScreen(model: AppModel, item: TextItem) {
             Text("${arNum(s.pos)}/${arNum(s.words.size)}", color = Theme.sub, fontSize = 13.sp)
         }
         Box(Modifier.weight(1f)) {
-            TextArea(model, item, weak, chronic, Modifier.fillMaxSize().drawWithContent { shot.record { this@drawWithContent.drawContent() }; drawLayer(shot) }, barHeight) { reporting = it }
+            TextArea(model, item, weak, chronic, Modifier.fillMaxSize().drawWithContent { shot.record { this@drawWithContent.drawContent() }; drawLayer(shot) }, barHeight, twoPages) { reporting = it }
             cover?.let { Image(it, null, Modifier.fillMaxSize().background(Theme.bg.copy(alpha = melt.value)), alpha = melt.value) }
         }
     }
     // Everything the hand needs in one floating bar, so the text has the screen; it runs on under it.
-    Surface(Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 8.dp).fillMaxWidth()
+    Surface(Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 4.dp)
+        .then(if (wide) Modifier.widthIn(max = 560.dp).fillMaxWidth() else Modifier.fillMaxWidth())
         .onGloballyPositioned { barHeight = it.size.height },
         shape = RoundedCornerShape(30.dp), color = Theme.card.copy(alpha = 0.96f), shadowElevation = 8.dp, border = BorderStroke(1.dp, Theme.line)) {
-        Column(Modifier.padding(vertical = 8.dp).animateContentSize(), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+        Column(Modifier.padding(vertical = 4.dp).animateContentSize(), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
             val listening = model.speech.listening
             // (While it listens, the call to press the mic has nothing to say.)
             val status = if (!listening && model.speech.status.isNotEmpty()) model.speech.status
                 else if (listening && s.message == Session.START) "أستمع إليك…" else s.message
-            if (status != Session.START) Text(status, color = Theme.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            // (What was heard takes the place of «أستمع إليك…», so the bar stays one line taller, not two.)
+            if (status != Session.START && !(listening && s.message == Session.START && s.heardNow.isNotEmpty())) Text(status, color = Theme.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 16.dp))
             if (s.heardNow.isNotEmpty()) Plain("سُمع: ${s.heardNow}", color = Theme.tealSoft.copy(alpha = 0.8f),
                 fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 16.dp))
             // In sight once the mic stops, so it isn't missed in the menu.
-            if (!listening && s.pos > 0 && s.words.isNotEmpty()) {
-                Row(Modifier.padding(horizontal = 12.dp).fillMaxWidth().height(40.dp).clip(RoundedCornerShape(50)).background(Theme.tealBg)
+            val review = !listening && s.pos > 0 && s.words.isNotEmpty()
+            if (review && !wide) {
+                Row(Modifier.padding(horizontal = 12.dp).fillMaxWidth().height(36.dp).clip(RoundedCornerShape(50)).background(Theme.tealBg)
                     .clickable(role = Role.Button) { model.show(Screen.RESULT) }, Arrangement.Center, Alignment.CenterVertically) {
                     Text("مراجعة القراءة", color = Theme.teal, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
                     if (s.errs > 0) Text("أخطاء ${arNum(s.errs)}", color = Theme.red, fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
@@ -220,7 +236,7 @@ fun ReadingScreen(model: AppModel, item: TextItem) {
                 }
             }
             // The less used ones, behind «أدوات»; open until the tour has shown them.
-            if (tools || (!set.tourReadingDone && model.hadith == null)) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp), Arrangement.spacedBy(6.dp)) {
+            if ((tools || (!set.tourReadingDone && model.hadith == null))) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp), Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.tourTarget(model, "chip.hint")) { Chip("تلميح", model.hint, 12) { model.hint = !model.hint } }
                 Chip("دقيق", set.strict, 12) { model.toggleStrict() }
                 Chip("اكشف الجملة", false, 12) { model.revealSentence() }
@@ -229,8 +245,9 @@ fun ReadingScreen(model: AppModel, item: TextItem) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 SideButton("إعادة", rememberVectorPainter(Icons.Filled.Refresh), Modifier.tourTarget(model, "again")) { model.startOver() }
                 SideButton(if (model.peek) "إخفاء الكل" else "إظهار الكل", painterResource(R.drawable.ic_eye), Modifier.tourTarget(model, "chip.peek"), on = model.peek) { model.peek = !model.peek }
-                Box(Modifier.tourTarget(model, "mic")) { MicButton(model.speech, size = 64) }
+                Box(Modifier.tourTarget(model, "mic")) { MicButton(model.speech, size = 48) }
                 SideButton("اكشف الكلمة", painterResource(R.drawable.ic_eye), Modifier.tourTarget(model, "reveal")) { model.revealWord() }
+                if (wide && review) SideButton(if (s.errs > 0) "المراجعة (${arNum(s.errs)})" else "المراجعة", painterResource(R.drawable.ic_one_page), on = true) { model.show(Screen.RESULT) }
                 SideButton("أدوات", rememberVectorPainter(if (tools) Icons.Filled.KeyboardArrowDown else Icons.Filled.MoreVert), on = tools) { tools = !tools }
             }
         }
@@ -274,7 +291,7 @@ private fun Badge(text: String, color: Color, ground: Color) = Text(text, color 
 private class CursorSpot { var id = -1; var top = 0f; var bottom = 0f }
 
 @Composable
-private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: Set<Int>, modifier: Modifier, under: Int, onReport: (Word) -> Unit) {
+private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: Set<Int>, modifier: Modifier, under: Int, twoPages: Boolean, onReport: (Word) -> Unit) {
     // A far place is come to softly: the text fades, moves, and shows again.
     val fade = remember { Animatable(1f) }
     var held by remember { mutableIntStateOf(-1) }
@@ -396,7 +413,7 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
     // Scroll only when the cursor has left the comfortable part of the screen, so the text
     // stays still while a page is being read.
     LaunchedEffect(cursor, height, rows, pages) {
-        if (height == 0) return@LaunchedEffect
+        if (height == 0 || (paged && twoPages)) return@LaunchedEffect
         // (Only a cursor that moved is followed: a change of layout leaves the reader where they were.)
         if (kept.followed == cursor) return@LaunchedEffect
         delay(60)
@@ -456,6 +473,72 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
                     }
     }
 
+    // A line of the mushaf (or a surah's name, its basmala, a page's number) in a page [widthDp] wide.
+    val pageRow: @Composable (PageRow, Float) -> Unit = { row, widthDp ->
+        val now = model.live.now
+        // A size at which a line of the mushaf fits the width; a line still too wide is drawn smaller.
+        val size = with(LocalDensity.current) { minOf(set.fontSize.toFloat(), (widthDp - 36) / 17.5f).coerceAtLeast(11f) }
+        when {
+            row.number > 0 -> Column(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Plain(arNum(row.number), Modifier.padding(top = 8.dp, bottom = 4.dp).semantics { contentDescription = "الصفحة " + arNum(row.number) },
+                    color = Theme.sub, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Theme.line))
+            }
+            row.head.isNotEmpty() -> SurahHead(row.head, framed = true)
+            row.basmala != null -> row.basmala.let { r ->
+                Basmala(now.words.subList(r.first, minOf(r.last + 1, now.words.size)), cursor in r, size * 1.05f * 1.15f,
+                    if (cursor in r) Modifier.onGloballyPositioned {
+                        spot.id = cursor; spot.top = it.positionInRoot().y; spot.bottom = spot.top + it.size.height
+                    } else Modifier)
+            }
+            else -> {
+                val font = MushafFonts.ready[row.page]
+                if (font != null && "" !in row.codes) {
+                    // In the page's own font every full line is about as wide as every other (14 to 15 times
+                    // the size): the size that makes that the width of the screen. A short line stays in the middle.
+                    val g = with(LocalDensity.current) { (widthDp - 36) / maxOf(14.6f, remember(row) { MushafFonts.width(row.page, row.codes) }) }
+                    PageLine(false, tight = true) {
+                        row.items.forEachIndexed { k, it ->
+                            if (it < 0) Box(Modifier.height((g * 1.6f).dp).semantics { contentDescription = "آية " + arNum(-it) }, Alignment.Center) {
+                                Plain(row.codes[k], color = Theme.ink, fontFamily = font, fontSize = with(LocalDensity.current) { g.dp.toSp() },
+                                    maxLines = 1, softWrap = false, modifier = Modifier.wrapContentHeight(unbounded = true))
+                            } else word(it, g, row.codes[k], font)
+                        }
+                    }
+                } else {
+                    val context = LocalContext.current
+                    LaunchedEffect(row.page) { MushafFonts.want(context, row.page) }
+                    PageLine(row.items.size > 4) {
+                        for (it in row.items) if (it < 0) AyahMark(-it, size) else word(it, size, null, null)
+                    }
+                }
+            }
+        }
+    }
+    if (paged && twoPages) {
+        // Two pages side by side as the open book: the odd one on the right.
+        val spreads = remember(pages) { pages.groupBy { (it.number - 1) / 2 }.values.toList() }
+        fun spreadOf(c: Int): Int { val p = pages.lastOrNull { it.first <= c } ?: return 0; return maxOf(0, spreads.indexOfFirst { p in it }) }
+        val pager = rememberPagerState(spreadOf(cursor)) { spreads.size }
+        LaunchedEffect(cursor) { val to = spreadOf(cursor); if (to != pager.currentPage) pager.animateScrollToPage(to) }
+        BoxWithConstraints(modifier.fillMaxSize().padding(bottom = with(LocalDensity.current) { under.toDp() })) {
+            // As wide as half the screen, and no wider than lets fifteen lines stand in its height.
+            val pageWidth = minOf(maxWidth.value / 2, maxHeight.value / 29 * 14.6f + 36)
+            HorizontalPager(pager, Modifier.fillMaxSize(), verticalAlignment = Alignment.Top) { n ->
+                Row(Modifier.fillMaxSize(), Arrangement.Center) {
+                    // (A page whose neighbour isn't part of what is read stands alone, in the middle.)
+                    val here = spreads.getOrNull(n).orEmpty().sortedByDescending { it.number % 2 }
+                    for ((at, page) in here.withIndex()) {
+                        Column(Modifier.width(pageWidth.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp), Arrangement.spacedBy(2.dp)) {
+                            page.rows.forEach { pageRow(it, pageWidth) }; pageRow(PageRow(number = page.number), pageWidth)
+                        }
+                        if (at < here.lastIndex) Box(Modifier.width(1.dp).fillMaxHeight().background(Theme.line))
+                    }
+                }
+            }
+        }
+        return
+    }
     // A poem keeps one shape from its first verse to its last: halves side by side only where
     // its widest verse fits so, else every verse's second half under its first.
     var poemWide by remember { mutableIntStateOf(0) }
@@ -465,47 +548,7 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
             .pinchToSize({ set.fontSize }) { set.fontSize = it }.graphicsLayer { alpha = fade.value },
         state = list, contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = below), verticalArrangement = Arrangement.spacedBy(if (paged) 2.dp else 14.dp),
     ) {
-        // Above the first segment, inside its row, so that a row's number stays its segment's.
-        if (paged) itemsIndexed(flat) { _, row ->
-            val now = model.live.now
-            // A size at which a line of the mushaf fits the width; a line still too wide is drawn smaller.
-            val size = with(LocalDensity.current) { minOf(set.fontSize.toFloat(), (width.toDp().value - 36) / 17.5f).coerceAtLeast(11f) }
-            when {
-                row.number > 0 -> Column(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Plain(arNum(row.number), Modifier.padding(top = 8.dp, bottom = 4.dp).semantics { contentDescription = "الصفحة " + arNum(row.number) },
-                        color = Theme.sub, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(Theme.line))
-                }
-                row.head.isNotEmpty() -> SurahHead(row.head, framed = true)
-                row.basmala != null -> row.basmala.let { r ->
-                    Basmala(now.words.subList(r.first, minOf(r.last + 1, now.words.size)), cursor in r, size * 1.05f * 1.15f,
-                        if (cursor in r) Modifier.onGloballyPositioned {
-                            spot.id = cursor; spot.top = it.positionInRoot().y; spot.bottom = spot.top + it.size.height
-                        } else Modifier)
-                }
-                else -> {
-                    val font = MushafFonts.ready[row.page]
-                    if (font != null && "" !in row.codes) {
-                        // In the page's own font every full line is about as wide as every other (14 to 15 times
-                        // the size): the size that makes that the width of the screen. A short line stays in the middle.
-                        val g = with(LocalDensity.current) { (width.toDp().value - 36) / maxOf(14.6f, remember(row) { MushafFonts.width(row.page, row.codes) }) }
-                        PageLine(false, tight = true) {
-                            row.items.forEachIndexed { k, it ->
-                                if (it < 0) Box(Modifier.height((g * 1.6f).dp).semantics { contentDescription = "آية " + arNum(-it) }, Alignment.Center) {
-                                    Plain(row.codes[k], color = Theme.ink, fontFamily = font, fontSize = with(LocalDensity.current) { g.dp.toSp() },
-                                        maxLines = 1, softWrap = false, modifier = Modifier.wrapContentHeight(unbounded = true))
-                                } else word(it, g, row.codes[k], font)
-                            }
-                        }
-                    } else {
-                        val context = LocalContext.current
-                        LaunchedEffect(row.page) { MushafFonts.want(context, row.page) }
-                        PageLine(row.items.size > 4) {
-                            for (it in row.items) if (it < 0) AyahMark(-it, size) else word(it, size, null, null)
-                        }
-                    }
-                }
-            }
+        if (paged) itemsIndexed(flat) { _, row -> pageRow(row, with(LocalDensity.current) { width.toDp().value })
         } else
         itemsIndexed(rows, key = { _, g -> g.first().first }) { n, group ->
             if (n == 0) model.hadith?.let { Plain(it.by, color = Theme.teal, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp)) }
@@ -641,10 +684,16 @@ private fun Basmala(words: List<Word>, at: Boolean, size: Float, modifier: Modif
 }
 
 @Composable
+private fun HeadButton(icon: Int, label: String, on: Boolean, onClick: () -> Unit) =
+    Box(Modifier.size(44.dp).clip(CircleShape).background(Theme.raised).clickable(role = Role.Button, onClick = onClick), Alignment.Center) {
+        Icon(painterResource(icon), label, tint = if (on) Theme.teal else Theme.soft, modifier = Modifier.size(20.dp))
+    }
+
+@Composable
 private fun RowScope.SideButton(text: String, icon: Painter, modifier: Modifier = Modifier, on: Boolean = false, onClick: () -> Unit) {
     val color = if (on) Theme.teal else Theme.soft
-    Column(modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp),
-        Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
+    Column(modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 3.dp),
+        Arrangement.spacedBy(1.dp), Alignment.CenterHorizontally) {
         Icon(icon, null, tint = color, modifier = Modifier.size(22.dp))
         Text(text, color = color, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = if (LocalDensity.current.fontScale > 1.15f) 2 else 1, textAlign = TextAlign.Center, lineHeight = 14.sp)
     }
