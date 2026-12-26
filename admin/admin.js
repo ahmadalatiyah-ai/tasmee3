@@ -301,11 +301,12 @@ async function renameCat() {
   } catch (e) { toast(explain(e)); }
 }
 
-async function openText(id, goto) {
+/** `seed`: what a new text begins with (one a reader offered). */
+async function openText(id, goto, seed) {
   if (id === S.open && !goto) return;
   if (!(await leaveForm())) return;
   if (!S.open) S.listY = scrollY;
-  S.form = null; S.open = id; S.goto = goto ?? null;
+  S.form = null; S.open = id; S.goto = goto ?? null; S.seed = seed ?? null;
   drawPane(); drawList();
   if (!id) return scrollTo(0, S.listY);
   if (!goto) scrollTo(0, 0);
@@ -328,10 +329,11 @@ function drawPane() {
     h("div.row", {}, h("button.main", { onclick: () => put(d, "restore", { deleted: false }, "تمت استعادة النص") }, "استعادة"))));
 
   const base = d ?? { title: "", cat: S.cat && S.cat !== "*trash" ? S.cat : "", text: "", hidden: false };
+  const from = d ? base : { ...base, ...S.seed };
   const props = { spellcheck: false, autocomplete: "off", autocapitalize: "off" };
-  const title = h("input", { id: "fTitle", value: base.title, ...props });
+  const title = h("input", { id: "fTitle", value: from.title, ...props });
   const cat = h("input", { id: "fCat", value: base.cat, ...props });
-  const body = h("textarea.body", { id: "fBody", value: base.text, ...props });
+  const body = h("textarea.body", { id: "fBody", value: from.text, ...props });
   const hidden = h("input", { type: "checkbox", checked: base.hidden, style: "width:auto" });
   for (const e of [title, cat, body]) e.setAttribute("autocorrect", "off");
   const info = h("p.hint"), err = h("p.err", { role: "alert" });
@@ -616,7 +618,7 @@ function drawReports() {
   for (const r of S.reports) if (r.word && !r.done) same.set(key(r), (same.get(key(r)) ?? 0) + 1);
   const shown = S.reports.filter((r) => S.showDone || !r.done);
   // Where readers stumble: the texts and the words most reported, of the latest 400 reports, settled or not.
-  const top = (of) => { const m = new Map(); for (const r of S.reports) { const k = of(r); if (k) m.set(k, (m.get(k) ?? 0) + 1); } return [...m].sort((a, b) => b[1] - a[1]).slice(0, 8); };
+  const top = (of) => { const m = new Map(); for (const r of S.reports) { const k = r.body ? null : of(r); if (k) m.set(k, (m.get(k) ?? 0) + 1); } return [...m].sort((a, b) => b[1] - a[1]).slice(0, 8); };
   const table = (title, rows) => h("div", { style: "flex:1;min-width:14rem" }, h("h3", {}, title),
     ...(rows.length ? rows.map(([k, n]) => h("div.row", { style: "padding:.2rem 0" }, h("span.grow", {}, k), h("span.hint", {}, num(n)))) : [h("p.hint", {}, "لا شيء بعد.")]));
   const stats = h("details.card", { open: S.statsOpen, ontoggle: (e) => { S.statsOpen = e.target.open; } }, h("summary", {}, "أين يتعثر القرّاء؟"),
@@ -629,14 +631,16 @@ function drawReports() {
     h("div.row", { style: "margin-bottom:1rem" }, h("span.grow", {}, `بلاغات جديدة: ${num(fresh())}`),
       h("button", { onclick: () => { S.showDone = !S.showDone; drawReports(); } }, S.showDone ? "إخفاء المنتهية" : "عرض المنتهية")),
     ...(shown.length ? shown.map((r) => {
-      const d = r.text && find(r.text), n = same.get(key(r));
+      const d = r.text && !r.body && find(r.text), n = same.get(key(r));
       return h("div.card.report" + (r.done ? ".done" : ""), {},
         h("div.row", {}, h("span.tag" + (r.kind === "شكوى" || r.kind === "مشكلة" ? ".red" : ".green"), {}, r.kind), n > 1 && !r.done ? h("span.tag", {}, `${num(n)} بلاغات على هذه الكلمة`) : null, h("span.hint", {}, `${when(r.at)} · ${r.app}`)),
         r.word ? h("h3", {}, r.word) : null,
         r.text ? h("div", {}, r.text, r.seg >= 0 ? ` · مقطع ${num(r.seg + 1)}` : "") : null,
         r.reason ? h("div", {}, r.reason) : null, r.note ? h("p", { style: "white-space:pre-wrap;margin:.4rem 0" }, r.note) : null,
+        r.body ? h("details", {}, h("summary", {}, `النص (${num(words(r.body))} كلمة)`), h("p", { style: "white-space:pre-wrap" }, r.body)) : null,
         h("div.row", { style: "margin-top:.6rem" },
           d ? h("button.main", { onclick: () => { S.tab = "texts"; S.cat = ""; S.query = ""; S.open = null; draw(); openText(d.id, { seg: r.seg, word: r.word }); } }, "فتح النص عند الكلمة") : null,
+          r.body && may("texts") ? h("button.main", { onclick: () => { S.tab = "texts"; S.cat = ""; S.query = ""; S.open = null; draw(); openText("new", null, { title: r.text, text: r.body }); } }, "أضفه إلى النصوص") : null,
           h("button", { onclick: () => settle(r) }, r.done ? "إعادة فتحه" : "تمت المعالجة")));
     }) : [h("p.empty", {}, "لا توجد بلاغات جديدة")]));
 }

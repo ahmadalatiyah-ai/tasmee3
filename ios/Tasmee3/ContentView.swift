@@ -9,6 +9,10 @@ struct ContentView: View {
     @State private var texts: [TextItem] = []
     @State private var bundled: [TextItem] = []
     @State private var userTexts: [TextItem] = []
+    /// A text just added; the reader asked whether it should be offered to everyone; the text being offered.
+    @State private var added: TextItem?
+    @State private var asking: TextItem?
+    @State private var offering: TextItem?
     @State private var showAdd = false
     @State private var showAmal = false
     @State private var notice = Config.notice()
@@ -159,7 +163,7 @@ struct ContentView: View {
         .sheet(isPresented: $showAmal) {
             AmalView(texts: texts) { open($0) }
         }
-        .sheet(isPresented: $showAdd) {
+        .sheet(isPresented: $showAdd, onDismiss: { if let t = added { added = nil; asking = t } }) {
             AddTextView(taken: Set(texts.map(\.title))) { t in
                 userTexts.append(t)
                 UserTexts.save(userTexts)
@@ -168,8 +172,14 @@ struct ContentView: View {
                 cat = "نصوصي"
                 inHadith = false
                 open(t)
+                if Report.canOffer(t) { added = t }
             }
         }
+        .alert("هل تود أن يُنشر هذا النص للجميع؟", isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), presenting: asking) { t in
+            Button("نعم، أرسله إليكم") { offering = t }
+            Button("لا، شكراً", role: .cancel) {}
+        } message: { _ in Text("يصلنا النص لنراجعه، وقد نضيفه إلى التطبيق.") }
+        .sheet(item: $offering) { OfferTextView(item: $0) }
         .confirmationDialog("هل تريد حذف «\(deleting?.title ?? "")»؟", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
             Button("حذف", role: .destructive) {
                 if let d = deleting {
@@ -269,7 +279,7 @@ struct ContentView: View {
                                         .background(RoundedRectangle(cornerRadius: 14).fill(Theme.ink))
                                 }
                                 if !userTexts.isEmpty {
-                                    Text("اضغط مطوّلاً على نص لحذفه")
+                                    Text("اضغط مطوّلاً على نص لاقتراح نشره أو حذفه")
                                         .font(.ui(12.5)).foregroundColor(Theme.sub)
                                 }
                             }
@@ -579,6 +589,7 @@ struct ContentView: View {
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
         .contextMenu {
             if isUser(t) {
+                if Report.canOffer(t) { Button { offering = t } label: { Label("اقترح نشره للجميع", systemImage: "paperplane") } }
                 Button(role: .destructive) { deleting = t } label: { Label("حذف", systemImage: "trash") }
             }
         }

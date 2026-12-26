@@ -288,6 +288,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         wordCounts.putAll(withContext(Dispatchers.Default) { items.associate { x -> x.title to x.lines.sumOf { AR.wordCount(it, x.shown != null) } } })
     }
 
+    /** «دقيق» beside the text: the same setting as «التسميع الدقيق», at once, also while reciting. */
+    fun toggleStrict() { settings.strict = !settings.strict; live.act { strict = settings.strict } }
+
     fun applySettings() {
         Theme.textFont = settings.textFont
         speech.useHints = settings.useHints
@@ -359,7 +362,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         inHadith = false
         over = null
         open(t)
+        if (canOffer(t)) asking = t
     }
+
+    /** A text just added: the reader is asked whether it should be offered to everyone. */
+    var asking by mutableStateOf<TextItem?>(null)
+    fun canOffer(t: TextItem) = !off("reports") && t.lines.sumOf { it.length + 1 } <= LONGEST
 
     fun delete(t: TextItem) {
         userTexts = userTexts.filter { it.title != t.title }

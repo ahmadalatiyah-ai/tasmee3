@@ -174,6 +174,7 @@ struct ReadingView: View {
     /// The lesser tools are open above the bar.
     @State private var tools = false
     @AppStorage(Tour.readingKey) private var toured = false
+    @AppStorage("strict") private var strict = false
     /// Test asked for from the range sheet, opened once the sheet has closed.
     @State private var testRange: ClosedRange<Int>?
     @State private var showResult = false
@@ -1065,6 +1066,8 @@ struct ReadingView: View {
     private var chips: some View {
         HStack(spacing: 5) {
             chip("تلميح", icon: "lightbulb", on: hint) { hint.toggle() }.tourTarget("chip.hint")
+            chip("دقيق", icon: "scope", on: strict) { strict.toggle(); session.strict = strict }
+                .accessibilityLabel("التسميع الدقيق")
             chip("اكشف الجملة", icon: "text.append", on: false) { session.revealSentence() }
             if hadith == nil { chip("النطاق", icon: "slider.horizontal.3", on: segs != nil && scopeLabel != "مراجعة الأخطاء") { showRange = true }.tourTarget("chip.range") }
         }
