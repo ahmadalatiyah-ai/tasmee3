@@ -353,8 +353,6 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** «نصوصي» and adding a text are offered, unless the panel turned them off. */
     val mineOn get() = config?.userTexts != false
 
-    val addCats get() = listOf(MINE) + bundled.map { it.cat }.distinct().filter { it != MINE }
-
     fun add(t: TextItem) {
         userTexts = userTexts + t
         store.save(userTexts)
@@ -370,12 +368,6 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** A text just added: the reader is asked whether it should be offered to everyone. */
     var asking by mutableStateOf<TextItem?>(null)
     fun canOffer(t: TextItem) = !off("reports") && t.lines.sumOf { it.length + 1 } <= LONGEST
-
-    fun move(t: TextItem, to: String) {
-        userTexts = userTexts.map { if (it.title == t.title) it.copy(cat = to) else it }
-        store.save(userTexts)
-        account.sync()
-    }
 
     fun delete(t: TextItem) {
         userTexts = userTexts.filter { it.title != t.title }

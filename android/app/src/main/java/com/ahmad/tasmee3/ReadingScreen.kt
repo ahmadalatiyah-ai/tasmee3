@@ -535,7 +535,7 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
                 val mark = item.marks?.getOrNull(si) ?: 0
                 // Where each segment starts, small and faint, so «النطاق» can still be found;
                 // the Qur'an has its ayah numbers instead.
-                if (joined && item.marks == null) SegMark(si + 1)
+                if (item.marks == null && model.hadith == null) SegMark(si + 1)
                 for (i in range) if (i < now.words.size && !now.words[i].glue) word(i, set.fontSize.toFloat(), null, null)
                 // The ayah's number, as in the mushaf: always shown, never read.
                 if (mark > 0) AyahMark(mark, set.fontSize.toFloat())
@@ -543,7 +543,7 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
             }
             }
         }
-        model.hadith?.let { item("src") { Plain(it.src, color = Theme.sub, fontSize = 13.sp) } }
+        (model.hadith?.src ?: item.src)?.let { item("src") { Plain(it, color = Theme.sub, fontSize = 13.sp) } }
     }
     // Unseen and never placed: the poem's widest verses each on one line, measured to learn that width.
     // (Letters stand in for width when choosing which to try: the three longest are measured.)

@@ -206,7 +206,7 @@ fun AyahMark(n: Int, size: Float) {
 
 @Composable
 fun SegMark(n: Int) {
-    // «الأسطر متصلة»: where a segment starts, its number small and faint, never read.
+    // Where a segment starts (lines joined or apart), its number small and faint, never read.
     Text(arNum(n), color = Theme.faint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clearAndSetSemantics { })
 }
 

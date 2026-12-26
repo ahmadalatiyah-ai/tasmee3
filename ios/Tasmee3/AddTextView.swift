@@ -1,15 +1,12 @@
 import SwiftUI
 
-/// «أضف نصاً»: paste a text, give it a title and a category, and start reading it.
+/// «أضف نصاً»: paste a text, give it a title, and start reading it.
 struct AddTextView: View {
-    let cats: [String]
     let taken: Set<String>
     let onAdd: (TextItem) -> Void
     @Environment(\.dismiss) private var dismiss
-    @Namespace private var mark
 
     @State private var title = ""
-    @State private var cat = "نصوصي"
     @State private var body_ = ""
     @FocusState private var focus: Bool
 
@@ -44,12 +41,6 @@ struct AddTextView: View {
                             .overlay(RoundedRectangle(cornerRadius: 14).stroke(titleTaken ? Theme.red : Theme.line))
                         if titleTaken {
                             Text("يوجد نص بهذا العنوان، اختر عنواناً آخر").font(.ui(12.5)).foregroundColor(Theme.red)
-                        }
-                    }
-
-                    field("التصنيف") {
-                        GlassTabs {
-                            ForEach(cats, id: \.self) { c in GlassTab(on: cat == c, bar: mark) { cat = c } label: { TitleText(c, 14, ui: .semibold) } }
                         }
                     }
 
@@ -93,7 +84,7 @@ struct AddTextView: View {
 
             HStack(spacing: 10) {
                 Button {
-                    onAdd(TextItem(cat: cat, title: cleanTitle, lines: segs))
+                    onAdd(TextItem(cat: "نصوصي", title: cleanTitle, lines: segs))
                     dismiss()
                 } label: {
                     Text("استخدم النص").font(.ui(15, weight: .bold))
