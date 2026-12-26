@@ -176,6 +176,9 @@ class Settings(context: Context) {
     var joined by Kept(false, d::getBoolean, { panel.joined }) { k, v -> putBoolean(k, v) }
     /** The Qur'an as the pages of the mushaf, line for line. */
     var quranPages by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }
+    /** On a wide screen: the list is put away while reading; and the mushaf as one page rather than two. */
+    var listHidden by Kept(true, d::getBoolean) { k, v -> putBoolean(k, v) }
+    var onePage by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }
     /** Days added to the Umm al-Qura date, where the month was seen a day earlier or later. */
     var hijriOffset by Kept(0, d::getInt) { k, v -> putInt(k, v) }
     /** "auto" (as the control panel sets it), or "-1", "0", "1" days from Umm al-Qura. A correction

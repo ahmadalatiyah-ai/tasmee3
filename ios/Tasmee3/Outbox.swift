@@ -203,6 +203,7 @@ private struct NoteField: View {
     var body: some View {
         TextField("", text: $text, prompt: Text(hint).foregroundColor(Theme.sub), axis: .vertical)
             .lineLimit(lines, reservesSpace: true)
+            .startsRight()
             .font(.ui(15))
             .padding(14)
             .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
