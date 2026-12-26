@@ -687,7 +687,18 @@ struct ContentView: View {
             let mine = Set(userTexts.map(\.title))
             for i in s.items { for old in i.old where !mine.contains(old) { Renames.carry(old, to: i.title) } }
             favs = Favourites.all
-            bundled = s.items.map { TextItem(cat: $0.cat, title: $0.title, lines: $0.lines) }
+            // A published list carries no notes: each text takes the ones the app came with, while its lines still match.
+            // A list published before a correction (`was`) gives way to the corrected lines.
+            let came = Dictionary((Catalog.shipped() ?? []).map { ($0.title, $0) }, uniquingKeysWith: { a, _ in a })
+            bundled = s.items.map { e in
+                var t = TextItem(cat: e.cat, title: e.title, lines: e.lines)
+                if let c = came[e.title] ?? e.old.lazy.compactMap({ came[$0] }).first {
+                    if c.was?.contains(Catalog.hash(e.lines.joined(separator: "\n"))) == true {
+                        t = TextItem(cat: e.cat, title: e.title, lines: c.lines, notes: c.notes)
+                    } else if c.lines.count == e.lines.count { t.notes = c.notes }
+                }
+                return t
+            }
         } else if let arr = Catalog.shipped() {
             // Hidden for now at the owner's request; the texts stay in texts.json.
             let hidden: Set<String> = ["دعاء الجوشن الكبير", "دعاء أبي حمزة الثمالي"]
