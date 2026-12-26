@@ -71,17 +71,19 @@ service cloud.firestore {
 
     // Anyone using the app can send a report; only an admin can see them.
     match /reports/{id} {
-      allow read: if admin();
-      allow update, delete: if can('reports');
+      allow read, update, delete: if can('reports');
       allow create: if request.resource.data.keys().hasOnly(['kind', 'text', 'seg', 'word', 'reason', 'note', 'app', 'at', 'body'])
         && request.resource.data.keys().hasAll(['kind', 'note', 'app', 'at'])
         && text(request.resource.data, 'kind', 40) && text(request.resource.data, 'note', 5000)
         && text(request.resource.data, 'app', 60) && request.resource.data.at is int
+        // (A time far ahead would sit on top of the panel's list for good.)
+        && request.resource.data.at <= request.time.toMillis() + 86400000
         && (!('text' in request.resource.data) || text(request.resource.data, 'text', 400))
         && (!('word' in request.resource.data) || text(request.resource.data, 'word', 200))
         && (!('reason' in request.resource.data) || text(request.resource.data, 'reason', 200))
         // A text a reader offers to be published to everyone.
-        && (!('body' in request.resource.data) || text(request.resource.data, 'body', 100000))
+        && (!('body' in request.resource.data) || (request.resource.data.kind == 'نص مقترح'
+          && text(request.resource.data, 'body', 60000)))
         && (!('seg' in request.resource.data) || request.resource.data.seg is int);
     }
   }

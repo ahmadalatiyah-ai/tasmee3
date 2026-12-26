@@ -660,11 +660,14 @@ struct ReadingView: View {
             let width = max(1, min(g.size.width / 2, g.size.height / 29 * 14.6 + 36))
             HStack(alignment: .top, spacing: 0) {
                 ForEach(spreads.isEmpty ? [] : spreads[at], id: \.0) { page in
-                    ScrollView(showsIndicators: false) {
-                        VStack(spacing: 2) {
-                            ForEach(page.2 + [PageRow(id: page.0, number: page.1)]) { pageRow($0, width: width) }
-                        }
-                        .padding(.horizontal, 6).padding(.vertical, 8)
+                    let rows = VStack(spacing: 2) {
+                        ForEach(page.2 + [PageRow(id: page.0, number: page.1)]) { pageRow($0, width: width) }
+                    }
+                    .padding(.horizontal, 6).padding(.vertical, 8)
+                    // Still, unless it is taller than the screen: a page that moved up and down took the swipe.
+                    ViewThatFits(in: .vertical) {
+                        rows
+                        ScrollView(showsIndicators: false) { rows }
                     }
                     .frame(width: width)
                 }
@@ -673,13 +676,21 @@ struct ReadingView: View {
             .overlay { if !spreads.isEmpty, spreads[at].count > 1 { Rectangle().fill(Theme.line).frame(width: 1).padding(.vertical, 8) } }
             .contentShape(Rectangle())
             // (As a book is turned in Arabic: drawn to the right for the next pages.)
-            .gesture(DragGesture(minimumDistance: 30).onEnded { v in
+            .simultaneousGesture(DragGesture(minimumDistance: 20).onEnded { v in
                 guard abs(v.translation.width) > abs(v.translation.height) else { return }
                 spread = min(max(at + (v.translation.width > 0 ? 1 : -1), 0), max(spreads.count - 1, 0))
                 fonts.load(spreads[spread].map(\.1))
             })
+            .accessibilityScrollAction { edge in
+                spread = min(max(at + (edge == .leading || edge == .top ? -1 : 1), 0), max(spreads.count - 1, 0))
+                fonts.load(spreads[spread].map(\.1))
+            }
         }
-        .onAppear { wantFonts(near: session.cursor); spread = holding(session.cursor) ?? 0 }
+        .onAppear {
+            // (What was kept of the single column is out of date once two pages have been read.)
+            cover = nil; tracker.segTops = [:]; tracker.kept = nil
+            wantFonts(near: session.cursor); spread = holding(session.cursor) ?? 0
+        }
         .onChange(of: session.cursor) { c in if let n = holding(c) { spread = n } }
     }
 
