@@ -62,6 +62,8 @@ class SyncTest {
         assertEquals(Own(50, null, null), got.x["ثان"])
         assertEquals(listOf(a), got.items(listOf(a, TextItem(MINE, "ثان", listOf("ص")))))
         assertEquals(got, TextsDoc.parse(got.toJson()))
+        // The phone that still held it is told, to keep it in its own bin.
+        assertEquals(listOf("ثان"), got.gone(listOf(a, TextItem(MINE, "ثان", listOf("ص")))).map { it.title })
         // Brought back from the bin, it wins over its own deletion.
         assertEquals(listOf("ص"), TextsDoc.local(listOf(a, TextItem(MINE, "ثان", listOf("ص"))), got, 70).merged(got, 70).x["ثان"]?.lines)
         // Before signing in, another text of the same name.

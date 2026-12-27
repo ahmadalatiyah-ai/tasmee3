@@ -123,6 +123,9 @@ data class TextsDoc(val x: Map<String, Own> = emptyMap()) {
         return TextsDoc(out)
     }
 
+    /** Those in [here] that another phone deleted. */
+    fun gone(here: List<TextItem>) = here.filter { x[it.title]?.lines == null }
+
     /** The reader's list with this in it: those in [here] keep their order, the rest follow. */
     fun items(here: List<TextItem>): List<TextItem> {
         val kept = here.mapNotNull { i -> x[i.title]?.lines?.let { TextItem(x[i.title]?.cat ?: i.cat, i.title, it) } }

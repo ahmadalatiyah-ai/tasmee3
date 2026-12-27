@@ -194,7 +194,6 @@ private fun Settings(model: AppModel, onSources: () -> Unit) {
                     }
                 }
                 if (set.notifyOn && !refused) Card { ToggleRow("تذكيرات أخرى", "الأدعية والزيارات والسور في أوقاتها", set.notifyExtra) { set.notifyExtra = it } }
-                Card { ToggleRow("مظاهر المناسبات", "بطاقة في الصفحة الرئيسية يوم المناسبة، ومظهر داكن في أيام الحزن", set.occasionThemes) { set.occasionThemes = it } }
                 if (timing) TimeDialog(set.notifyDailyTime, onPick = { set.notifyDailyTime = it }) { timing = false }
             }
             Section("التاريخ الهجري") {
