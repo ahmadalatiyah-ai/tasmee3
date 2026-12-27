@@ -241,7 +241,6 @@ class Settings(context: Context) {
     var opened by Kept("", { k, def -> d.getString(k, def) ?: def }) { k, v -> putString(k, v) }
     fun openedToday(): Set<String> = opened.lines().let { if (it.firstOrNull() == java.time.LocalDate.now().toString()) it.drop(1).toSet() else emptySet() }
     fun markOpened(vararg keys: String) { opened = (listOf(java.time.LocalDate.now().toString()) + (openedToday() + keys)).joinToString("\n") }
-    var occasionThemes by Kept(true, d::getBoolean) { k, v -> putBoolean(k, v) }
     var tourHomeDone by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }
     var tourReadingDone by Kept(false, d::getBoolean) { k, v -> putBoolean(k, v) }
     /** The Hijri day whose lights were shown, so they show once. */

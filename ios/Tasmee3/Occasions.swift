@@ -23,14 +23,10 @@ enum Occasions {
 
     static var all: [Occasion] { Config.current?.occasions ?? shipped }
 
-    /// Shown on the home screen, and (for `sorrow`) the dark look that day: on unless turned off.
-    static let themesKey = "occasionThemes"
-    static var themes: Bool { UserDefaults.standard.object(forKey: themesKey) as? Bool ?? true }
-
-    /// The occasion now on, if the reader wants them shown: from maghrib of the day before to
+    /// The occasion now on, for every reader (only the panel can switch them off): from maghrib of the day before to
     /// maghrib of its day. The date the app shows still turns at midnight.
     static func today(_ now: Date = Date()) -> Occasion? {
-        guard themes, Config.on("occasions") else { return nil }
+        guard Config.on("occasions") else { return nil }
         let h = Amal.hijri(now < Sun.maghrib(now) ? now : now.addingTimeInterval(86400))
         return all.first { $0.kind != "amal" && $0.m == h.m && $0.d == h.d }
     }

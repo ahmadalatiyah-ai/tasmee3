@@ -101,7 +101,7 @@ object WidgetFeed {
             WidgetData.Day(Today.days[cal.get(Calendar.DAY_OF_WEEK) - 1],
                 Today.items("all", texts, cal, cfg?.todayHide.orEmpty(), cfg?.todayExtra.orEmpty(), h.m, h.d).take(3).map { it.first to it.second.title },
                 said?.let { it.by to it.text }, h.text,
-                if (!model.settings.occasionThemes || model.off("occasions")) null
+                if (model.off("occasions")) null
                 else model.occasions.firstOrNull { it.kind != "amal" && it.m == h.m && it.d == h.d }?.let { it.title to (it.kind != "sorrow") },
                 Sun.maghrib(from.plusDays(k.toLong()), zone, model.zones) * 1000)
         }

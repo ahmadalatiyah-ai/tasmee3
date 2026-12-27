@@ -70,7 +70,6 @@ struct SettingsView: View {
     @AppStorage(Notices.dailyKey) private var notifyDaily = true
     @AppStorage(Notices.dailyTimeKey) private var notifyTime = 8 * 60
     @AppStorage(Notices.extraKey) private var notifyExtra = true
-    @AppStorage(Occasions.themesKey) private var themes = true
     @AppStorage(Tour.homeKey) private var tourHome = true
     @AppStorage(Tour.readingKey) private var tourReading = true
     @State private var refused = false
@@ -198,8 +197,6 @@ struct SettingsView: View {
                                 divider
                                 toggle("تذكيرات أخرى", "الأدعية والزيارات والسور في أوقاتها", $notifyExtra)
                             }
-                            divider
-                            toggle("مظاهر المناسبات", "بطاقة في الصفحة الرئيسية يوم المناسبة، ومظهر داكن في أيام الحزن", $themes)
                         }
                         .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
                     }

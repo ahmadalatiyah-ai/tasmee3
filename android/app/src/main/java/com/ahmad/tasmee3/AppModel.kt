@@ -75,6 +75,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         override var texts
             get() = store.load()
             set(items) = store.save(items)
+        override fun toBin(items: List<TextItem>) { bin = items.map { System.currentTimeMillis() to it } + store.bin(); store.saveBin(bin) }
         override fun emptyBin() { store.saveBin(emptyList()); bin = emptyList() }
         override var favs by progress::favs
         override var recall
@@ -160,8 +161,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             notice = new.noticeNow(closed = prefs.getString("closed", null))
         }
         today = java.time.LocalDate.now(); occasionDay = com.ahmad.tasmee3.core.Sun.occasionDay(java.time.ZonedDateTime.now(), zones) }
-    /** The day of joy or sorrow it is, unless the reader turned their looks off. */
-    val occasionToday get() = if (!settings.occasionThemes || off("occasions")) null else Amal.hijri(occasionDay, hijriOffset).let { h -> occasions.firstOrNull { it.kind != "amal" && it.m == h.m && it.d == h.d } }
+    /** The day of joy or sorrow it is; only the panel can switch them off. */
+    val occasionToday get() = if (off("occasions")) null else Amal.hijri(occasionDay, hijriOffset).let { h -> occasions.firstOrNull { it.kind != "amal" && it.m == h.m && it.d == h.d } }
     /** Where the controls the tour points at are on the screen. */
     val tourBounds = mutableStateMapOf<String, androidx.compose.ui.geometry.Rect>()
     /** Sets the notices again: after the settings, the dates or the list of occasions change. */
