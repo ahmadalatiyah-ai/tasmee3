@@ -1,6 +1,8 @@
 :root{--bg:#f5f0e6;--card:#fffcf5;--ink:#202a2a;--sub:#6d726c;--line:#ddd5c4;--teal:#1f8a6f;--deep:#215a4a;--soft:#d9ebe2;--red:#b8352c;--redbg:#f9dfda;--amber:#8a5a00;--amberbg:#f8e9c8;color-scheme:light}
 @media (prefers-color-scheme:dark){:root{--bg:#0d1214;--card:#161d20;--ink:#f1ece1;--sub:#9aa19d;--line:#2a3336;--teal:#5cc3a5;--deep:#17362f;--soft:#17362f;--red:#f08a7f;--redbg:#3d1e1b;--amber:#f0c36a;--amberbg:#382c12;color-scheme:dark}}
 *{box-sizing:border-box}
+.env{background:#a3261d;color:#fff;text-align:center;font-weight:700;font-size:13px;padding:calc(env(safe-area-inset-top) + .3rem) 1rem .3rem}
+.env.test{background:#1f6f5a}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.7 Cairo,system-ui,sans-serif}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:.45rem .95rem;font-weight:600;min-height:42px}

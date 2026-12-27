@@ -178,6 +178,7 @@ struct SyncState: Codable {
         if let texts {
             let now = TextsDoc.local(known: texts, now: .max)
             UserTexts.save(UserTexts.load().filter { now.x[$0.title]?.t == .max })
+            UserTexts.setBin([])
         }
     }
 }

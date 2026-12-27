@@ -22,6 +22,10 @@ const app = initializeApp(conf);
 const auth = A.getAuth(app);
 auth.languageCode = "ar";
 const db = F.getFirestore(app);
+/** Taking out this many at once, or more, asks for a typed word. */
+const MANY = 10;
+document.body.prepend(local ? h("div.env.test", { role: "note" }, "بيئة تجربة: لا شيء هنا يصل إلى المستخدمين")
+  : h("div.env", { role: "note" }, "بيانات حقيقية: ما تنشره هنا يصل إلى كل المستخدمين"));
 if (local) {
   A.connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
   F.connectFirestoreEmulator(db, "127.0.0.1", 8180);
@@ -72,13 +76,14 @@ function explain(e) {
   return "حدث خطأ، ولم يكتمل الإجراء. حاول مرة أخرى.";
 }
 
-/** Resolves to the value of the button pressed, or null. */
-function ask(title, content, buttons) {
+/** Resolves to the value of the button pressed, or null. With [word], the first button waits until it is typed. */
+function ask(title, content, buttons, word) {
   const d = $("dialog");
+  const input = word ? h("input", { "aria-label": `اكتب «${word}» للتأكيد`, autocomplete: "off", oninput: () => { d.querySelector("div.row:last-child button").disabled = plain(input.value.trim()) !== plain(word); } }) : null;
   return new Promise((done) => {
     let answer = null;
-    d.replaceChildren(h("h2", {}, title), ...[content].flat(), h("div.row", { style: "margin-top:1rem" },
-      buttons.map(([label, value, cls]) => h("button" + (cls ? "." + cls : ""), { onclick: () => { answer = value; d.close(); } }, label))));
+    d.replaceChildren(h("h2", {}, title), ...[content].flat(), ...(input ? [h("p", {}, "للتأكيد، اكتب: ", h("b", {}, word)), input] : []), h("div.row", { style: "margin-top:1rem" },
+      buttons.map(([label, value, cls], i) => h("button" + (cls ? "." + cls : ""), { disabled: !!input && i === 0, onclick: () => { answer = value; d.close(); } }, label))));
     d.onclose = () => done(answer);
     d.showModal();
   });
@@ -535,7 +540,7 @@ async function publish() {
     const views = base ? await Promise.all(list.map(([d, s]) => changeView(d, s))) : [h("p", {}, `عدد النصوص: ${num(out.length)}`)];
     const ok = await ask("نشر التعديلات؟", [h("p", {}, "ستصل إلى كل المستخدمين عند فتح التطبيق مع توفّر الإنترنت."),
       gone ? h("p.err", {}, `سيُزال من التطبيق: ${num(gone)}`) : null, ...(views.length ? views : [h("p", {}, "تغيّر ترتيب النصوص فقط.")])].filter(Boolean),
-      [["نشر", true, "go"], ["إلغاء", null]]);
+      [["نشر", true, "go"], ["إلغاء", null]], gone >= MANY ? "حذف" : null);
     if (!ok) return;
     const titles = new Set(out.map((d) => d.title));
     const items = out.map((d) => {
@@ -588,8 +593,12 @@ async function drawHistory() {
 }
 
 async function goBack(m) {
-  const ok = await ask(`الرجوع إلى الإصدار ${num(m.v)}؟`, h("p", {}, "ستعود النصوص كما كانت في هذا الإصدار عند كل المستخدمين، وستُستبدل بها المسودات الحالية. النصوص المضافة بعده تنتقل إلى «المحذوفة»."),
-    [["الرجوع والنشر", true, "go"], ["إلغاء", null]]);
+  const then = new Map(m.items.map((i) => [i.id, i]));
+  const binned = kept().filter((d) => !d.hidden && !then.has(d.id)).length;
+  const changed = m.items.filter((i) => { const d = S.drafts.get(i.id); return !d || d.deleted || d.hidden || d.title !== i.title || d.cat !== i.cat || d.hash !== i.hash; }).length;
+  const ok = await ask(`الرجوع إلى الإصدار ${num(m.v)}؟`, [h("p", {}, "ستعود النصوص كما كانت في هذا الإصدار عند كل المستخدمين، وستُستبدل بها المسودات الحالية."),
+    h("p", {}, `نصوص تتغيّر أو تعود: ${num(changed)}`), h("p" + (binned ? ".err" : ""), {}, `نصوص تنتقل إلى «المحذوفة»: ${num(binned)}`)],
+    [["الرجوع والنشر", true, "go"], ["إلغاء", null]], "رجوع");
   if (!ok) return;
   try {
     const bodies = await Promise.all(m.items.map(async (i) => (await F.getDoc(F.doc(db, "bodies", i.hash))).data()?.text));
@@ -716,7 +725,7 @@ async function moveHadith(adding) {
   const titles = [...S.sel], n = titles.length;
   const a = await ask(adding ? `إضافة ${num(n)} رواية إلى التطبيق` : `إعادة ${num(n)} رواية إلى الأرشيف`,
     h("p", {}, adding ? "ستظهر في التطبيقين لكل المستخدمين عند فتحهما التالي." : "ستختفي من التطبيقين عند فتحهما التالي، وتعود إلى الأرشيف هنا."),
-    [[adding ? "أضف" : "أعدها", "go", adding ? "go" : "bad"], ["إلغاء", null]]);
+    [[adding ? "أضف" : "أعدها", "go", adding ? "go" : "bad"], ["إلغاء", null]], !adding && n >= MANY ? "حذف" : null);
   if (a !== "go") return;
   try {
     await F.runTransaction(db, async (t) => {

@@ -153,6 +153,7 @@ fun HomeScreen(model: AppModel) {
     val firstText = remember(rows) { rows.indexOfFirst { it.first is Sections.Row.Text } }
     val todayKind = if (searching || sub != null) null else if (cat == ALL) "all" else section?.today
     var deleting by remember { mutableStateOf<TextItem?>(null) }
+    var binOpen by remember { mutableStateOf(false) }
     // The bar floats over the lists: small while a list is going down, whole again when it comes back up.
     var compact by remember { mutableStateOf(false) }
     val watch = remember {
@@ -198,6 +199,7 @@ fun HomeScreen(model: AppModel) {
                             modifier = Modifier.padding(top = 18.dp))
                         BigButton("أضف نصاً", Look.FILLED, Modifier.fillMaxWidth()) { model.show(Screen.ADD) }
                         if (model.userTexts.isNotEmpty()) Text("اضغط مطوّلاً على نص لاقتراح نشره أو حذفه", color = Theme.sub, fontSize = 12.5.sp)
+                        if (model.bin.isNotEmpty()) Link("المحذوفة (${arNum(model.bin.size)})", Theme.teal) { binOpen = true }
                     }
                 }
                 // A heading can repeat («العامة» under the du'as and the ziyarat).
@@ -223,8 +225,10 @@ fun HomeScreen(model: AppModel) {
         BottomBar(model, compact, Modifier.align(Alignment.BottomCenter))
     }
     deleting?.let { t ->
-        Confirm("هل تريد حذف «${t.title}»؟", "حذف", "لا يمكن استرجاعه بعد الحذف.", onYes = { model.delete(t) }, onDismiss = { deleting = null })
+        Confirm("هل تريد حذف «${t.title}»؟", "حذف", "يبقى في «المحذوفة» على هذا الجهاز ٣٠ يوماً، ثم يُحذف نهائياً. ولا يعود معه تقدّمك فيه.", onYes = { model.delete(t) }, onDismiss = { deleting = null })
     }
+    if (binOpen) PickList("اختر نصاً لاستعادته", model.bin.map { it.second.title }, -1,
+        onPick = { i -> model.bin.getOrNull(i)?.let { (at, t) -> model.restore(at, t) } }, onDismiss = { binOpen = false })
 }
 
 /** Where the thumb reaches: the test, a new text, the settings. */

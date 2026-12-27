@@ -5,25 +5,18 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
-import androidx.compose.material3.Surface
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -31,8 +24,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -45,8 +40,14 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -201,13 +202,16 @@ fun UnderBars(modifier: Modifier, bars: @Composable ColumnScope.() -> Unit, list
 }
 
 @Composable
-fun Confirm(title: String, yes: String, text: String? = null, no: String = "إلغاء", color: Color = Theme.red, onYes: () -> Unit, onDismiss: () -> Unit) {
+fun Confirm(title: String, yes: String, text: String? = null, no: String = "إلغاء", color: Color = Theme.red, word: String? = null, onYes: () -> Unit, onDismiss: () -> Unit) {
+    // With a [word], the button waits until it is typed.
+    var typed by remember { mutableStateOf("") }
+    val sure = word == null || typed.trim() == word
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Theme.sheet, titleContentColor = Theme.ink, textContentColor = Theme.soft,
         title = { Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
-        text = text?.let { { Text(it, fontSize = 14.5.sp) } },
-        confirmButton = { TextButton({ onDismiss(); onYes() }) { Text(yes, color = color, fontWeight = FontWeight.Bold) } },
+        text = text?.let { { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { Text(it, fontSize = 14.5.sp); if (word != null) Field(typed, word, { typed = it }, minHeight = 0) } } },
+        confirmButton = { TextButton({ onDismiss(); onYes() }, enabled = sure) { Text(yes, color = if (sure) color else Theme.sub, fontWeight = FontWeight.Bold) } },
         dismissButton = { TextButton(onDismiss) { Text(no, color = Theme.soft) } },
     )
 }

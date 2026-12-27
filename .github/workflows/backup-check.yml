@@ -1,0 +1,17 @@
+# Asks each morning whether last night's locked copy arrived and whether much was deleted
+# (backup/worker.js). A failed run is the alert: GitHub writes to the owner about it.
+# (GitHub stops scheduled runs in a public repository after 60 days without a commit.)
+name: backup-check
+on:
+  schedule:
+    - cron: "0 5 * * *"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  check:
+    if: vars.BACKUP_STATUS_URL != ''
+    runs-on: ubuntu-latest
+    steps:
+      - run: curl --silent --show-error --fail-with-body --retry 3 "$URL"
+        env:
+          URL: ${{ vars.BACKUP_STATUS_URL }}

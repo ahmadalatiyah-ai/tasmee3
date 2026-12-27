@@ -10,6 +10,8 @@ struct FlowLayout: Layout {
     var lineSpacing: CGFloat = 12
     /// Each line in the middle, unstretched: the half of a verse.
     var centered = false
+    /// The words are one whole line, already chosen: never wrapped, and stretched to both edges.
+    var full = false
 
     /// Each word's size, measured once per layout pass instead of twice.
     func makeCache(subviews: Subviews) -> [CGSize] { subviews.map { $0.sizeThatFits(.unspecified) } }
@@ -20,6 +22,7 @@ struct FlowLayout: Layout {
 
     private func rows(_ sizes: [CGSize], width: CGFloat) -> [Range<Int>] {
         var out: [Range<Int>] = [], start = 0, x: CGFloat = 0
+        if full { return sizes.isEmpty ? [] : [0..<sizes.count] }
         for (i, s) in sizes.enumerated() {
             if i > start && x + s.width > width { out.append(start..<i); start = i; x = 0 }
             x += s.width + spacing
@@ -41,10 +44,11 @@ struct FlowLayout: Layout {
         for (n, r) in all.enumerated() {
             var gap = spacing
             // Like a printed page: every line but the last reaches both edges.
-            if !centered && n < all.count - 1 && r.count > 1 {
+            if !centered && (n < all.count - 1 || full) && r.count > 1 {
                 let gaps = CGFloat(r.count - 1)
                 let used = cache[r].reduce(CGFloat(0)) { $0 + $1.width } + spacing * gaps
-                gap += min(max(bounds.width - used, 0) / gaps, maxStretch)
+                // (A line measured a hair too long is drawn a little closer.)
+                gap += min((full ? bounds.width - used : max(bounds.width - used, 0)) / gaps, maxStretch)
             }
             var x = bounds.minX
             if centered { x += max(bounds.width - cache[r].reduce(CGFloat(0)) { $0 + $1.width } - spacing * CGFloat(r.count - 1), 0) / 2 }

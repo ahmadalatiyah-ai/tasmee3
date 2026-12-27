@@ -14,6 +14,7 @@ struct AccountView: View {
     @State private var problem: String?
     @State private var note: String?
     @State private var deleting = false
+    @State private var typed = ""
 
     private var address: String { email.trimmingCharacters(in: .whitespaces) }
 
@@ -42,10 +43,13 @@ struct AccountView: View {
         .readable()
         .background(Theme.bg.ignoresSafeArea())
         .environment(\.layoutDirection, .rightToLeft)
-        .confirmationDialog("هل تريد حذف حسابك؟", isPresented: $deleting, titleVisibility: .visible) {
-            Button("حذف الحساب", role: .destructive) { run { try await account.delete(); note = "حُذف الحساب." } }
+        .alert("هل تريد حذف حسابك؟", isPresented: $deleting) {
+            TextField("حذف", text: $typed)
+            Button("حذف الحساب", role: .destructive) { run {
+                guard typed.trimmingCharacters(in: .whitespaces) == "حذف" else { throw Account.Problem(text: "لم يُحذف الحساب. اكتب كلمة «حذف» لتأكيد حذفه.") }
+                 try await account.delete(); note = "حُذف الحساب." } }
             Button("إلغاء", role: .cancel) {}
-        } message: { Text("يُحذف الحساب وكل ما حُفظ فيه نهائياً، ويبقى ما على هذا الجهاز.") }
+        } message: { Text("يُحذف الحساب وكل ما حُفظ فيه نهائياً، ويبقى ما على هذا الجهاز. للتأكيد، اكتب كلمة «حذف».") }
     }
 
     @ViewBuilder private var form: some View {
@@ -96,7 +100,7 @@ struct AccountView: View {
         button("حفظ الآن", filled: false) { account.sync() }
         button("تسجيل الخروج", filled: false) { await account.signOut(); note = nil }
         Text("عند تسجيل الخروج يبقى تقدّمك على هذا الجهاز.").font(.ui(12.5)).foregroundColor(Theme.sub)
-        Button { deleting = true } label: {
+        Button { typed = ""; deleting = true } label: {
             Text("حذف الحساب").font(.ui(15, weight: .semibold)).foregroundColor(Theme.red).frame(minHeight: 44)
         }
         .disabled(busy)
