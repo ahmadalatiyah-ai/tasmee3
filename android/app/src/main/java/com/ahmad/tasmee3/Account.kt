@@ -31,6 +31,8 @@ interface Kept {
     var favs: List<String>
     var recall: Map<String, Recall>
     var plan: HadithPlan?
+    /** The deleted texts still on the phone go. */
+    fun emptyBin()
     fun put(marks: Map<String, Mark>, last: String?)
     fun remove(titles: Set<String>, last: Boolean)
     /** Something came from the account. */
@@ -258,6 +260,7 @@ class Account(context: Context, private val scope: CoroutineScope, private val k
         s.texts?.let { known ->
             val now = TextsDoc.local(kept.texts, known, Long.MAX_VALUE)
             kept.texts = kept.texts.filter { now.x[it.title]?.t == Long.MAX_VALUE }
+            kept.emptyBin()
         }
     }
 

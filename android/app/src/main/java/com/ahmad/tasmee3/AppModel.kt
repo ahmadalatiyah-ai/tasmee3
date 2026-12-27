@@ -75,6 +75,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         override var texts
             get() = store.load()
             set(items) = store.save(items)
+        override fun emptyBin() { store.saveBin(emptyList()); bin = emptyList() }
         override var favs by progress::favs
         override var recall
             get() = progress.hadith.recall
@@ -369,7 +370,28 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var asking by mutableStateOf<TextItem?>(null)
     fun canOffer(t: TextItem) = !off("reports") && t.lines.sumOf { it.length + 1 } <= LONGEST
 
+    /** The reader's deleted texts, newest first; each can be brought back for 30 days. */
+    var bin by mutableStateOf(store.bin())
+        private set
+
+    fun restore(at: Long, t: TextItem) {
+        // Another text may have taken its title since.
+        val taken = texts.map { it.title }.toSet()
+        var title = t.title
+        var n = 2
+        while (title in taken) title = "${t.title} (${arNum(n++)})"
+        val back = t.copy(title = title)
+        userTexts = userTexts + back
+        store.save(userTexts)
+        bin = store.bin().filterNot { it.first == at && it.second == t }
+        store.saveBin(bin)
+        account.sync()
+        viewModelScope.launch { count(listOf(back)) }
+    }
+
     fun delete(t: TextItem) {
+        bin = listOf(System.currentTimeMillis() to t) + store.bin()
+        store.saveBin(bin)
         userTexts = userTexts.filter { it.title != t.title }
         store.save(userTexts)
         progress.clear(t.title)

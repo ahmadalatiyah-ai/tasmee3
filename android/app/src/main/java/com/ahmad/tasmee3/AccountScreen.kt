@@ -92,7 +92,7 @@ fun AccountScreen(model: AppModel) {
         }
     }
 
-    if (deleting) Confirm("هل تريد حذف حسابك؟", "حذف الحساب", "يُحذف الحساب وكل ما حُفظ فيه نهائياً، ويبقى ما على هذا الجهاز.",
+    if (deleting) Confirm("هل تريد حذف حسابك؟", "حذف الحساب", "يُحذف الحساب وكل ما حُفظ فيه نهائياً، ويبقى ما على هذا الجهاز. للتأكيد، اكتب كلمة «حذف».", word = "حذف",
         onYes = { run { account.delete(); note = "حُذف الحساب." } }, onDismiss = { deleting = false })
 
     Column(Modifier.fillMaxSize().background(Theme.bg).readable().statusBarsPadding().navigationBarsPadding().imePadding()) {
@@ -143,7 +143,7 @@ fun AccountScreen(model: AppModel) {
 }
 
 @Composable
-private fun Link(text: String, color: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
+fun Link(text: String, color: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
     Box(Modifier.clickable(onClick = onClick).heightIn(min = 44.dp), Alignment.CenterStart) { Text(text, color = color, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
 }
 

@@ -18,6 +18,26 @@ enum UserTexts {
         try? data.write(to: url, options: .atomic)
     }
 
+    // MARK: the bin
+
+    /// A text the reader deleted, kept on this phone for 30 days in Documents/deleted-texts.json.
+    struct Gone: Codable, Identifiable {
+        var id = UUID()
+        let at: Date
+        let item: TextItem
+    }
+    private static var binURL: URL? { url?.deletingLastPathComponent().appendingPathComponent("deleted-texts.json") }
+
+    static func bin() -> [Gone] {
+        guard let binURL, let data = try? Data(contentsOf: binURL) else { return [] }
+        return ((try? JSONDecoder().decode([Gone].self, from: data)) ?? []).filter { $0.at.timeIntervalSinceNow > -30 * 86_400 }
+    }
+
+    static func setBin(_ g: [Gone]) {
+        guard let binURL, let data = try? JSONEncoder().encode(g) else { return }
+        try? data.write(to: binURL, options: .atomic)
+    }
+
     /// Splits pasted text into segments: one per line; a single long block is cut after
     /// punctuation, or every 18 words where there is none.
     static func segments(_ raw: String) -> [String] {

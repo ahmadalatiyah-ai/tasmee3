@@ -316,6 +316,22 @@ class UserTexts(context: Context, private val renames: Renames) {
         next.writeText(a.toString())
         next.renameTo(file)
     }
+
+    /** What the reader deleted, kept on this phone for 30 days: when, and the text. */
+    private val binFile = File(context.filesDir, "deleted-texts.json")
+
+    fun bin(now: Long = System.currentTimeMillis()): List<Pair<Long, TextItem>> = runCatching {
+        val a = JSONArray(binFile.readText())
+        List(a.length()) { a.getJSONObject(it).let { o -> o.getLong("at") to Texts.parse(JSONArray().put(o).toString()).single() } }
+    }.getOrDefault(emptyList()).filter { now - it.first < 30 * 86_400_000L }
+
+    fun saveBin(items: List<Pair<Long, TextItem>>) {
+        val a = JSONArray()
+        for ((at, t) in items) a.put(JSONObject().put("at", at).put("cat", t.cat).put("title", t.title).put("lines", JSONArray(t.lines)))
+        val next = File(binFile.path + ".new")
+        next.writeText(a.toString())
+        next.renameTo(binFile)
+    }
 }
 
 object Texts {

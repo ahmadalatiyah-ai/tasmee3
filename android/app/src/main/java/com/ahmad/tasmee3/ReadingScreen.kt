@@ -1,5 +1,8 @@
 package com.ahmad.tasmee3
 
+import com.ahmad.tasmee3.core.AR
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.TextStyle
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.Image
@@ -306,8 +309,67 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
     // or a surah begins, and every so often in a long text so it is still laid out a part at a time.
     val poem = item.cat.isPoem() && model.hadith == null
     val joined = set.joined && model.hadith == null && !poem
-    val rows: List<List<IntRange>> = remember(segments, joined) {
-        if (poem) segments.chunked(2) else if (!joined) segments.map { listOf(it) } else {
+    var width by remember { mutableIntStateOf(0) }
+    // The Qur'an joined: cut into whole lines here, so that where one part of a long surah ends and the
+    // next begins does not show.
+    val measurer = rememberTextMeasurer(cacheSize = 0)
+    val density = LocalDensity.current
+    val lineFont = Theme.quran(set.quranFont)
+    val lined: List<LineChunk>? = remember(segments, joined, width, set.fontSize, set.quranFont, set.tashkeel) {
+        val room = width - with(density) { 36.dp.roundToPx() }
+        if (!joined || item.marks == null || room <= 0) null else {
+            val size = set.fontSize.toFloat()
+            val style = TextStyle(fontFamily = lineFont, fontSize = with(density) { size.dp.toSp() })
+            val pad = with(density) { 4.dp.roundToPx() }
+            val gap = with(density) { 7.dp.roundToPx() }
+            val ring = with(density) { (size * 1.18f).dp.roundToPx() }
+            fun wide(i: Int) = if (i < 0) ring else s.words[i].display(set.quranFont == "amiri").let { if (set.tashkeel) it else AR.stripDiacritics(it) }
+                .let { measurer.measure(it, style, softWrap = false, maxLines = 1).size.width } + pad
+            val out = mutableListOf<LineChunk>()
+            var run = mutableListOf<Int>()
+            var last = -1
+            /** What has gathered since the last break, cut into lines, a few lines to a part. */
+            fun flush() {
+                val lines = mutableListOf<MutableList<Int>>()
+                var line = mutableListOf<Int>()
+                var x = 0
+                for (i in run) {
+                    val w = wide(i)
+                    if (line.isNotEmpty() && x + w > room) {
+                        // An ayah's sign never starts a line: its last word goes down with it.
+                        val down = if (i < 0 && line.size > 1) line.removeAt(line.lastIndex) else null
+                        lines += line
+                        line = mutableListOf()
+                        x = 0
+                        if (down != null) { line += down; x = wide(down) + gap }
+                    }
+                    line += i
+                    x += w + gap
+                }
+                if (line.isNotEmpty()) lines += line
+                val starts = lines.map { l -> l.first { it >= 0 } }
+                for (k in lines.indices step 8) {
+                    val to = minOf(k + 8, lines.size)
+                    out += LineChunk((k until to).map { n -> starts[n]..(if (n + 1 < lines.size) starts[n + 1] - 1 else last) },
+                        lines.subList(k, to).toList(), runsOn = k > 0, ends = to == lines.size)
+                }
+                run = mutableListOf()
+            }
+            for (r in segments) {
+                val si = s.words.getOrNull(r.first)?.seg ?: -1
+                val basmala = item.marks.getOrNull(si) == 0
+                if (basmala || !item.notes?.getOrNull(si).isNullOrEmpty() || !item.heads?.getOrNull(si).isNullOrEmpty()) flush()
+                if (basmala) { out += LineChunk(listOf(r), emptyList(), runsOn = false, ends = true); continue }
+                for (i in r) if (!s.words[i].glue) run += i
+                last = r.last
+                item.marks.getOrNull(si)?.takeIf { it > 0 }?.let { run += -it }
+            }
+            flush()
+            out
+        }
+    }
+    val rows: List<List<IntRange>> = remember(segments, joined, lined) {
+        if (lined != null) lined.map { it.ranges } else if (poem) segments.chunked(2) else if (!joined) segments.map { listOf(it) } else {
             val out = mutableListOf<MutableList<IntRange>>()
             var words = 0
             for (r in segments) {
@@ -395,7 +457,6 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
         if (info == null || info.size <= 0) g.first().first
         else g.first().first + ((g.last().last - g.first().first).toLong() * (-info.offset).coerceIn(0, info.size) / info.size).toInt()
     } ?: -1 }
-    var width by remember { mutableIntStateOf(0) }
     val spot = remember { CursorSpot() }
     var top by remember { mutableStateOf(0f) }
     // The words change places unseen and come back in their new ones: moved in sight, the text was seen to shake.
@@ -548,14 +609,17 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
     LazyColumn(
         modifier.fillMaxWidth().onGloballyPositioned { top = it.positionInRoot().y; height = it.size.height; width = it.size.width }
             .pinchToSize({ set.fontSize }) { set.fontSize = it }.graphicsLayer { alpha = fade.value },
-        state = list, contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = below), verticalArrangement = Arrangement.spacedBy(if (paged) 2.dp else 14.dp),
+        state = list, contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = below), verticalArrangement = Arrangement.spacedBy(if (paged || lined != null) 2.dp else 14.dp),
     ) {
         if (paged) itemsIndexed(flat) { _, row -> pageRow(row, with(LocalDensity.current) { width.toDp().value })
         } else
         itemsIndexed(rows, key = { _, g -> g.first().first }) { n, group ->
             if (n == 0) model.hadith?.let { Plain(it.by, color = Theme.teal, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp)) }
             val now = model.live.now
-            val first = now.words.getOrNull(group.first().first)?.seg ?: -1
+            val chunk = lined?.getOrNull(n)
+            // (A part that runs on from the one before is as close to it as one line is to the next.)
+            if (chunk != null && !chunk.runsOn && n > 0) Spacer(Modifier.height(12.dp))
+            val first = if (chunk?.runsOn == true) -1 else now.words.getOrNull(group.first().first)?.seg ?: -1
             item.heads?.getOrNull(first)?.takeIf { it.isNotEmpty() }?.let { SurahHead(it) }
             item.notes?.getOrNull(first)?.takeIf { it.isNotEmpty() }?.let { LineNote(it) }
             // The basmala at the head of a surah (al-Fatiha's is its first ayah, numbered): one piece of calligraphy, still read.
@@ -568,6 +632,13 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
             } else if (poem) Verse(poemSide) {
                 for (range in group) WordFlow(fit = poemSide, centered = !poemSide) {
                     for (i in range) if (i < now.words.size && !now.words[i].glue) word(i, set.fontSize.toFloat(), null, null)
+                }
+            } else if (chunk != null) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                chunk.lines.forEachIndexed { k, line ->
+                    WordFlow(Modifier.fillMaxWidth(), whole = !(chunk.ends && k == chunk.lines.lastIndex)) {
+                        for (i in line) if (i < 0) AyahMark(-i, set.fontSize.toFloat())
+                        else if (i < now.words.size) word(i, set.fontSize.toFloat(), null, null)
+                    }
                 }
             } else run {
             WordFlow((if (basmala) Modifier else Modifier.fillMaxWidth()).then(if (model.peek && !joined && !basmala && cursor in group.first()) Modifier.drawBehind {
@@ -747,3 +818,6 @@ internal fun Modifier.pinchToSize(get: () -> Int, put: (Int) -> Unit) = pointerI
         } while (e.changes.any { it.pressed })
     }
 }
+
+/** Some lines of the Qur'an joined: each line's words ([ranges]) and what stands on it (an ayah's number as its negative). */
+private class LineChunk(val ranges: List<IntRange>, val lines: List<List<Int>>, val runsOn: Boolean, val ends: Boolean)

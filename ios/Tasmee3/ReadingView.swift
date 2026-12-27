@@ -216,7 +216,8 @@ struct ReadingView: View {
     var body: some View {
         VStack(spacing: 0) {
             topBar
-            badges
+            // (Two pages: the counts move into the header, and the pages get their row.)
+            if !twoPages { badges }
             // The text passes under the floating bar.
             Group { if twoPages { spreadArea } else { textArea } }.safeAreaInset(edge: .bottom, spacing: 0) { bottom }
         }
@@ -349,7 +350,7 @@ struct ReadingView: View {
                 .accessibilityLabel("رجوع")
                 TitleText(item.title, 18, ui: .bold)
                     .padding(.horizontal, 16).frame(height: 44).glass(Capsule())
-                Spacer(minLength: 0)
+                if twoPages { badges } else { Spacer(minLength: 0) }
                 HStack(spacing: 10) {
                     if wide {
                         headButton("sidebar.right", on: !listHidden, label: listHidden ? "أظهر القائمة" : "أخف القائمة") {
@@ -492,7 +493,11 @@ struct ReadingView: View {
                             verse(v.0, v.1)
                         }
                     } else if joined && hadith == nil {
-                        ForEach(paragraphs, id: \.0) { p in paragraph(p.1) }
+                        if item.marks != nil, pageWidth > 36 {
+                            ForEach(mushafLines(pageWidth - 36)) { c in lineChunk(c) }
+                        } else {
+                            ForEach(paragraphs, id: \.0) { p in paragraph(p.1) }
+                        }
                     } else {
                         ForEach(segments, id: \.0) { seg in
                             segment(seg.1)
@@ -576,6 +581,96 @@ struct ReadingView: View {
         return out
     }
 
+    // MARK: the Qur'an with its lines joined
+
+    /// A part of a long surah, laid out at once: whole lines, so that where one part ends and the next
+    /// begins does not show. A line is word ids, and an ayah's number as its negative.
+    private struct LineChunk: Identifiable {
+        let id: String
+        /// The first word of what opens here: a surah's name or a note stands over it.
+        var first: Int
+        /// The part before it ran on to here.
+        var runsOn = false
+        var basmala: [Int] = []
+        var lines: [[Int]] = []
+        /// The last line is where the text stops (a surah's end): left as long as it is.
+        var ends = true
+    }
+
+    private func mushafLines(_ width: CGFloat) -> [LineChunk] {
+        let name = quranFont == "amiri" ? "AmiriQuran-Regular" : quranFont == "hafs" ? "KFGQPCHAFSUthmanicScript-Regula" : "DigitalKhattNewMadina-Regular"
+        let font = UIFont(name: name, size: fontSize) ?? UIFont.systemFont(ofSize: fontSize)
+        func wide(_ i: Int) -> CGFloat {
+            if i < 0 { return (fontSize * 1.18).rounded() }
+            let key = "\(i) \(name) \(fontSize) \(tashkeel) \(item.title)"
+            if let w = tracker.lineWidths[key] { return w }
+            var s = session.words[i].display(amiri: quranFont == "amiri")
+            if !tashkeel { s = AR.stripDiacritics(s) }
+            let w = (s as NSString).size(withAttributes: [.font: font]).width.rounded(.up) + 4
+            tracker.lineWidths[key] = w
+            return w
+        }
+        var out: [LineChunk] = [], run: [Int] = [], first = 0, key = "", basmalaIds: [Int] = []
+        /// What has gathered since the last break, cut into lines, a few lines to a part.
+        func flush() {
+            var lines: [[Int]] = [], line: [Int] = [], x: CGFloat = 0
+            for i in run {
+                let w = wide(i)
+                if !line.isEmpty && x + w > width { lines.append(line); line = []; x = 0 }
+                line.append(i); x += w + 7
+            }
+            if !line.isEmpty { lines.append(line) }
+            for k in stride(from: 0, to: lines.count, by: 8) {
+                let part = Array(lines[k..<min(k + 8, lines.count)])
+                out.append(LineChunk(id: "l·\(key)·\(k)", first: k == 0 ? first : part[0][0], runsOn: k > 0,
+                                     lines: part, ends: k + 8 >= lines.count))
+            }
+            run = []
+        }
+        for (k, ids) in segments {
+            let si = ids.first.map { session.words[$0].seg } ?? -1
+            let note = item.notes.flatMap { si >= 0 && si < $0.count ? $0[si] : nil } ?? ""
+            let head = item.heads.flatMap { si >= 0 && si < $0.count ? $0[si] : nil } ?? ""
+            if !note.isEmpty || !head.isEmpty || isBasmala(ids) { flush() }
+            if isBasmala(ids) {
+                basmalaIds = ids
+                out.append(LineChunk(id: "l·" + k, first: ids[0], basmala: ids))
+                continue
+            }
+            if run.isEmpty { first = ids.first ?? 0; key = k }
+            run += ids.filter { !session.words[$0].glue }
+            if let mark = item.marks.flatMap({ si >= 0 && si < $0.count ? $0[si] : nil }), mark > 0 { run.append(-mark) }
+        }
+        flush()
+        return out
+    }
+
+    private func lineChunk(_ c: LineChunk) -> some View {
+        let si = c.first >= 0 ? session.words[c.first].seg : -1
+        // (Over the first of its lines only, and only where a surah or a note begins.)
+        let opens = !c.runsOn && c.first >= 0 && (c.first == 0 || session.words[c.first - 1].seg != si)
+        let head = opens ? item.heads.flatMap { si >= 0 && si < $0.count ? $0[si] : nil } ?? "" : ""
+        let note = opens ? item.notes.flatMap { si >= 0 && si < $0.count ? $0[si] : nil } ?? "" : ""
+        return VStack(spacing: 12) {
+            if !head.isEmpty { SurahHead(title: head) }
+            if !note.isEmpty { LineNote(text: note) }
+            if !c.basmala.isEmpty { basmala(c.basmala) } else {
+                VStack(spacing: 2) {
+                    ForEach(Array(c.lines.enumerated()), id: \.element) { n, line in
+                        FlowLayout(spacing: 7, full: !(c.ends && n == c.lines.count - 1)) {
+                            ForEach(line, id: \.self) { i in
+                                if i < 0 { AyahMark(n: -i, size: fontSize) }
+                                else { wordView(i).id(i).segTop(i == 0 || session.words[i - 1].seg != session.words[i].seg || i == tracker.kept ? i : nil) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // (Run on from the part before: as close to it as one line is to the next.)
+        .padding(.top, c.runsOn ? -12 : 0)
+    }
+
     // MARK: pages of the mushaf
 
     /// A row of a page: a surah's name, its basmala, or a line of the mushaf (word ids, and an
@@ -657,13 +752,13 @@ struct ReadingView: View {
         func holding(_ c: Int) -> Int? { spreads.firstIndex { $0.contains { $0.2.contains { $0.ids.contains(onScreen(c)) } } } }
         return GeometryReader { g in
             // As wide as half the screen, and no wider than lets fifteen lines stand in its height.
-            let width = max(1, min(g.size.width / 2, g.size.height / 29 * 14.6 + 36))
+            let width = max(1, min(g.size.width / 2, g.size.height / 27 * 14.6 + 36))
             HStack(alignment: .top, spacing: 0) {
                 ForEach(spreads.isEmpty ? [] : spreads[at], id: \.0) { page in
                     let rows = VStack(spacing: 2) {
                         ForEach(page.2 + [PageRow(id: page.0, number: page.1)]) { pageRow($0, width: width) }
                     }
-                    .padding(.horizontal, 6).padding(.vertical, 8)
+                    .padding(.horizontal, 6).padding(.vertical, 2)
                     // Still, unless it is taller than the screen: a page that moved up and down took the swipe.
                     ViewThatFits(in: .vertical) {
                         rows
@@ -698,12 +793,12 @@ struct ReadingView: View {
         // A size at which a line of the mushaf fits the width; a line still too wide is drawn smaller.
         let size = max(11, min(fontSize, (width - 36) / 17.5))
         if row.number > 0 {
-            VStack(spacing: 4) {
+            VStack(spacing: twoPages ? 1 : 4) {
                 Text(arNum(row.number)).font(.ui(12, weight: .semibold)).foregroundColor(Theme.sub)
-                    .padding(.top, 8).accessibilityLabel("الصفحة \(arNum(row.number))")
+                    .padding(.top, twoPages ? 0 : 8).accessibilityLabel("الصفحة \(arNum(row.number))")
                 Rectangle().fill(Theme.line).frame(height: 1)
             }
-            .frame(maxWidth: .infinity).padding(.bottom, 10)
+            .frame(maxWidth: .infinity).padding(.bottom, twoPages ? 0 : 10)
         } else if !row.head.isEmpty { SurahHead(title: row.head, framed: true).padding(.vertical, 4) }
         else if row.basmala { basmala(row.ids, size: size * 1.05) }
         else if fonts.ready.contains(row.page), !row.codes.contains("") {
@@ -1015,6 +1110,8 @@ struct ReadingView: View {
         if isPoem, let k = segments.firstIndex(where: { $0.1.contains(w) }) { return segments[k - k % 2].0 }
         return asPages
             ? pageRows.first { $0.ids.contains(w) }?.id
+            : joined && hadith == nil && item.marks != nil && pageWidth > 36 && !isPoem
+            ? mushafLines(pageWidth - 36).first { $0.basmala.contains(w) || $0.lines.contains { $0.contains(w) } }?.id
             : joined && hadith == nil && !isPoem
             ? paragraphs.first { $0.1.contains { $0.contains(w) } }?.0
             : segments.first { $0.1.contains(w) }?.0

@@ -30,14 +30,15 @@ service cloud.firestore {
     }
 
     // What the apps read: the list, and the text bodies named by their hash.
-    match /published/{id} { allow get: if true; allow write: if can(id == 'config' ? 'app' : id == 'hadith' ? 'hadith' : 'texts'); }
+    // Nothing the panel keeps can be deleted for good from it, by anyone: a text leaves by its `deleted` mark.
+    match /published/{id} { allow get: if true; allow create, update: if can(id == 'config' ? 'app' : id == 'hadith' ? 'hadith' : 'texts'); }
     match /bodies/{hash} {
       allow get: if true;
       allow create: if can('texts');
       allow update: if can('texts') && request.resource.data == resource.data;
     }
 
-    match /drafts/{id} { allow read: if admin(); allow write: if can('texts'); }
+    match /drafts/{id} { allow read: if admin(); allow create, update: if can('texts'); }
     match /history/{v} { allow read: if admin(); allow create: if can('texts'); }
 
     // Who did what in the panel, and when. Written once under one's own name; never changed.
@@ -71,7 +72,7 @@ service cloud.firestore {
 
     // Anyone using the app can send a report; only an admin can see them.
     match /reports/{id} {
-      allow read, update, delete: if can('reports');
+      allow read, update: if can('reports');
       allow create: if request.resource.data.keys().hasOnly(['kind', 'text', 'seg', 'word', 'reason', 'note', 'app', 'at', 'body'])
         && request.resource.data.keys().hasAll(['kind', 'note', 'app', 'at'])
         && text(request.resource.data, 'kind', 40) && text(request.resource.data, 'note', 5000)
