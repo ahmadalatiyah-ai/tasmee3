@@ -31,6 +31,8 @@ interface Kept {
     var favs: List<String>
     var recall: Map<String, Recall>
     var plan: HadithPlan?
+    /** Deleted on another phone: kept in this one's bin too. */
+    fun toBin(items: List<TextItem>)
     /** The deleted texts still on the phone go. */
     fun emptyBin()
     fun put(marks: Map<String, Mark>, last: String?)
@@ -228,7 +230,10 @@ class Account(context: Context, private val scope: CoroutineScope, private val k
             kept.put(r.p, r.last?.title); kept.favs = r.favs(kept.favs); kept.recall = r.recall; kept.plan = r.plan
         }
         val b = step(u, "texts", TextsDoc(), TextsDoc::parse, TextsDoc::toJson, { it.texts }, { s, x -> s.texts = x },
-            { known, now -> TextsDoc.local(kept.texts, known, now) }, TextsDoc::merged) { r -> kept.texts = r.items(kept.texts) }
+            { known, now -> TextsDoc.local(kept.texts, known, now) }, TextsDoc::merged) { r ->
+                r.gone(kept.texts).let { if (it.isNotEmpty()) kept.toBin(it) }
+                kept.texts = r.items(kept.texts)
+            }
         runCatching { tellSeen(u) }
         return a && b
     }

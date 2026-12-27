@@ -139,6 +139,9 @@ struct TextsDoc: SyncDoc {
         let had = UserTexts.load()
         var items = had.compactMap { i in x[i.title].flatMap { o in o.lines.map { TextItem(cat: o.cat ?? i.cat, title: i.title, lines: $0) } } }
         let here = Set(had.map(\.title))
+        // Deleted on another phone: kept in this one's bin too.
+        let went = had.filter { x[$0.title]?.lines == nil }
+        if !went.isEmpty { UserTexts.setBin(went.map { UserTexts.Gone(at: Date(), item: $0) } + UserTexts.bin()) }
         for (title, o) in x.sorted(by: { ($0.value.t, $0.key) < ($1.value.t, $1.key) }) where !here.contains(title) {
             if let lines = o.lines { items.append(TextItem(cat: o.cat ?? "نصوصي", title: title, lines: lines)) }
         }
