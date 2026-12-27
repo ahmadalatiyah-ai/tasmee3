@@ -216,7 +216,8 @@ struct ReadingView: View {
     var body: some View {
         VStack(spacing: 0) {
             topBar
-            badges
+            // (Two pages: the counts move into the header, and the pages get their row.)
+            if !twoPages { badges }
             // The text passes under the floating bar.
             Group { if twoPages { spreadArea } else { textArea } }.safeAreaInset(edge: .bottom, spacing: 0) { bottom }
         }
@@ -351,7 +352,7 @@ struct ReadingView: View {
                 .accessibilityLabel("رجوع")
                 TitleText(item.title, 18, ui: .bold)
                     .padding(.horizontal, 16).frame(height: 44).glass(Capsule())
-                Spacer(minLength: 0)
+                if twoPages { badges } else { Spacer(minLength: 0) }
                 HStack(spacing: 10) {
                     if wide {
                         headButton("sidebar.right", on: !listHidden, label: listHidden ? "أظهر القائمة" : "أخف القائمة") {
@@ -659,13 +660,13 @@ struct ReadingView: View {
         func holding(_ c: Int) -> Int? { spreads.firstIndex { $0.contains { $0.2.contains { $0.ids.contains(onScreen(c)) } } } }
         return GeometryReader { g in
             // As wide as half the screen, and no wider than lets fifteen lines stand in its height.
-            let width = max(1, min(g.size.width / 2, g.size.height / 29 * 14.6 + 36))
+            let width = max(1, min(g.size.width / 2, g.size.height / 27 * 14.6 + 36))
             HStack(alignment: .top, spacing: 0) {
                 ForEach(spreads.isEmpty ? [] : spreads[at], id: \.0) { page in
                     let rows = VStack(spacing: 2) {
                         ForEach(page.2 + [PageRow(id: page.0, number: page.1)]) { pageRow($0, width: width) }
                     }
-                    .padding(.horizontal, 6).padding(.vertical, 8)
+                    .padding(.horizontal, 6).padding(.vertical, 2)
                     // Still, unless it is taller than the screen: a page that moved up and down took the swipe.
                     ViewThatFits(in: .vertical) {
                         rows
@@ -700,12 +701,12 @@ struct ReadingView: View {
         // A size at which a line of the mushaf fits the width; a line still too wide is drawn smaller.
         let size = max(11, min(fontSize, (width - 36) / 17.5))
         if row.number > 0 {
-            VStack(spacing: 4) {
+            VStack(spacing: twoPages ? 1 : 4) {
                 Text(arNum(row.number)).font(.ui(12, weight: .semibold)).foregroundColor(Theme.sub)
-                    .padding(.top, 8).accessibilityLabel("الصفحة \(arNum(row.number))")
+                    .padding(.top, twoPages ? 0 : 8).accessibilityLabel("الصفحة \(arNum(row.number))")
                 Rectangle().fill(Theme.line).frame(height: 1)
             }
-            .frame(maxWidth: .infinity).padding(.bottom, 10)
+            .frame(maxWidth: .infinity).padding(.bottom, twoPages ? 0 : 10)
         } else if !row.head.isEmpty { SurahHead(title: row.head, framed: true).padding(.vertical, 4) }
         else if row.basmala { basmala(row.ids, size: size * 1.05) }
         else if fonts.ready.contains(row.page), !row.codes.contains("") {
