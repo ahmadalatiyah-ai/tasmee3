@@ -52,7 +52,9 @@ import com.ahmad.tasmee3.core.Word
 @Composable
 /** [fit]: one line only as wide as its words (the basmala), not the whole width.
  *  [centered]: each line in the middle, unstretched (the half of a verse). */
-fun WordFlow(modifier: Modifier = Modifier, spacing: Dp = 7.dp, lineSpacing: Dp = 2.dp, maxStretch: Dp = 26.dp, fit: Boolean = false, centered: Boolean = false, content: @Composable () -> Unit) {
+fun WordFlow(modifier: Modifier = Modifier, spacing: Dp = 7.dp, lineSpacing: Dp = 2.dp, maxStretch: Dp = 26.dp, fit: Boolean = false, centered: Boolean = false,
+    /** The words are one whole line, already chosen: never wrapped, and stretched to both edges. */
+    whole: Boolean = false, content: @Composable () -> Unit) {
     Layout(content, modifier) { measurables, constraints ->
         val gap = spacing.roundToPx()
         val words = measurables.map { it.measure(Constraints()) }
@@ -61,7 +63,7 @@ fun WordFlow(modifier: Modifier = Modifier, spacing: Dp = 7.dp, lineSpacing: Dp 
         var start = 0
         var x = 0
         words.forEachIndexed { i, w ->
-            if (i > start && x + w.width > full) { rows.add(start until i); start = i; x = 0 }
+            if (!whole && i > start && x + w.width > full) { rows.add(start until i); start = i; x = 0 }
             x += w.width + gap
         }
         if (start < words.size) rows.add(start until words.size)
@@ -73,9 +75,10 @@ fun WordFlow(modifier: Modifier = Modifier, spacing: Dp = 7.dp, lineSpacing: Dp 
             rows.forEachIndexed { n, r ->
                 val gaps = r.count() - 1
                 var extra = 0f
-                if (!centered && n < rows.size - 1 && gaps > 0) {
+                if (!centered && (n < rows.size - 1 || whole) && gaps > 0) {
                     val left = width - r.sumOf { words[it].width } - gap * gaps
-                    extra = (maxOf(left, 0).toFloat() / gaps).coerceAtMost(maxStretch.toPx())
+                    // (A line measured a hair too long is drawn a little closer.)
+                    extra = ((if (whole) left else maxOf(left, 0)).toFloat() / gaps).coerceAtMost(maxStretch.toPx())
                 }
                 var at = if (centered) maxOf(width - r.sumOf { words[it].width } - gap * gaps, 0) / 2f else 0f
                 for (i in r) {

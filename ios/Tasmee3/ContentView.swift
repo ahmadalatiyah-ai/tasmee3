@@ -26,6 +26,7 @@ struct ContentView: View {
     @State private var askMobile = false
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var deleting: TextItem?
+    @State private var bin: [UserTexts.Gone] = []
     @State private var wordCounts: [String: Int] = [:]
     @State private var current: TextItem?
     @State private var heardBy: HeardBy?
@@ -145,6 +146,7 @@ struct ContentView: View {
         .onChange(of: account.arrived) { _ in
             // Your own texts at once, so adding one now can't undo what came.
             userTexts = UserTexts.load()
+            bin = UserTexts.bin()
             favs = Favourites.all
             rebuild()
             newList = true
@@ -185,6 +187,8 @@ struct ContentView: View {
         .confirmationDialog("هل تريد حذف «\(deleting?.title ?? "")»؟", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
             Button("حذف", role: .destructive) {
                 if let d = deleting {
+                    bin = [UserTexts.Gone(at: Date(), item: d)] + UserTexts.bin()
+                    UserTexts.setBin(bin)
                     userTexts.removeAll { $0.title == d.title }
                     UserTexts.save(userTexts)
                     Progress.clear(d.title)
@@ -196,7 +200,7 @@ struct ContentView: View {
                 deleting = nil
             }
             Button("إلغاء", role: .cancel) { deleting = nil }
-        } message: { Text("لا يمكن استرجاعه بعد الحذف.") }
+        } message: { Text("يبقى في «المحذوفة» على هذا الجهاز ٣٠ يوماً، ثم يُحذف نهائياً. ولا يعود معه تقدّمك فيه.") }
     }
 
     // MARK: home
@@ -216,6 +220,19 @@ struct ContentView: View {
     private var inQuran: Bool { cat == Self.quran }
 
     private var section: Sections.Section? { sections.first { $0.name == cat } }
+
+    private func restore(_ g: UserTexts.Gone) {
+        // Another text may have taken its title since.
+        let taken = Set(texts.map(\.title))
+        var title = g.item.title, n = 2
+        while taken.contains(title) { title = "\(g.item.title) (\(arNum(n)))"; n += 1 }
+        userTexts.append(TextItem(cat: g.item.cat, title: title, lines: g.item.lines))
+        UserTexts.save(userTexts)
+        bin = UserTexts.bin().filter { $0.id != g.id }
+        UserTexts.setBin(bin)
+        account.sync()
+        rebuild()
+    }
 
     private func isUser(_ t: TextItem) -> Bool { userTexts.contains { $0.title == t.title } }
 
@@ -283,6 +300,14 @@ struct ContentView: View {
                                 if !userTexts.isEmpty {
                                     Text("اضغط مطوّلاً على نص لاقتراح نشره أو حذفه")
                                         .font(.ui(12.5)).foregroundColor(Theme.sub)
+                                }
+                                if !bin.isEmpty {
+                                    Menu {
+                                        ForEach(bin) { g in Button { restore(g) } label: { Label("استعد «\(g.item.title)»", systemImage: "arrow.uturn.backward") } }
+                                    } label: {
+                                        Label("المحذوفة (\(arNum(bin.count)))", systemImage: "trash").font(.ui(14, weight: .semibold))
+                                            .foregroundColor(Theme.teal).frame(minHeight: 44)
+                                    }
                                 }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -608,6 +633,7 @@ struct ContentView: View {
     private func setup() {
         guard texts.isEmpty else { return }
         userTexts = UserTexts.load()
+        bin = UserTexts.bin()
         loadCatalog()
         checkCatalog()
         let heard = HeardBy(session)

@@ -62,6 +62,8 @@ class SyncTest {
         assertEquals(Own(50, null, null), got.x["ثان"])
         assertEquals(listOf(a), got.items(listOf(a, TextItem(MINE, "ثان", listOf("ص")))))
         assertEquals(got, TextsDoc.parse(got.toJson()))
+        // Brought back from the bin, it wins over its own deletion.
+        assertEquals(listOf("ص"), TextsDoc.local(listOf(a, TextItem(MINE, "ثان", listOf("ص"))), got, 70).merged(got, 70).x["ثان"]?.lines)
         // Before signing in, another text of the same name.
         val both = TextsDoc.local(listOf(TextItem(MINE, "نص", listOf("غيره"))), null, 60).merged(got, 60)
         assertEquals(setOf("نص", "ثان", "نص (٢)"), both.x.keys)
