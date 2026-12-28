@@ -39,7 +39,7 @@ final class Contribute {
     private var seconds = 0.0
 
     /// The microphone is about to open for `s`, reading `item`.
-    func begin(_ format: AVAudioFormat, _ s: Session, _ item: TextItem?, tilawa: Bool) {
+    func begin(_ format: AVAudioFormat, _ s: Session, _ item: TextItem?, engine: String) {
         end(s)
         guard Contribute.on else { return }
         try? FileManager.default.createDirectory(at: Contribute.dir, withIntermediateDirectories: true)
@@ -54,7 +54,7 @@ final class Contribute {
         lock.unlock()
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
         info = ["title": item?.title ?? "", "cat": item?.cat ?? "", "quran": s.quran, "strict": s.strict,
-                "engine": tilawa ? "tilawa" : "apple", "startWord": s.pos, "app": "آيفون \(version)",
+                "engine": engine, "startWord": s.pos, "app": "آيفون \(version)",
                 "text": s.words.map(\.txt)]
     }
 

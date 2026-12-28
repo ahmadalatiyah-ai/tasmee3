@@ -23,7 +23,7 @@ final class TestRecording {
     }
 
     /// The microphone is about to open for `s`, reading `item`.
-    func begin(_ format: AVAudioFormat, _ s: Session, _ item: TextItem?, tilawa: Bool) {
+    func begin(_ format: AVAudioFormat, _ s: Session, _ item: TextItem?, engine: String) {
         end(s)
         guard TestRecording.on else { return }
         try? FileManager.default.createDirectory(at: TestRecording.dir, withIntermediateDirectories: true)
@@ -41,7 +41,7 @@ final class TestRecording {
         file = w; name = n; seconds = 0
         lock.unlock()
         info = ["title": item?.title ?? "", "cat": item?.cat ?? "", "quran": s.quran, "strict": s.strict,
-                "engine": tilawa ? "tilawa" : "apple", "startWord": s.pos, "started": n,
+                "engine": engine, "startWord": s.pos, "started": n,
                 "text": s.words.map(\.txt)]
         write(n, info)
         LogFile.write("تسجيل للاختبار: بدأ \(n)")
