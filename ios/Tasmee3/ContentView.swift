@@ -647,9 +647,10 @@ struct ContentView: View {
             let v = heard.session === main ? voice : heard.voice
             heard.recorder = v
             v?.begin(f, heard.session)
-            if heard.session === main { Contribute.shared.begin(f, main, current, tilawa: !speech.recognize) }
+            let engine = speech.recognize ? "apple" : "tilawa"
+            if heard.session === main { Contribute.shared.begin(f, main, current, engine: engine) }
             #if DEBUG
-            TestRecording.shared.begin(f, heard.session, current, tilawa: !speech.recognize)
+            TestRecording.shared.begin(f, heard.session, current, engine: engine)
             #endif
             if !speech.recognize, let item = current, let words = speech.onWords {
                 TilawaEar.shared.start(main, item, onWords: words, onTaskStart: { heard.taskStarted() })
