@@ -756,6 +756,7 @@ struct ContentView: View {
             if await Catalog.update() { newList = true; showNewList() }
             if await Hadiths.update() { refresh += 1 }
             if await Config.update() { Config.registerDefaults(); Occasions.applyLook(); if !Config.on("hadith") { inHadith = false }; Hadiths.reload(); notice = Config.notice(); refresh += 1; Notices.schedule(); greet() }
+            await Films.fetch()
         }
     }
 

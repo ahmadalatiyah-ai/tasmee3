@@ -127,8 +127,8 @@ fun OccasionPop(model: AppModel) {
     val occ = shown ?: return
     val still = remember { android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
     val joy = occ.kind != "sorrow"
-    // The day's own film, if one was made for it.
-    val film = remember(occ) { "occasion-${occ.m}-${occ.d}.mp4".takeIf { f -> occ.kind == "joy" && occ.art == null && context.assets.list("")?.contains(f) == true } }
+    // The day's own film, if one was made for it and has come.
+    val film = remember(occ) { OccasionFilms.of(context, occ) }
     if (film != null) { FilmPop(film, listOf(occ.title, occ.body).filter { it.isNotEmpty() }.joinToString(". "), still) { shown = null }; return }
     // The panel's picture for it, if it loads; else what the app draws.
     val art by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, occ.art) {
@@ -220,7 +220,7 @@ private val Arch = androidx.compose.foundation.shape.GenericShape { size, _ ->
 
 /** The day's film in an arch in the middle of the app, played once and left on its last picture. As iOS FilmPop. */
 @Composable
-private fun FilmPop(film: String, label: String, still: Boolean, onClose: () -> Unit) {
+private fun FilmPop(film: java.io.File, label: String, still: Boolean, onClose: () -> Unit) {
     BackHandler(onBack = onClose)
     val inn = remember { Animatable(if (still) 1f else 0f) }
     LaunchedEffect(Unit) { inn.animateTo(1f, tween(500)) }
@@ -247,9 +247,9 @@ private fun FilmPop(film: String, label: String, still: Boolean, onClose: () -> 
     }
 }
 
-/** Plays a film from the assets, without sound; `still` shows only its last picture. */
+/** Plays a film without sound; `still` shows only its last picture. */
 @android.annotation.SuppressLint("ViewConstructor")
-private class FilmView(context: android.content.Context, private val film: String, private val still: Boolean) :
+private class FilmView(context: android.content.Context, private val film: java.io.File, private val still: Boolean) :
     android.view.TextureView(context), android.view.TextureView.SurfaceTextureListener {
     private var player: android.media.MediaPlayer? = null
     private var at = 0
@@ -260,7 +260,7 @@ private class FilmView(context: android.content.Context, private val film: Strin
         // A phone that cannot play it keeps the plain arch, and its words are in the card below.
         runCatching {
             player = android.media.MediaPlayer().apply {
-                context.assets.openFd(film).use { setDataSource(it.fileDescriptor, it.startOffset, it.length) }
+                setDataSource(film.path)
                 setSurface(android.view.Surface(st))
                 setOnPreparedListener { p ->
                     if (still) p.seekTo((p.duration - 40L).coerceAtLeast(0), android.media.MediaPlayer.SEEK_CLOSEST)

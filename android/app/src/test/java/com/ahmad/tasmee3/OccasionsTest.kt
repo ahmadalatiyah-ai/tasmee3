@@ -17,6 +17,12 @@ class OccasionsTest {
         assertTrue(all.all { it.m in 1..12 && it.d in 1..30 && it.kind in setOf("joy", "sorrow", "amal") && it.title.isNotBlank() })
     }
 
+    /** The film of 13 Rajab (22 December 2026) is wanted from a week before it to its day, then goes. */
+    @Test fun films() {
+        fun wanted(d: Int) = "occasion-7-13.mp4" in OccasionFilms.near(all, 0, LocalDate.of(2026, 12, d))
+        assertEquals(listOf(false, true, true, false), listOf(14, 15, 22, 23).map(::wanted))
+    }
+
     /** 13 Rajab 1448 is 22 December 2026 (a birth, announced at maghrib the evening before), and the night of the 15th begins on the evening of the 23rd. */
     @Test fun plan() {
         val now = LocalDateTime.of(2026, 12, 16, 0, 0)
