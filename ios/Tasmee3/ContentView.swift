@@ -647,9 +647,10 @@ struct ContentView: View {
             let v = heard.session === main ? voice : heard.voice
             heard.recorder = v
             v?.begin(f, heard.session)
-            if heard.session === main { Contribute.shared.begin(f, main, current, tilawa: !speech.recognize) }
+            let engine = speech.recognize ? "apple" : !heard.session.quran && ArabicEar.enabled ? "sounds" : "tilawa"
+            if heard.session === main { Contribute.shared.begin(f, main, current, engine: engine) }
             #if DEBUG
-            TestRecording.shared.begin(f, heard.session, current, tilawa: !speech.recognize)
+            TestRecording.shared.begin(f, heard.session, current, engine: engine)
             #endif
             if !speech.recognize, let item = current, let words = speech.onWords {
                 // (A du'a, on trial: heard by the Arabic phoneme model where this build has it.)
@@ -767,6 +768,7 @@ struct ContentView: View {
             if await Catalog.update() { newList = true; showNewList() }
             if await Hadiths.update() { refresh += 1 }
             if await Config.update() { Config.registerDefaults(); Occasions.applyLook(); if !Config.on("hadith") { inHadith = false }; Hadiths.reload(); notice = Config.notice(); refresh += 1; Notices.schedule(); greet() }
+            await Films.fetch()
         }
     }
 

@@ -1,0 +1,8 @@
+# The films of the occasions' pop-ups, public: public/occasion-<month>-<day>.mp4 (Hijri). The apps take each one in the week
+# before its day (ios Occasions.swift, android OccasionFilms). Static files only: no code, no storage, nothing private.
+# To add or change a film: put it in public/, then here `npx wrangler@4 deploy`. At most 25 MB each.
+name = "tasmee3-films"
+compatibility_date = "2026-12-01"
+
+[assets]
+directory = "./public"

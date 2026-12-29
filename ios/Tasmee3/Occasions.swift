@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import UserNotifications
 
@@ -27,13 +28,64 @@ enum Occasions {
     /// maghrib of its day. The date the app shows still turns at midnight.
     static func today(_ now: Date = Date()) -> Occasion? {
         guard Config.on("occasions") else { return nil }
+        #if DEBUG
+        // `-occasion 8-3`: as if that day of the Hijri year were on.
+        if let s = UserDefaults.standard.string(forKey: "occasion") { return all.first { $0.kind != "amal" && "\($0.m)-\($0.d)" == s } }
+        #endif
         let h = Amal.hijri(now < Sun.maghrib(now) ? now : now.addingTimeInterval(86400))
         return all.first { $0.kind != "amal" && $0.m == h.m && $0.d == h.d }
+    }
+
+    /// The day's own film for its pop-up, if one was made and has come.
+    static func film(_ o: Occasion) -> URL? {
+        guard o.art == nil else { return nil }
+        let f = Films.dir.appendingPathComponent(Films.name(o))
+        return FileManager.default.fileExists(atPath: f.path) ? f : nil
     }
 
     /// A day of mourning is dark, whatever look was chosen; any other day is as chosen.
     static func applyLook() {
         if today()?.kind == "sorrow" { Look.dark.apply() } else { Look.saved.apply() }
+    }
+}
+
+/// The films of the pop-ups (films/ in the repository) are not in the app: each comes in the week before its day, and
+/// goes after it. A day without a film, or whose film did not come, has the card the app draws. As android OccasionFilms.
+enum Films {
+    private static let address = "https://tasmee3-films.ahmadalatiyah.workers.dev/"
+    static let dir: URL = {
+        var d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("films")
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        var v = URLResourceValues(); v.isExcludedFromBackup = true
+        try? d.setResourceValues(v)
+        return d
+    }()
+
+    static func name(_ o: Occasion) -> String { "occasion-\(o.m)-\(o.d).mp4" }
+
+    /// Those of today and the seven days after it.
+    static func near(_ now: Date = Date()) -> [String] {
+        let days = (0...7).map { Amal.hijri(now.addingTimeInterval(Double($0) * 86400)) }
+        return Occasions.all.filter { o in o.kind != "amal" && o.art == nil && days.contains { $0.m == o.m && $0.d == o.d } }.map(name)
+    }
+
+    @MainActor private static var busy = false
+
+    @MainActor static func fetch() async {
+        guard !busy, Config.on("occasions") else { return }
+        busy = true
+        defer { busy = false }
+        let near = Self.near(), fm = FileManager.default
+        for f in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? [] where !near.contains(f) { try? fm.removeItem(at: dir.appendingPathComponent(f)) }
+        for f in near {
+            let file = dir.appendingPathComponent(f)
+            guard !fm.fileExists(atPath: file.path), let url = URL(string: address + f) else { continue }
+            var ask = URLRequest(url: url)
+            ask.allowsConstrainedNetworkAccess = false
+            // (No film for that day is a 404; a network's sign-in page is not a film.)
+            guard let (tmp, r) = try? await URLSession.shared.download(for: ask), (r as? HTTPURLResponse)?.statusCode == 200, r.mimeType == "video/mp4" else { continue }
+            try? fm.moveItem(at: tmp, to: file)
+        }
     }
 }
 
@@ -257,6 +309,11 @@ struct OccasionPop: View {
     private var joy: Bool { occasion.kind != "sorrow" }
 
     var body: some View {
+        if let film = Occasions.film(occasion) { FilmPop(film: film, label: [occasion.title, occasion.body ?? ""].joined(separator: ". "), onClose: onClose) }
+        else { card }
+    }
+
+    private var card: some View {
         ZStack {
             Color.black.opacity(0.6).ignoresSafeArea().onTapGesture(perform: onClose)
             VStack(spacing: 18) {
@@ -306,6 +363,85 @@ struct OccasionPop: View {
         }
     }
     @State private var appeared = false
+}
+
+/// The day's film in an arch in the middle of the app, played once and left on its last picture. As android FilmPop.
+private struct FilmPop: View {
+    let film: URL
+    let label: String
+    let onClose: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var still
+    @State private var player = AVPlayer()
+    @State private var appeared = false
+
+    var body: some View {
+        GeometryReader { g in
+            let w = min(g.size.width * 0.81, g.size.height * 0.80 * Arch.ratio, 520)
+            ZStack {
+                Color.black.opacity(0.28).ignoresSafeArea().onTapGesture(perform: onClose)
+                    .accessibilityHidden(true)
+                FilmView(player: player)
+                    .background(Color(hex: 0xD9D2C6))
+                    .clipShape(Arch())
+                    .overlay(Arch().stroke(Color(hex: 0xF0D9A0), lineWidth: 1.5))
+                    .shadow(color: .black.opacity(0.45), radius: 18, y: 10)
+                    .accessibilityElement().accessibilityLabel(label).accessibilityAddTraits(.isImage)
+                    // On the arch's shoulder, outside the picture. (Left is given: the app reads right to left.)
+                    .overlay(alignment: .top) {
+                        Button(action: onClose) {
+                            Image(systemName: "xmark").font(.ui(13, weight: .bold)).foregroundColor(Color(hex: 0x26211C))
+                                .frame(width: 30, height: 30).background(Circle().fill(Color(hex: 0xEDE6D6)))
+                                .frame(width: 48, height: 48).contentShape(Rectangle())
+                        }
+                        .accessibilityLabel("إغلاق")
+                        .offset(x: -w * 0.44, y: w / Arch.ratio * 0.05 - 24)
+                    }
+                    .frame(width: w, height: w / Arch.ratio)
+                    .scaleEffect(appeared ? 1 : 0.94).opacity(appeared ? 1 : 0)
+            }
+            .frame(width: g.size.width, height: g.size.height)
+        }
+        .onAppear {
+            player.isMuted = true
+            player.replaceCurrentItem(with: AVPlayerItem(url: film))
+            // Reduced motion: the last picture, with all its words (the films are 240 pictures, ten seconds).
+            if still { player.seek(to: CMTime(value: 239, timescale: 24), toleranceBefore: .zero, toleranceAfter: .zero); appeared = true; return }
+            withAnimation(.easeOut(duration: 0.5)) { appeared = true }
+            player.play()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in if !still { player.play() } }
+        .onDisappear { player.pause() }
+    }
+}
+
+private struct FilmView: UIViewRepresentable {
+    let player: AVPlayer
+    final class Screen: UIView {
+        override class var layerClass: AnyClass { AVPlayerLayer.self }
+    }
+    func makeUIView(context: Context) -> Screen {
+        let v = Screen()
+        (v.layer as? AVPlayerLayer)?.player = player
+        (v.layer as? AVPlayerLayer)?.videoGravity = .resizeAspectFill
+        return v
+    }
+    func updateUIView(_ v: Screen, context: Context) {}
+}
+
+/// The pointed arch of the films (876 × 1572): the same curve as their door.
+private struct Arch: Shape {
+    static let ratio: CGFloat = 876.0 / 1572
+    func path(in r: CGRect) -> Path {
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: r.minX + x / 674 * r.width, y: r.minY + y / 1210 * r.height) }
+        var a = Path()
+        a.move(to: p(337, 0))
+        a.addCurve(to: p(0, 394), control1: p(238, 58), control2: p(0, 150))
+        a.addLine(to: p(0, 1168)); a.addQuadCurve(to: p(42, 1210), control: p(0, 1210))
+        a.addLine(to: p(632, 1210)); a.addQuadCurve(to: p(674, 1168), control: p(674, 1210))
+        a.addLine(to: p(674, 394)); a.addCurve(to: p(337, 0), control1: p(674, 150), control2: p(436, 58))
+        a.closeSubpath()
+        return a
+    }
 }
 
 /// A black banner on its pole, waving: the wave runs along the cloth and grows away from the pole.

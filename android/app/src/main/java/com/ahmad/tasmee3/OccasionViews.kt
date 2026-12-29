@@ -1,5 +1,10 @@
 package com.ahmad.tasmee3
 
+import androidx.compose.ui.unit.times
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -122,6 +127,9 @@ fun OccasionPop(model: AppModel) {
     val occ = shown ?: return
     val still = remember { android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
     val joy = occ.kind != "sorrow"
+    // The day's own film, if one was made for it and has come.
+    val film = remember(occ) { OccasionFilms.of(context, occ) }
+    if (film != null) { FilmPop(film, listOf(occ.title, occ.body).filter { it.isNotEmpty() }.joinToString(". "), still) { shown = null }; return }
     // The panel's picture for it, if it loads; else what the app draws.
     val art by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, occ.art) {
         value = occ.art?.let { url -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -197,6 +205,81 @@ fun OccasionPop(model: AppModel) {
             }
         }
     }
+}
+
+/** The pointed arch of the films (876 × 1572): the same curve as their door. */
+private val Arch = androidx.compose.foundation.shape.GenericShape { size, _ ->
+    val x = size.width / 674f; val y = size.height / 1210f
+    moveTo(337 * x, 0f)
+    cubicTo(238 * x, 58 * y, 0f, 150 * y, 0f, 394 * y)
+    lineTo(0f, 1168 * y); quadraticTo(0f, 1210 * y, 42 * x, 1210 * y)
+    lineTo(632 * x, 1210 * y); quadraticTo(674 * x, 1210 * y, 674 * x, 1168 * y)
+    lineTo(674 * x, 394 * y); cubicTo(674 * x, 150 * y, 436 * x, 58 * y, 337 * x, 0f)
+    close()
+}
+
+/** The day's film in an arch in the middle of the app, played once and left on its last picture. As iOS FilmPop. */
+@Composable
+private fun FilmPop(film: java.io.File, label: String, still: Boolean, onClose: () -> Unit) {
+    BackHandler(onBack = onClose)
+    val inn = remember { Animatable(if (still) 1f else 0f) }
+    LaunchedEffect(Unit) { inn.animateTo(1f, tween(500)) }
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f * inn.value))
+        .clickable(remember { MutableInteractionSource() }, null, onClickLabel = "إغلاق", onClick = onClose), Alignment.Center) {
+        val ratio = 876f / 1572
+        val w = minOf(maxWidth * 0.81f, maxHeight * 0.80f * ratio, 520.dp)
+        Box(Modifier.size(w, w / ratio).graphicsLayer { alpha = inn.value; scaleX = 0.94f + 0.06f * inn.value; scaleY = scaleX }) {
+            Box(Modifier.fillMaxSize().shadow(18.dp, Arch).clip(Arch).background(Color(0xFFD9D2C6))
+                // The card itself does not close it.
+                .clickable(remember { MutableInteractionSource() }, null) {}
+                .clearAndSetSemantics { contentDescription = label }) {
+                androidx.compose.ui.viewinterop.AndroidView({ FilmView(it, film, still) }, Modifier.fillMaxSize())
+                Box(Modifier.fillMaxSize().border(1.5.dp, Color(0xFFF0D9A0), Arch))
+            }
+            // On the arch's right shoulder, outside the picture.
+            Box(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).absoluteOffset(w * 0.94f - 24.dp, w / ratio * 0.05f - 24.dp).size(48.dp)
+                .clickable(remember { MutableInteractionSource() }, null, onClick = onClose), Alignment.Center) {
+                Box(Modifier.size(30.dp).background(Color(0xFFEDE6D6), CircleShape), Alignment.Center) {
+                    Icon(Icons.Filled.Close, "إغلاق", Modifier.size(17.dp), tint = Color(0xFF26211C))
+                }
+            }
+        }
+    }
+}
+
+/** Plays a film without sound; `still` shows only its last picture. */
+@android.annotation.SuppressLint("ViewConstructor")
+private class FilmView(context: android.content.Context, private val film: java.io.File, private val still: Boolean) :
+    android.view.TextureView(context), android.view.TextureView.SurfaceTextureListener {
+    private var player: android.media.MediaPlayer? = null
+    private var at = 0
+
+    init { isOpaque = false; surfaceTextureListener = this }
+
+    override fun onSurfaceTextureAvailable(st: android.graphics.SurfaceTexture, w: Int, h: Int) {
+        // A phone that cannot play it keeps the plain arch, and its words are in the card below.
+        runCatching {
+            player = android.media.MediaPlayer().apply {
+                setDataSource(film.path)
+                setSurface(android.view.Surface(st))
+                setOnPreparedListener { p ->
+                    if (still) p.seekTo((p.duration - 40L).coerceAtLeast(0), android.media.MediaPlayer.SEEK_CLOSEST)
+                    else { if (at > 0) p.seekTo(at.toLong(), android.media.MediaPlayer.SEEK_CLOSEST); p.start() }
+                }
+                setOnErrorListener { _, _, _ -> true }
+                prepareAsync()
+            }
+        }
+    }
+
+    override fun onSurfaceTextureDestroyed(st: android.graphics.SurfaceTexture): Boolean {
+        player?.let { at = runCatching { it.currentPosition }.getOrDefault(0); it.release() }
+        player = null
+        return true
+    }
+
+    override fun onSurfaceTextureSizeChanged(st: android.graphics.SurfaceTexture, w: Int, h: Int) {}
+    override fun onSurfaceTextureUpdated(st: android.graphics.SurfaceTexture) {}
 }
 
 // The card's glitter: where across and down, how big, its period in seconds, its phase, which gold.

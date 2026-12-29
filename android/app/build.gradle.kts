@@ -7,7 +7,7 @@ plugins {
 }
 
 // The texts and the Amiri font are the iOS app's own files, so there is one copy to edit.
-val sharedAssets = tasks.register<Copy>("sharedAssets") {
+val sharedAssets = tasks.register<Sync>("sharedAssets") {
     from("../../ios/Tasmee3/texts.json", "../../ios/Tasmee3/renames.json", "../../ios/Tasmee3/hadith.json", "../../ios/Tasmee3/hadithGroups.json", "../../ios/Tasmee3/zones.json", "../../ios/Tasmee3/quran.json", "../../ios/Tasmee3/mushaf.json", "../../ios/Tasmee3/mushafGlyphs.json", "../../ios/Tasmee3/sahifa.json", "../../ios/Tasmee3/haqiba.json", "../../ios/Tasmee3/sections.json", "../../ios/Tasmee3/amal.json", "../../ios/Tasmee3/occasions.json")
     // The engines that hear the reader on the device: Tilawa's model and Qur'an text, and the Arabic sounds model
     // (not in the public repository, see ios/ArabicModel/README.md: without it a du'a is heard by the phone's recogniser).
