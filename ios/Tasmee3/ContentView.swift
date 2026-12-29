@@ -118,6 +118,8 @@ struct ContentView: View {
         .sheet(isPresented: $askMobile) { MushafOffer().presentationDetents([.height(340 * Font.grown)]) }
         .onAppear(perform: setup)
         .onAppear(perform: greet)
+        // The screen stays lit while it listens: a reader does not touch it.
+        .onChange(of: speech.listening) { UIApplication.shared.isIdleTimerDisabled = $0 }
         .onChange(of: phase) { now in 
             if now == .active { checkCatalog(); greet(); if inQuran { MushafFonts.shared.enter { askMobile = true } } }
             if now != .inactive { account.sync() }
