@@ -197,6 +197,25 @@ final class PhonemeFeed {
     /// A word is judged once this many sounds after it are heard right.
     static let after = 3
 
+    /// How far another word of the text is looked for: a reader mixes up what stands close together.
+    static let mixed = 40
+
+    /// Word `p`, near enough to be taken as read, was heard as another word that stands close by in the text,
+    /// sound for sound («النقم» for «النعم»): that word, or nil. (Only a sound said for one unlike it, after a
+    /// first sound that is the same: one unheard, a near one or another «و» or «ف» before the word is the engine's slip.)
+    private func otherWord(_ p: Int, _ j: Judged) -> String? {
+        let own = sounds[p].filter { !$0.may }
+        guard let from = j.heardStart, own.count >= 3 else { return nil }
+        let h = Array(buf[from..<j.heardEnd])
+        guard h.count >= 3 else { return nil }
+        // (The «ل» of the article goes unwritten now and then.)
+        func bare(_ w: [Character]) -> [Character] { w.first == "ل" && w.count > 3 ? Array(w.dropFirst()) : w }
+        let mine = bare(own.map(\.c)), said = bare(h)
+        guard mine.count == said.count, mine[0] == said[0], zip(mine, said).contains(where: { Self.differ(Sound(c: $0), $1) >= 1 }) else { return nil }
+        for q in max(0, p - Self.mixed)..<min(words.count, p + Self.mixed + 1) where q != p && bare(sounds[q].filter({ !$0.may }).map(\.c)) == said { return words[q].txt }
+        return nil
+    }
+
     /// How much of a word must differ for it to be another word.
     private func tooFar(_ err: Double, _ weight: Int) -> Bool {
         switch weight {
@@ -368,7 +387,9 @@ final class PhonemeFeed {
             }
             let got = line(from: p, flush: flush)
             guard let first = got.first, first.word == p, first.done else { return }
-            if first.right {
+            let said = first.right && !quran ? otherWord(p, first) : nil
+            if let said { note("«\(words[p].txt)» ✗ سُمعت «\(said)»") }
+            if first.right, said == nil {
                 note("«\(words[p].txt)» ← \(String(buf[0..<first.heardEnd]))")
                 buf.removeFirst(first.heardEnd)
                 given += 1
