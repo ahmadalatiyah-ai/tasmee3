@@ -277,6 +277,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 notice = new.noticeNow(closed = prefs.getString("closed", null))
                 remind()
             }
+            if (!off("occasions")) withContext(Dispatchers.IO) { OccasionFilms.fetch(getApplication(), occasions, hijriOffset) }
         }
     }
 

@@ -36,15 +36,56 @@ enum Occasions {
         return all.first { $0.kind != "amal" && $0.m == h.m && $0.d == h.d }
     }
 
-    /// The day's own film for its pop-up, if one was made: occasion-<month>-<day>.mp4.
+    /// The day's own film for its pop-up, if one was made and has come.
     static func film(_ o: Occasion) -> URL? {
-        guard o.kind == "joy", o.art == nil else { return nil }
-        return Bundle.main.url(forResource: "occasion-\(o.m)-\(o.d)", withExtension: "mp4")
+        guard o.art == nil else { return nil }
+        let f = Films.dir.appendingPathComponent(Films.name(o))
+        return FileManager.default.fileExists(atPath: f.path) ? f : nil
     }
 
     /// A day of mourning is dark, whatever look was chosen; any other day is as chosen.
     static func applyLook() {
         if today()?.kind == "sorrow" { Look.dark.apply() } else { Look.saved.apply() }
+    }
+}
+
+/// The films of the pop-ups (films/ in the repository) are not in the app: each comes in the week before its day, and
+/// goes after it. A day without a film, or whose film did not come, has the card the app draws. As android OccasionFilms.
+enum Films {
+    private static let address = "https://tasmee3-films.ahmadalatiyah.workers.dev/"
+    static let dir: URL = {
+        var d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("films")
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        var v = URLResourceValues(); v.isExcludedFromBackup = true
+        try? d.setResourceValues(v)
+        return d
+    }()
+
+    static func name(_ o: Occasion) -> String { "occasion-\(o.m)-\(o.d).mp4" }
+
+    /// Those of today and the seven days after it.
+    static func near(_ now: Date = Date()) -> [String] {
+        let days = (0...7).map { Amal.hijri(now.addingTimeInterval(Double($0) * 86400)) }
+        return Occasions.all.filter { o in o.kind != "amal" && o.art == nil && days.contains { $0.m == o.m && $0.d == o.d } }.map(name)
+    }
+
+    @MainActor private static var busy = false
+
+    @MainActor static func fetch() async {
+        guard !busy, Config.on("occasions") else { return }
+        busy = true
+        defer { busy = false }
+        let near = Self.near(), fm = FileManager.default
+        for f in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? [] where !near.contains(f) { try? fm.removeItem(at: dir.appendingPathComponent(f)) }
+        for f in near {
+            let file = dir.appendingPathComponent(f)
+            guard !fm.fileExists(atPath: file.path), let url = URL(string: address + f) else { continue }
+            var ask = URLRequest(url: url)
+            ask.allowsConstrainedNetworkAccess = false
+            // (No film for that day is a 404; a network's sign-in page is not a film.)
+            guard let (tmp, r) = try? await URLSession.shared.download(for: ask), (r as? HTTPURLResponse)?.statusCode == 200, r.mimeType == "video/mp4" else { continue }
+            try? fm.moveItem(at: tmp, to: file)
+        }
     }
 }
 
