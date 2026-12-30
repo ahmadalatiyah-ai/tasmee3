@@ -267,6 +267,8 @@ final class PhonemeFeed {
         for i in 1...n where d[i][m] < d[top][m] { top = i }
         // (A last sound that may go unsaid, a tanwin's «ن», is the word's all the same.)
         while top < n, ref[top].may, d[top + 1][m] <= d[top][m] { top += 1 }
+        // (Stopped on, a last «ه» is often not written: «مَروعه». With nothing after it, the word would be waited for for ever.)
+        if flush, atOnce, top > nb, top < n, ref[top].c == "ه", own[top - 1] == own[top], top + 1 == n || own[top + 1] != own[top] { top += 1 }
         guard top > nb else { return [] }
         var other = [Int: Double](), err = [Int: Double](), end = [Int: Int](), start = [Int: Int](), okAt = [Bool](repeating: false, count: n)
         var i = top, j = m

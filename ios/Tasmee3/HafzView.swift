@@ -15,8 +15,8 @@ struct HafzPlan: Codable, Equatable {
     var last: Int?
     /// Once the whole text is known: when it is to be recited again.
     var recall: Recall?
-    /// How the ayat were cut when `at` was written: nil before 2026-12-30.
-    var cut: Int? = 1
+    /// How the text was cut when `at` was written: nil before 2026-12-30, 1 before poems went by the verse.
+    var cut: Int? = 2
 }
 
 /// shortcut: kept on this phone only; add to `Sync` when it should follow the reader's account.
@@ -120,20 +120,20 @@ struct HafzView: View {
         times = qari.times()
         kept = Qari.kept()
         refs = TilawaEar.quranRefs(item) ?? []
-        let item = item, refs = refs
+        let item = item, refs = refs, poem = item.isPoem
         DispatchQueue.global(qos: .userInitiated).async {
             let s = Session()
             s.load(item, quiet: true)
             let w = s.words, none = Set(item.lines.indices.filter { basmala($0) })
-            let p = Hafz.parts(w, without: none, ayah: refs.isEmpty ? nil : { $0 < refs.count ? refs[$0] : nil })
-            let old = refs.isEmpty ? p : Hafz.parts(w, without: none)
+            let p = Hafz.parts(w, without: none, verses: poem, ayah: refs.isEmpty ? nil : { $0 < refs.count ? refs[$0] : nil })
+            let old = refs.isEmpty && !poem ? p : Hafz.parts(w, without: none)
             DispatchQueue.main.async {
                 words = w; parts = p
-                if plan.cut == nil {
+                if (plan.cut ?? 0) < (poem ? 2 : 1) {
                     plan.at = Hafz.moved(plan.at, from: old, to: p)
                     plan.before = plan.before.map { Hafz.moved($0, from: old, to: p) }
                     if old != p { plan.step = 0 }
-                    plan.cut = 1
+                    plan.cut = 2
                     HafzStore.save(item.title, plan)
                 }
                 plan.at = min(plan.at, p.all.count)
@@ -152,7 +152,7 @@ struct HafzView: View {
         return range(l)
     }
 
-    private var byAyat: Bool { item.marks != nil && plan.byAyat }
+    private var byAyat: Bool { item.isPoem || item.marks != nil && plan.byAyat }
     private func day(_ from: Int) -> Range<Int> {
         byAyat ? Hafz.day(parts, from: from, ayat: plan.ayat) : Hafz.day(parts, from: from, lines: plan.lines)
     }
@@ -175,10 +175,12 @@ struct HafzView: View {
     }
 
     /// The lines learning or listening can begin at: every one that is taught.
-    private var ayat: [Int] { item.lines.indices.filter { !basmala($0) } }
+    private var ayat: [Int] { item.lines.indices.filter { !basmala($0) && (!item.isPoem || $0 % 2 == 0) } }
+    /// The line a verse begins at; any other text's line is itself.
+    private func top(of line: Int) -> Int { item.isPoem ? line - line % 2 : line }
 
     private var startLine: Binding<Int> {
-        Binding(get: { words[parts.all[min(plan.at, parts.all.count - 1)].lowerBound].seg },
+        Binding(get: { top(of: words[parts.all[min(plan.at, parts.all.count - 1)].lowerBound].seg) },
                 set: { l in
                     guard let k = parts.all.firstIndex(where: { words[$0.lowerBound].seg == l }) else { return }
                     // (Somewhere else: what was learnt before it is not today's review.)
@@ -386,9 +388,9 @@ struct HafzView: View {
             return d > 0 ? "أتممت حفظها. المراجعة القادمة بعد \(dayCount(d))." : "أتممت حفظها، وحان وقت مراجعتها."
         }
         let n = Hafz.days(parts, from: plan.at, day)
-        let each = byAyat ? count(plan.ayat, "آية واحدة", "آيتين", "آيات", "آية") : count(plan.lines, "سطرًا واحدًا", "سطرين", "أسطر", "سطرًا")
-        let left = Set(parts.all[plan.at...].map { words[$0.lowerBound].seg }).count
-        return (plan.at > 0 && byAyat ? "بقيت \(count(left, "آية واحدة", "آيتان", "آيات", "آية")). " : "") + "إذا حفظت \(each) كل يوم تتمّها في \(dayCount(n))."
+        let each = item.isPoem ? count(plan.ayat, "بيتًا واحدًا", "بيتين", "أبيات", "بيتًا") : byAyat ? count(plan.ayat, "آية واحدة", "آيتين", "آيات", "آية") : count(plan.lines, "سطرًا واحدًا", "سطرين", "أسطر", "سطرًا")
+        let left = Set(parts.all[plan.at...].map { top(of: words[$0.lowerBound].seg) }).count
+        return (plan.at > 0 && byAyat ? (item.isPoem ? "بقي \(count(left, "بيت واحد", "بيتان", "أبيات", "بيتًا")). " : "بقيت \(count(left, "آية واحدة", "آيتان", "آيات", "آية")). ") : "") + "إذا حفظت \(each) كل يوم تتمّها في \(dayCount(n))."
     }
 
     private func dayCount(_ n: Int) -> String { count(n, "يوم واحد", "يومين", "أيام", "يومًا") }
@@ -448,7 +450,7 @@ struct HafzView: View {
                 if item.marks != nil {
                     GlassSwitch(options: [(true, "بالآيات"), (false, "بالأسطر")], value: plan.byAyat) { plan.byAyat = $0; amountChanged() }
                 }
-                counter(byAyat ? "عدد الآيات" : "عدد الأسطر", byAyat ? $plan.ayat : $plan.lines)
+                counter(item.isPoem ? "عدد الأبيات" : byAyat ? "عدد الآيات" : "عدد الأسطر", byAyat ? $plan.ayat : $plan.lines)
                     .onChange(of: plan.ayat) { _ in amountChanged() }
                     .onChange(of: plan.lines) { _ in amountChanged() }
                 note(todayLine)
@@ -550,12 +552,12 @@ struct HafzView: View {
     private var todayLine: String {
         let d = today
         guard !d.isEmpty else { return "" }
-        let a = words[parts.all[d.lowerBound].lowerBound].seg, b = words[parts.all[d.upperBound - 1].upperBound - 1].seg
+        let a = top(of: words[parts.all[d.lowerBound].lowerBound].seg), b = top(of: words[parts.all[d.upperBound - 1].upperBound - 1].seg)
         return a == b ? "اليوم: \(lineName(a))" : "اليوم: من \(lineName(a)) إلى \(lineName(b))"
     }
 
     private func linePicker(_ v: Binding<Int>, _ lines: [Int]) -> some View {
-        Picker("", selection: v) { ForEach(lines, id: \.self) { Text(lineName($0)).tag($0) } }
+        Picker("", selection: v) { ForEach(lines, id: \.self) { Text(item.isPoem ? "\(arNum($0 / 2 + 1)). \(item.lines[$0])" : lineName($0)).lineLimit(1).tag($0) } }
             .pickerStyle(.menu).labelsHidden().tint(Theme.tealSoft)
             .frame(maxWidth: .infinity, minHeight: 44).background(RoundedRectangle(cornerRadius: 13).fill(Theme.tealBg))
     }
@@ -568,6 +570,7 @@ struct HafzView: View {
     }
 
     private func lineName(_ i: Int) -> String {
+        if item.isPoem { return "البيت \(arNum(i / 2 + 1))" }
         let m = item.marks.flatMap { i < $0.count ? $0[i] : nil } ?? i + 1
         return item.marks == nil ? "السطر \(arNum(m))" : m == 0 ? "البسملة" : "الآية \(arNum(m))"
     }
@@ -661,12 +664,17 @@ struct HafzView: View {
     private func text(_ list: ArraySlice<Word>, hidden: Set<Int>, cursor: Int?) -> some View {
         ScrollViewReader { proxy in
             ScrollView {
-                FlowLayout(spacing: 7, lineSpacing: 6) {
-                    ForEach(list.filter { !$0.glue }) { w in
-                        WordView(word: w, isCursor: w.id == cursor || player.word == w.gid, hint: false, peek: !hidden.contains(w.gid),
-                                 size: fontSize + 3, quranFont: quranFont)
-                            .equatable().id(w.id)
-                        if let n = ayahEnd(w) { AyahMark(n: n, size: fontSize + 3) }
+                // (A poem: each half of a verse on its own.)
+                VStack(alignment: .leading, spacing: 14) {
+                    ForEach(item.isPoem ? Array(Set(list.map(\.seg))).sorted() : [-1], id: \.self) { line in
+                        FlowLayout(spacing: 7, lineSpacing: 6) {
+                            ForEach(list.filter { !$0.glue && (line < 0 || $0.seg == line) }) { w in
+                                WordView(word: w, isCursor: w.id == cursor || player.word == w.gid, hint: false, peek: !hidden.contains(w.gid),
+                                         size: fontSize + 3, quranFont: quranFont)
+                                    .equatable().id(w.id)
+                                if let n = ayahEnd(w) { AyahMark(n: n, size: fontSize + 3) }
+                            }
+                        }
                     }
                 }
                 .padding(18)
