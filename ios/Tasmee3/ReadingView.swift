@@ -11,7 +11,6 @@ struct WordView: View, Equatable {
     /// Got wrong time after time: red until read right on three days.
     var chronic = false
     var size: CGFloat = 27
-    var tashkeel = true
     /// Read, but kept covered until its segment is finished («الجملة كاملة» setting).
     var hold = false
     /// Colour of the uncovered word, when it isn't the usual one for its state.
@@ -29,7 +28,7 @@ struct WordView: View, Equatable {
     private var shownText: String {
         if let glyph { return glyph }
         let s = word.display(amiri: quranFont == "amiri")
-        return tashkeel ? s : AR.stripDiacritics(s)
+        return s
     }
 
     var body: some View {
@@ -156,6 +155,8 @@ struct ReadingView: View {
     let refresh: Int
     /// «اختبرني» on this text, or on some of its segments.
     let onTest: (ClosedRange<Int>?) -> Void
+    /// «حفّظني» on this text.
+    let onHafz: () -> Void
     /// An iPad or an open folding phone.
     var wide = false
     let onBack: () -> Void
@@ -197,7 +198,6 @@ struct ReadingView: View {
     @State private var sharing: SharedPicture?
     /// The size when two fingers came down, while they are pinching the text.
     @State private var pinchFrom: Double?
-    @AppStorage(Pref.tashkeel) private var tashkeel = true
     @AppStorage(Pref.quranFont) private var quranFont = "khatt"
     @ObservedObject private var fonts = MushafFonts.shared
     @AppStorage(Pref.haptics) private var haptics = true
@@ -444,6 +444,18 @@ struct ReadingView: View {
             Text("\(arNum(session.pos))/\(arNum(session.words.count))")
                 .font(.ui(13, weight: .medium))
                 .foregroundColor(Theme.sub)
+            if hadith == nil {
+                Button { speech.stop(); saveWeak(); onHafz() } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "brain.head.profile").font(.system(size: 15, weight: .semibold)).accessibilityHidden(true)
+                        Text("حفّظني").font(.ui(14, weight: .bold)).fixedSize()
+                    }
+                    .foregroundColor(Theme.onTeal)
+                        .padding(.horizontal, 13).frame(height: 32).background(Capsule().fill(Theme.tealButton))
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .padding(.vertical, -8).padding(.leading, 4)
+            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
@@ -593,10 +605,9 @@ struct ReadingView: View {
                 return dua ? (arNum(-i) as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 11 * Font.grown, weight: .semibold)]).width.rounded(.up)
                     : (fontSize * 1.18).rounded()
             }
-            let key = "\(i) \(name) \(fontSize) \(tashkeel) \(item.title)"
+            let key = "\(i) \(name) \(fontSize) \(item.title)"
             if let w = tracker.lineWidths[key] { return w }
-            var s = session.words[i].display(amiri: quranFont == "amiri")
-            if !tashkeel { s = AR.stripDiacritics(s) }
+            let s = session.words[i].display(amiri: quranFont == "amiri")
             var w = (s as NSString).size(withAttributes: [.font: font]).width.rounded(.up) + 4
             let bracket = ("[" as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 24 * Font.grown, weight: .semibold)]).width + 4
             if session.words[i].open { w += bracket }
@@ -1005,7 +1016,7 @@ struct ReadingView: View {
         let hold = holdSeg == w.seg && !w.prior && !w.revealed
         return WordView(word: w, isCursor: cursor, hint: hint, peek: peek,
                         weak: highlightWeak && weakSet.contains(w.gid), chronic: highlightWeak && chronicSet.contains(w.gid),
-                        size: size ?? fontSize, tashkeel: tashkeel, hold: hold, glyph: glyph, glyphFont: glyphFont, quranFont: quranFont, noColor: noColor)
+                        size: size ?? fontSize, hold: hold, glyph: glyph, glyphFont: glyphFont, quranFont: quranFont, noColor: noColor)
             .equatable()
             .contentShape(Rectangle())
             .contextMenu {

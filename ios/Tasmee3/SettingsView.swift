@@ -6,7 +6,6 @@ enum Pref {
     static let fontSize = "fontSize"
     /// From the settings slider or pinching the text while reading.
     static let fontRange: ClosedRange<Double> = 20...56
-    static let tashkeel = "showTashkeel"
     static let haptics = "haptics"
     static let reveal = "revealMode"      // "word" or "sentence"
     /// The Qur'an's font: "khatt" (DigitalKhatt, the default), "hafs" (the Complex's Madinah
@@ -34,7 +33,6 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
 
     @AppStorage(Pref.fontSize) private var fontSize = 27.0
-    @AppStorage(Pref.tashkeel) private var tashkeel = true
     @AppStorage(Pref.haptics) private var haptics = true
     @AppStorage(Pref.reveal) private var reveal = "word"
     @AppStorage(Pref.quranFont) private var quranFont = "khatt"
@@ -135,7 +133,6 @@ struct SettingsView: View {
 
                     section("القراءة") {
                         VStack(spacing: 0) {
-                            toggle("إظهار التشكيل", "الحركات على الكلمات", $tashkeel)
                             divider
                             toggle("الأسطر متصلة", "يُعرض النص فقرةً متصلة كما في الكتاب، وعلى أول كل مقطع رقمه الصغير", $joined)
                             divider
@@ -458,6 +455,7 @@ private struct SourcesView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("شكر وتقدير").font(.ui(13, weight: .semibold)).foregroundColor(Theme.sub).accessibilityAddTraits(.isHeader)
                         Text("استعنّا ببرنامج «حقيبة المؤمن» في تقسيم الأدعية والزيارات وترتيبها، فلهم منا جزيل الشكر.").font(.ui(15)).lineSpacing(5)
+                        Text("توقيت كلمات القرّاء في «حفّظني» من مشروع quran-align (CC BY 4.0)، والتلاوات من everyayah.com.").font(.ui(15)).lineSpacing(5)
                             .frame(maxWidth: .infinity, alignment: .leading).padding(16)
                             .background(RoundedRectangle(cornerRadius: 16).fill(Theme.tealBg))
                     }

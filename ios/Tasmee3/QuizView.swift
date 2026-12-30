@@ -8,6 +8,8 @@ final class HeardBy {
     var voice: Voice?
     /// The recording the microphone is writing to now.
     var recorder: Voice?
+    /// Set in «حفّظني»: the text `session` is of, for the engine that hears it as in a recital.
+    var item: TextItem?
     /// Set during a test: how many words of the question the reader was given.
     var prompt: Int?
     /// The current recognition task began before anything past the opening was read.
@@ -96,7 +98,6 @@ struct QuizView: View {
     @State private var cardVoice: Voice?
     @State private var reviewing: Int?
     @AppStorage(Pref.fontSize) private var fontSize = 27.0
-    @AppStorage(Pref.tashkeel) private var tashkeel = true
     @AppStorage(Pref.haptics) private var haptics = true
 
     var body: some View {
@@ -590,7 +591,7 @@ struct QuizView: View {
                         // (A word drawn with the one before it, as the letters opening a surah, is not drawn again.)
                         ForEach(session.words.filter { !$0.glue }) { w in
                             WordView(word: w, isCursor: !answered && w.id == session.cursor, hint: false, peek: false,
-                                     size: fontSize, tashkeel: tashkeel, tint: tint(w))
+                                     size: fontSize, tint: tint(w))
                                 .equatable()
                                 .id(w.id)
                             if let n = ayahEnd(w, in: c.item) { AyahMark(n: n, size: fontSize) }
@@ -623,7 +624,7 @@ struct QuizView: View {
     private func who(_ q: HadithQuestion) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                Text(verbatim: tashkeel ? q.hadith.text : AR.stripDiacritics(q.hadith.text))
+                Text(verbatim: q.hadith.text)
                     .font(Theme.text(fontSize, fixed: true)).lineSpacing(6)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.bottom, 10)

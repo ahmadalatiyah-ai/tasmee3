@@ -171,7 +171,6 @@ class Settings(context: Context) {
     var panel by mutableStateOf(com.ahmad.tasmee3.core.Config.Defaults())
 
     var fontSize by Kept(27, d::getInt, { panel.fontSize }) { k, v -> putInt(k, v) }
-    var tashkeel by Kept(true, d::getBoolean, { panel.tashkeel }) { k, v -> putBoolean(k, v) }
     /** The lines of a du'a or ziyara one after another, as in a book, rather than each on its own. */
     var joined by Kept(false, d::getBoolean, { panel.joined }) { k, v -> putBoolean(k, v) }
     /** The Qur'an as the pages of the mushaf, line for line. */

@@ -12,7 +12,7 @@ class SwitchesTest {
     @Test fun offAndDefaultsAreRead() {
         val c = Config.parse("""{"v":1,"off":["quiz","amal"],"defaults":{"fontSize":32,"showTashkeel":false,"appearance":"dark","textFont":"scheherazade","joinLines":true,"strict":true,"useHints":false,"notifyMax":3}}""")!!
         assertEquals(setOf("quiz", "amal"), c.off)
-        assertEquals(Config.Defaults(32, false, 2, "scheherazade", true, true, false), c.defaults)
+        assertEquals(Config.Defaults(32, 2, "scheherazade", true, true, false), c.defaults)
     }
 
     @Test fun badValuesAndAbsenceLeaveTheAppsOwn() {

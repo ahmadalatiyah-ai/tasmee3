@@ -317,7 +317,7 @@ private fun CardArea(model: AppModel, q: QuizModel, modifier: Modifier) {
                 WordFlow(Modifier.fillMaxWidth()) {
                     s.words.forEachIndexed { k, w ->
                         val here = w.id == minOf(s.cursor, s.words.size - 1)
-                        WordView(w, here && !q.answered, hint = false, peek = false, weak = false, model.settings.fontSize.toFloat(), model.settings.tashkeel,
+                        WordView(w, here && !q.answered, hint = false, peek = false, weak = false, model.settings.fontSize.toFloat(),
                             if (here) Modifier.bringIntoViewRequester(view) else Modifier, tint = tint(w, w.id in s.errAt && q.answered))
                         // The Qur'an: each ayah ends with its number, as on the reading screen.
                         val mark = if (c.ayah != null && s.words.getOrNull(k + 1)?.seg != w.seg) c.item.marks?.getOrNull(w.seg) ?: 0 else 0
@@ -335,7 +335,7 @@ private fun CardArea(model: AppModel, q: QuizModel, modifier: Modifier) {
 private fun Who(model: AppModel, q: QuizModel, h: HadithQuestion, modifier: Modifier) {
     Column(modifier.verticalScroll(remember(q.at) { ScrollState(0) }), Arrangement.spacedBy(10.dp)) {
         val size = model.settings.fontSize
-        Plain(if (model.settings.tashkeel) h.text else AR.stripDiacritics(h.text), fontFamily = Theme.amiri, fontSize = size.sp, lineHeight = (size * 1.8f).sp)
+        Plain(h.text, fontFamily = Theme.amiri, fontSize = size.sp, lineHeight = (size * 1.8f).sp)
         Spacer(Modifier.height(4.dp))
         for (n in h.names) {
             val right = q.answered && n == h.by
