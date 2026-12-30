@@ -7,9 +7,14 @@ service cloud.firestore {
       return request.auth != null && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
     // A helper has a document helpers/{their email}, made by the head in the panel. Only a
-    // verified email counts: anyone can sign up with an address that is not theirs.
+    // Google sign-in counts (the panel's only way in): anyone can register a password with an
+    // address that is not theirs, and its owner may press the verification link.
+    function google() {
+      return request.auth != null && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
     function admin() {
-      return head() || (request.auth != null && request.auth.token.email_verified == true
+      return head() || (google()
         && exists(/databases/$(database)/documents/helpers/$(request.auth.token.email)));
     }
     // A helper may be kept to some parts of the panel (helpers/{email}.can); with none named, all of it.
@@ -24,7 +29,7 @@ service cloud.firestore {
 
     match /helpers/{email} {
       allow read, delete: if head();
-      allow get: if request.auth != null && request.auth.token.email == email && request.auth.token.email_verified == true;
+      allow get: if google() && request.auth.token.email == email;
       allow create: if head() && email == email.lower() && request.resource.data.keys().hasOnly(['at']);
       allow update: if head() && request.resource.data.keys().hasOnly(['at', 'can']) && request.resource.data.can is list;
     }

@@ -145,6 +145,8 @@ class Account(context: Context, private val scope: CoroutineScope, private val k
             return token
         } catch (c: Code) {
             // The account was deleted or its password changed elsewhere.
+            // A deleted account shared nothing any more: what is here stays, whoever signs in next.
+            if (c.code == "USER_NOT_FOUND") file.delete()
             if (c.code in setOf("TOKEN_EXPIRED", "USER_NOT_FOUND", "USER_DISABLED", "INVALID_REFRESH_TOKEN")) leave()
             throw problem(c.code)
         }
