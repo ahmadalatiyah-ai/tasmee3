@@ -83,4 +83,24 @@ class EarsParityTest {
         }
         println("ears: ${lines.size} cases")
     }
+
+    /** As ios/tools/nearby-word: a word heard as another that stands close by is red, the engine's slips are not. */
+    @Test fun nearbyWord() {
+        fun red(lines: List<String>, vararg heard: String): List<String> {
+            val s = Session(); s.exactInput = true; s.load(TextItem(cat = "", title = "", lines = lines)); s.taskStarted()
+            val f = PhonemeFeed(s.words)
+            f.expected = { s.pos }; f.onTaskStart = { s.taskStarted() }; f.onWords = { w, x -> s.feed(w, x) }
+            f.held = { s.pos < s.words.size && s.words[s.pos].state == WState.BAD }
+            f.lenient = true; f.onGoOn = { p, read -> s.goOn(p, read) }; f.onBegin = { s.begin(it) }
+            heard.forEach { f.hear(it) }; f.finish()
+            return s.words.filter { it.wrong || it.state == WState.BAD }.map { it.txt }
+        }
+        val ask = "لاهممغفرليذنۥبلتۦ"; val say = "اللّهُمَّ اغْفِرْ لِيَ الذُّنُوبَ الَّتِي "
+        val dua = listOf(say + "تَهْتِكُ العِصَمَ", say + "تُنْزِلُ النِّقَمَ", say + "تُغَيِّرُ النِّعَمَ", say + "تَحْبِسُ الدُّعاءَ")
+        fun kumayl(a: String, b: String, c: String) = red(dua, ask, "تهتك", a, ask, "تنزل", b, ask, "تغير", c, ask, "تحبس", "دعاء")
+        assertEquals(emptyList<String>(), kumayl("لعصب", "لنقم", "لنعم"))
+        assertEquals(listOf("النِّقَمَ", "النِّعَمَ"), kumayl("لعصم", "لنعم", "لنقم"))
+        assertEquals(emptyList<String>(), red(listOf("أَضاءَ لَهُ كُلُّ شَيْءٍ يا نوُرُ يا قُدُّوسُ يا أَوَّلَ الأَوَّلِينَ وَيا آخِرَ الآخرينَ"),
+            "ءضاءلهكلشيء", "عۥلر", "ياقدس", "ياوللولين", "وياءاخرلءاخرين"))
+    }
 }

@@ -31,6 +31,7 @@ struct ContentView: View {
     @State private var current: TextItem?
     @State private var heardBy: HeardBy?
     @State private var quiz: QuizStart?
+    @State private var hafz: TextItem?
     @State private var reading = false
     @State private var inHadith = false
     /// How the narrations were left: kept while one is open.
@@ -96,7 +97,7 @@ struct ContentView: View {
             .accessibilityHidden(reading && !beside)
             if reading, let t = current {
                 ReadingView(session: session, speech: speech, voice: voice, item: t, hadith: hadith, refresh: refresh,
-                            onTest: { quiz = QuizStart(text: t, range: $0) }, wide: wide) {
+                            onTest: { quiz = QuizStart(text: t, range: $0) }, onHafz: { hafz = t }, wide: wide) {
                     withAnimation(.easeInOut(duration: 0.25)) { reading = false; refresh += 1 }
                 }
                 // Another text chosen from the list beside it starts afresh.
@@ -109,7 +110,7 @@ struct ContentView: View {
         }
         .foregroundColor(Theme.ink)
         .tour(Config.tour(Tour.home), key: Tour.homeKey,
-              active: !reading && !inHadith && !showSettings && quiz == nil && cat == "الكل" && UserDefaults.standard.string(forKey: "openText") == nil) {
+              active: !reading && !inHadith && !showSettings && quiz == nil && hafz == nil && cat == "الكل" && UserDefaults.standard.string(forKey: "openText") == nil) {
             offerNotices = !UserDefaults.standard.bool(forKey: Notices.onKey)
         }
         .sheet(isPresented: $offerNotices) {
@@ -165,6 +166,9 @@ struct ContentView: View {
             showNewList()
         }) { q in
             if let h = heardBy { QuizView(start: q, texts: texts, speech: speech, heardBy: h) }
+        }
+        .fullScreenCover(item: $hafz, onDismiss: { heardBy?.session = session; refresh += 1 }) { t in
+            if let h = heardBy { HafzView(item: t, speech: speech, heardBy: h) }
         }
         .sheet(isPresented: $showAmal) {
             AmalView(texts: texts) { open($0) }
@@ -654,8 +658,8 @@ struct ContentView: View {
             #if DEBUG
             TestRecording.shared.begin(f, heard.session, current, engine: engine)
             #endif
-            if !speech.recognize, let item = current, let words = speech.onWords {
-                TilawaEar.shared.start(main, item, onWords: words, onTaskStart: { heard.taskStarted() })
+            if !speech.recognize, let item = heard.item ?? current, let words = speech.onWords {
+                TilawaEar.shared.start(heard.session, item, onWords: words, onTaskStart: { heard.taskStarted() })
             }
         }
         speech.onAudio = {
@@ -677,17 +681,17 @@ struct ContentView: View {
         // time, while Apple's recogniser hears this reading).
         speech.beforeStart = {
             let ear = TilawaEar.shared
-            let quran = heard.session === main && main.quran && TilawaEar.enabled && current.flatMap(TilawaEar.quranRefs) != nil
-            let dua = heard.session === main && !main.quran && TilawaEar.duaEnabled && current != nil
-            if quran || dua { ear.prepare(current) }
-            speech.recognize = !((quran || dua) && ear.ready && current.flatMap(ear.refs) != nil)
+            let quran = (heard.session === main || heard.item != nil) && heard.session.quran && TilawaEar.enabled && (heard.item ?? current).flatMap(TilawaEar.quranRefs) != nil
+            let dua = (heard.session === main || heard.item != nil) && !heard.session.quran && TilawaEar.duaEnabled && (heard.item ?? current) != nil
+            if quran || dua { ear.prepare(heard.item ?? current) }
+            speech.recognize = !((quran || dua) && ear.ready && (heard.item ?? current).flatMap(ear.refs) != nil)
             speech.wantSecond = quran && !speech.recognize && SecondEar.enabled
         }
         // Tilawa still loading (the first time it is downloaded, about 33 MB): listening starts
         // once it is ready, not on Apple's recogniser meanwhile, which then gave way to it unseen.
         speech.waitingFor = {
-            let quran = heard.session === main && main.quran && TilawaEar.enabled && current.flatMap(TilawaEar.quranRefs) != nil
-            let dua = heard.session === main && !main.quran && TilawaEar.duaEnabled && current != nil
+            let quran = (heard.session === main || heard.item != nil) && heard.session.quran && TilawaEar.enabled && (heard.item ?? current).flatMap(TilawaEar.quranRefs) != nil
+            let dua = (heard.session === main || heard.item != nil) && !heard.session.quran && TilawaEar.duaEnabled && (heard.item ?? current) != nil
             guard quran || dua, case .loading(let f) = TilawaEar.shared.state else { return nil }
             return f > 0.01 && f < 0.99 ? "يُنزَّل محرّك التلاوة… \(arNum(Int(f * 100)))٪" : "يُجهَّز محرّك التلاوة…"
         }
@@ -713,6 +717,8 @@ struct ContentView: View {
             TilawaEar.shared.prepare(item)
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
                 open(item); session.restore(0)
+                // `-hafz 1`: «حفّظني» on it instead.
+                if UserDefaults.standard.bool(forKey: "hafz") { hafz = item; return }
                 Task { @MainActor in
                     try? await Task.sleep(nanoseconds: 1_000_000_000)
                     while !TilawaEar.shared.ready && TilawaEar.enabled { try? await Task.sleep(nanoseconds: 1_000_000_000) }

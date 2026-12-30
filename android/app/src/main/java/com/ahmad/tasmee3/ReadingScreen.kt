@@ -317,7 +317,7 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
     val dua = item.marks == null
     // (Between two joined lines.)
     val lineGap = if (dua) (set.fontSize * 0.42f).dp else 2.dp
-    val lined: List<LineChunk>? = remember(segments, joined, width, set.fontSize, set.quranFont, set.tashkeel, Theme.textFont) {
+    val lined: List<LineChunk>? = remember(segments, joined, width, set.fontSize, set.quranFont, Theme.textFont) {
         val room = width - with(density) { 36.dp.roundToPx() }
         if (!joined || room <= 0) null else {
             val size = set.fontSize.toFloat()
@@ -327,7 +327,7 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
             val ring = with(density) { (size * 1.18f).dp.roundToPx() }
             val small = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
             val bracket = measurer.measure("[", TextStyle(fontSize = with(density) { 24.dp.toSp() })).size.width + pad
-            fun wide(i: Int) = if (i < 0) { if (dua) measurer.measure(arNum(-i), small).size.width else ring } else s.words[i].display(set.quranFont == "amiri").let { if (set.tashkeel) it else AR.stripDiacritics(it) }
+            fun wide(i: Int) = if (i < 0) { if (dua) measurer.measure(arNum(-i), small).size.width else ring } else s.words[i].display(set.quranFont == "amiri")
                 .let { measurer.measure(it, style, softWrap = false, maxLines = 1).size.width } + pad +
                 (if (s.words[i].open) bracket else 0) + (if (s.words[i].close) bracket else 0)
             val out = mutableListOf<LineChunk>()
@@ -521,7 +521,7 @@ private fun TextArea(model: AppModel, item: TextItem, weak: Set<Int>, chronic: S
                     if (held == i) DropdownMenu(true, { held = -1 }, shape = RoundedCornerShape(14.dp), containerColor = Theme.box) {
                         DropdownMenuItem({ Text("إبلاغ عن الكلمة", color = Theme.ink) }, { held = -1; onReport(w) })
                     }
-                    WordView(w, atCursor, model.hint, model.peek, w.gid in weak, size, set.tashkeel,
+                    WordView(w, atCursor, model.hint, model.peek, w.gid in weak, size,
                         (if (atCursor) Modifier.onGloballyPositioned {
                             spot.id = i; spot.top = it.positionInRoot().y; spot.bottom = spot.top + it.size.height
                         } else Modifier).then(if (wanted in i until j) Modifier.onGloballyPositioned { wantSpot.id = i; wantSpot.top = it.positionInRoot().y } else Modifier),

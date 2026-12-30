@@ -99,7 +99,7 @@ private fun Settings(model: AppModel, onSources: () -> Unit) {
             Section("حجم الخط") {
                 Card(Modifier.padding(16.dp)) {
                     val sample = "اَلسَّلامُ عَلَيْكَ يَا أَبَا عَبْدِ اللهِ"
-                    Plain(if (set.tashkeel) sample else AR.stripDiacritics(sample), fontFamily = Theme.amiri, maxLines = 1, softWrap = false,
+                    Plain(sample, fontFamily = Theme.amiri, maxLines = 1, softWrap = false,
                         fontSize = with(LocalDensity.current) { set.fontSize.dp.toSp() }, lineHeight = with(LocalDensity.current) { 64.dp.toSp() })
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("أ", color = Theme.sub, fontFamily = Theme.amiri, fontSize = 16.sp)
@@ -124,7 +124,6 @@ private fun Settings(model: AppModel, onSources: () -> Unit) {
             }
             Section("القراءة") {
                 Card {
-                    ToggleRow("إظهار التشكيل", "الحركات على الكلمات", set.tashkeel) { set.tashkeel = it }
                     HairLine()
                     ToggleRow("الأسطر متصلة", "يُعرض النص فقرةً متصلة كما في الكتاب، وعلى أول كل مقطع رقمه الصغير", set.joined) { set.joined = it }
                     HairLine()

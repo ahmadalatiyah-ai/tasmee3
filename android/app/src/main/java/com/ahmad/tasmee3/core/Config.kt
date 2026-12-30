@@ -6,7 +6,7 @@ import org.json.JSONObject
 /**
  * What the control panel sets for the apps without a new version (published/config, written by
  * admin/admin.js): {v, at, notice: {text, until}?, sections: [Section]?, occasions: [Occasion]?, doors?, userTexts: Boolean?,
- * off: [String]?, defaults: {fontSize, showTashkeel, appearance, textFont}?}. The same as
+ * off: [String]?, defaults: {fontSize, appearance, textFont}?}. The same as
  * ios/Tasmee3/Config.swift.
  */
 /** [hijri]: days the Hijri date is moved from Umm al-Qura, set each month once the crescent is sighted. */
@@ -44,12 +44,11 @@ class Config(val v: Int, val notice: Notice?, val sections: List<Sections.Sectio
     /** [until]: milliseconds since 1970; after it the daily rotation is back. */
     data class HadithDay(val title: String, val until: Long?)
     /** What a setting is for a reader who has not chosen it; null leaves the app's own. [look]: 0 auto, 1 light, 2 dark. */
-    data class Defaults(val fontSize: Int? = null, val tashkeel: Boolean? = null, val look: Int? = null, val textFont: String? = null,
+    data class Defaults(val fontSize: Int? = null, val look: Int? = null, val textFont: String? = null,
                         val joined: Boolean? = null, val strict: Boolean? = null, val useHints: Boolean? = null) {
         companion object {
             fun parse(o: JSONObject?) = Defaults(
                 o?.optDouble("fontSize")?.takeIf { it >= 20 && it <= 56 }?.toInt(),
-                o?.opt("showTashkeel") as? Boolean,
                 listOf("auto", "light", "dark").indexOf(o?.optString("appearance")).takeIf { it >= 0 },
                 o?.optString("textFont")?.takeIf { it == "amiri" || it == "scheherazade" },
                 o?.opt("joinLines") as? Boolean, o?.opt("strict") as? Boolean, o?.opt("useHints") as? Boolean)

@@ -165,7 +165,6 @@ enum Config {
         var out: [String: Any] = [:]
         // A JSON true is an NSNumber too, so a switch sent as the size is refused by its range.
         if let n = d["fontSize"] as? Double, Pref.fontRange.contains(n) { out[Pref.fontSize] = n }
-        if let b = d["showTashkeel"] as? Bool { out[Pref.tashkeel] = b }
         if let s = d["appearance"] as? String, Look(rawValue: s) != nil { out[Look.key] = s }
         if let s = d["textFont"] as? String, ["amiri", "scheherazade"].contains(s) { out[Pref.textFont] = s }
         for (name, key) in [("joinLines", Pref.joined), ("strict", "strict"), ("useHints", "useHints")] {
