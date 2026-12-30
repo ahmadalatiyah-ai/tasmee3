@@ -25,21 +25,27 @@ struct Qari: Identifiable, Equatable {
         return (try? JSONDecoder().decode([String: [[Int]]].self, from: j)) ?? [:]
     }
 
-    /// Brings one ayah's recording and keeps it. shortcut: straight from everyayah.com, for the trial; from our
-    /// own storage before the stores, once it is settled which recordings may be given out.
+    /// Brings one ayah's recording and keeps it: from our own copy (`qari/`), or where that was taken from.
     func fetch(_ key: String) async throws {
         if has(key) { return }
-        let (tmp, r) = try await URLSession.shared.download(from: URL(string: "https://everyayah.com/data/\(remote)/\(key).mp3")!)
-        // (A page that answers in place of the file, as a hotel's sign-in does, is no recording.)
-        guard (r as? HTTPURLResponse)?.statusCode == 200, Self.isMP3(tmp) else {
-            try? FileManager.default.removeItem(at: tmp)
-            throw URLError(.badServerResponse)
-        }
+        let tmp: URL
+        do { tmp = try await Self.bring("https://tasmee3-qari.ahmadalatiyah.workers.dev/\(id)/\(key).mp3") }
+        catch { try Task.checkCancellation(); tmp = try await Self.bring("https://everyayah.com/data/\(remote)/\(key).mp3") }
         var dir = Self.folder
         try FileManager.default.createDirectory(at: url(key).deletingLastPathComponent(), withIntermediateDirectories: true)
         var v = URLResourceValues(); v.isExcludedFromBackup = true
         try? dir.setResourceValues(v)
         if !has(key) { try FileManager.default.moveItem(at: tmp, to: url(key)) }
+    }
+
+    private static func bring(_ from: String) async throws -> URL {
+        let (tmp, r) = try await URLSession.shared.download(from: URL(string: from)!)
+        // (A page that answers in place of the file, as a hotel's sign-in does, is no recording.)
+        guard (r as? HTTPURLResponse)?.statusCode == 200, isMP3(tmp) else {
+            try? FileManager.default.removeItem(at: tmp)
+            throw URLError(.badServerResponse)
+        }
+        return tmp
     }
 
     private static func isMP3(_ u: URL) -> Bool {
