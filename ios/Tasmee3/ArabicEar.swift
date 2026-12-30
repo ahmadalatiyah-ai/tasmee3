@@ -65,6 +65,7 @@ final class ArabicEar {
         f.lenient = !reading.strict
         f.onGoOn = { [weak reading] p, read in reading?.goOn(to: p, read: read) }
         f.onBegin = { [weak reading] p in reading?.begin(at: p) }
+        f.onFound = { [weak reading] p in reading?.found(at: p) }
         f.atOnce = atOnce
         f.onWords = onWords
         f.onTaskStart = onTaskStart

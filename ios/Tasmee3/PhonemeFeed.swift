@@ -23,6 +23,8 @@ final class PhonemeFeed {
     var onGoOn: ((Int, Set<Int>) -> Void)?
     /// The reader began at this word, not at the one waited for (`Session.begin`).
     var onBegin: ((Int) -> Void)?
+    /// The same, found only after words were marked wrong: those marks were not the reader's.
+    var onFound: ((Int) -> Void)?
 
     private(set) var log: [String] = []
     static var debug = false
@@ -170,9 +172,11 @@ final class PhonemeFeed {
             defer { lastWritten = c }
             guard let f = Self.fold(c, quran: quran), c != lastWritten else { continue }
             buf.append(f); any = true
+            if opening != nil { opening!.append(f) }
         }
         if any { lastSound = now }
         drain(flush: false)
+        if any, findOpening() { drain(flush: false) }
     }
 
     /// Now and then: what is left after the reader fell silent.
@@ -366,6 +370,55 @@ final class PhonemeFeed {
         // (A sound or two misheard, and no other place anywhere near it, is clear too.)
         if best.cost <= 1.5 && second - best.cost >= 2 || best.cost <= Double(head.count) * 0.2 && second - best.cost >= 4 { return (best.at, false) }
         return (nil, best.cost <= Double(head.count) * 0.2 && head.count < Self.beginLast)
+    }
+
+    /// All that was heard since the reading began, while the place it began at may still be looked for.
+    private var opening: [Character]? = []
+    private var openingNext = 20
+    static let openingLast = 80
+
+    /// Words were marked wrong at the very beginning: the reader may have begun further on, in the middle
+    /// of a word even. All that was heard, laid against the whole text, must fit one place and no other.
+    private func findOpening() -> Bool {
+        guard onFound != nil, !quran, !atOnce, let all = opening, all.count >= openingNext else { return false }
+        guard all.count <= Self.openingLast else { opening = nil; return false }
+        guard heard.contains(Self.wrong) || held?() == true else { return false }
+        openingNext = all.count + 6
+        var ref: [Sound] = [], own: [Int] = []
+        for k in words.indices where !words[k].opt { for x in sounds(of: k, after: ref) { ref.append(x); own.append(k) } }
+        guard ref.count > all.count else { opening = nil; return false }
+        // (`from`: the sound of the text each lining up begins at.)
+        var d = [Double](repeating: 0, count: ref.count + 1), from = Array(0...ref.count)
+        for h in all {
+            var up = d[0], upFrom = from[0]
+            d[0] += 1
+            for i in 1...ref.count {
+                let a = up + Self.differ(ref[i - 1], h), b = d[i] + 1, c = d[i - 1] + (ref[i - 1].may ? 0 : 1)
+                let f = a <= b && a <= c ? upFrom : b <= c ? from[i] : from[i - 1]
+                up = d[i]; upFrom = from[i]
+                d[i] = min(a, b, c); from[i] = f
+            }
+        }
+        guard let end = d.indices.min(by: { d[$0] < d[$1] }) else { return false }
+        let second = d.indices.filter { abs(from[$0] - from[end]) > 12 }.map { d[$0] }.min() ?? 99
+        guard d[end] <= Double(all.count) * 0.25, second - d[end] >= 4 else { return false }
+        opening = nil
+        // The first word begun there, and what was heard from it on.
+        guard let q = own[min(from[end], own.count - 1)...].first(where: { k in own.firstIndex(of: k)! >= from[end] }),
+              q > (expected?() ?? 0) + Self.window else { return false }
+        let first = own.firstIndex(of: q)!, stretch = Array(ref[first..<min(ref.count, first + all.count + 10)])
+        var cut = 0, best = Double.infinity
+        for o in 0..<min(12, all.count) {
+            var e = [Double](repeating: 0, count: stretch.count + 1)
+            for i in 1...stretch.count { e[i] = e[i - 1] + (stretch[i - 1].may ? 0 : 1) }
+            for h in all[o...] { Self.step(&e, stretch, h) }
+            if let c = e.min(), c < best { best = c; cut = o }
+        }
+        onFound?(q)
+        guard expected?() == q else { return false }
+        note("بدأ القارئ من «\(words[q].txt)» (\(q))، عُرف بعد \(all.count) صوتًا")
+        beginWith = nil; heard = []; buf = Array(all[cut...])
+        return true
     }
 
     private func drain(flush: Bool) {

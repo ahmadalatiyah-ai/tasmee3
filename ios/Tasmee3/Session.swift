@@ -527,6 +527,16 @@ final class Session: ObservableObject {
         logEvent("بدء القراءة من «\(words[p].txt)» (\(p))")
     }
 
+    /// The same, found once words before `p` were already marked: the reader wasn't reading them, so
+    /// they are hidden again and none of them counts. (Not after help was asked for.)
+    func found(at p: Int) {
+        guard p > pos, p < words.count, !finished, words[..<p].allSatisfy({ $0.prior || !$0.revealed }) else { return }
+        for q in 0..<p where !words[q].prior && words[q].state != .hidden { words[q].state = .hidden; words[q].wrong = false }
+        errs = 0; errAt.removeAll(); errPos = -1; heardAtErr.removeAll()
+        rp = nil; badAt = nil; recentAt = -1; lastList = []
+        begin(at: p)
+    }
+
     /// Takes back the words from `p` on, passed a moment ago: something was said before word
     /// `p` that isn't in the text (Tilawa tells it only once the reader is past it). The next
     /// word heard wrong then stops the reader at `p`.
