@@ -44,6 +44,30 @@ final class SpeechEngine: NSObject, ObservableObject {
     /// Recognition tasks in a row that failed before hearing anything.
     private var failStreak = 0
 
+    override init() {
+        super.init()
+        // A call or a headset coming or going stops the audio engine by itself: say so, rather
+        // than go on showing that we listen.
+        let n = NotificationCenter.default
+        n.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+            if note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue { self?.cutOff() }
+        }
+        n.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
+            let why = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap(AVAudioSession.RouteChangeReason.init)
+            if why == .newDeviceAvailable || why == .oldDeviceUnavailable { self?.cutOff() }
+        }
+        n.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
+            if self?.engine.isRunning == false { self?.cutOff() }
+        }
+    }
+
+    private func cutOff() {
+        // (Only while listening: stop() also lets go of the audio session, which may be the reciter's.)
+        guard listening else { return }
+        stop()
+        status = "توقف الاستماع. اضغط للمتابعة."
+    }
+
     func authorize(_ done: @escaping (Bool) -> Void) {
         SFSpeechRecognizer.requestAuthorization { auth in
             AVAudioSession.sharedInstance().requestRecordPermission { granted in

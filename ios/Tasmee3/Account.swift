@@ -111,6 +111,8 @@ final class Account: ObservableObject {
             return id
         } catch let c as Code {
             // The account was deleted or its password changed elsewhere.
+            // A deleted account shares nothing any more: what is here stays, whoever signs in next.
+            if c.code == "USER_NOT_FOUND" { SyncState.forget() }
             if ["TOKEN_EXPIRED", "USER_NOT_FOUND", "USER_DISABLED", "INVALID_REFRESH_TOKEN"].contains(c.code) { leave() }
             throw Self.problem(c)
         }

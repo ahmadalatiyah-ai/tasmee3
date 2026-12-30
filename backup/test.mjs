@@ -6,7 +6,7 @@ import path from 'node:path'
 
 const E = '127.0.0.1:8180', tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bak-'))
 Object.assign(process.env, { FIRESTORE_EMULATOR: E, BACKUP_DIR: path.join(tmp, 'mac'), BACKUP_DISK: path.join(tmp, 'none'), BACKUP_SECRET: 'x'.repeat(40) })
-const { backup, restore, gone, readAll, LIVE } = await import('./backup.mjs')
+const { backup, restore, gone, readAll, LIVE, fit, open } = await import('./backup.mjs')
 const w = (await import('./worker.js')).default
 const url = (p, d) => `http://${E}/v1/projects/${p}/databases/(default)/documents/${d}`
 const auth = { authorization: 'Bearer owner', 'content-type': 'application/json' }
@@ -37,6 +37,11 @@ assert.match(fs.readFileSync(path.join(tmp, 'mac', 'deletions.log'), 'utf8'), /r
 await restore(file, A)
 assert.deepEqual(gone({ 'accounts/a': 1, 'users/a/data/texts': 1 }, {}), { n: { accounts: 1, 'users/data': 1 }, alert: false })
 assert.equal(gone({ 'published/current': 1 }, {}).alert, true)
+
+// A flood of long reports leaves the bucket's copy without their texts, not without the rest.
+const junk = { docs: { 'reports/a': { body: { stringValue: Array.from({ length: 5000 }, Math.random).join() }, note: { stringValue: 'n' } }, 'published/current': { json: { stringValue: '1' } } } }
+assert.deepEqual(open(fit(junk, 'k'), 'k'), junk)
+assert.deepEqual(open(fit(junk, 'k', 1000), 'k').docs, { 'reports/a': { note: { stringValue: 'n' } }, 'published/current': junk.docs['published/current'] })
 
 // The locked bucket's door.
 const held = new Map()

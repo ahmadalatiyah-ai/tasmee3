@@ -2,8 +2,8 @@
 import json,base64,time,urllib.request,urllib.error
 B='http://127.0.0.1:8180/v1/projects/demo-tasmee3/databases/(default)/documents/'
 b=lambda o: base64.urlsafe_b64encode(json.dumps(o).encode()).rstrip(b'=').decode()
-def tok(uid,email,ver=True):
-    n=int(time.time()); return b({'alg':'none','typ':'JWT'})+'.'+b({'iss':'https://securetoken.google.com/demo-tasmee3','aud':'demo-tasmee3','iat':n,'exp':n+3600,'auth_time':n,'sub':uid,'user_id':uid,'email':email,'email_verified':ver,'firebase':{'sign_in_provider':'password','identities':{}}})+'.'
+def tok(uid,email,ver=True,by='google.com'):
+    n=int(time.time()); return b({'alg':'none','typ':'JWT'})+'.'+b({'iss':'https://securetoken.google.com/demo-tasmee3','aud':'demo-tasmee3','iat':n,'exp':n+3600,'auth_time':n,'sub':uid,'user_id':uid,'email':email,'email_verified':ver,'firebase':{'sign_in_provider':by,'identities':{}}})+'.'
 def v(x): return {'integerValue':str(x)} if isinstance(x,int) else {'arrayValue':{'values':[v(i) for i in x]}} if isinstance(x,list) else {'stringValue':x}
 def q(m,p,t=None,f=None):
     r=urllib.request.Request(B+p,method=m,data=None if f is None else json.dumps({'fields':{k:v(x) for k,x in f.items()}}).encode(),headers={'content-type':'application/json',**({'authorization':'Bearer '+t} if t else {})})
@@ -14,6 +14,8 @@ O='owner'
 urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8180/emulator/v1/projects/demo-tasmee3/databases/(default)/documents',method='DELETE'))
 q('PATCH','admins/head',O,{}); q('PATCH','helpers/h@x.com',O,{'at':1,'can':['reports']}); q('PATCH','helpers/t@x.com',O,{'at':1,'can':['texts']}); q('PATCH','reports/r1',O,{'kind':'a','note':'n','app':'x','at':1})
 texts=tok('tx','t@x.com')
+# Someone who registered a helper's address with a password, and the helper pressed the link.
+squat=tok('sq','t@x.com',True,'password')
 head,helper,fake,me,other=tok('head','o@x.com'),tok('hh','h@x.com'),tok('ff','h@x.com',False),tok('me','m@x.com'),tok('ot','q@x.com')
 doc={'json':'{}'}; acc={'email':'m@x.com','by':'p','app':'i','created':1,'seen':1}
 T=[('anon reads reports','GET','reports/r1',None,None,403),('anon lists users','GET','accounts',None,None,403),('anon publishes','PATCH','published/current',None,doc,403),
@@ -27,6 +29,7 @@ T=[('anon reads reports','GET','reports/r1',None,None,403),('anon lists users','
 ('good report, no sign-in','POST','reports',None,{'kind':'a','note':'n','app':'x','at':1},200),('huge report','POST','reports',None,{'kind':'a','note':'n'*5001,'app':'x','at':1},403),('report with extra field','POST','reports',None,{'kind':'a','note':'n','app':'x','at':1,'z':1},403),
 ('offered text','POST','reports',None,{'kind':'نص مقترح','text':'t','note':'','app':'x','at':1,'body':'ن'*60000},200),('offered text too long','POST','reports',None,{'kind':'نص مقترح','note':'','app':'x','at':1,'body':'n'*60001},403),('offered text not a string','POST','reports',None,{'kind':'نص مقترح','note':'','app':'x','at':1,'body':5},403),
 ('body on another kind','POST','reports',None,{'kind':'a','note':'','app':'x','at':1,'body':'n'},403),('report dated far ahead','POST','reports',None,{'kind':'a','note':'n','app':'x','at':int(time.time()*1000)+3*86400000},403),('report dated now','POST','reports',None,{'kind':'a','note':'n','app':'x','at':int(time.time()*1000)},200),
+('password sign-up with a helper address: entry','GET','helpers/t@x.com',squat,None,403),('...publishes','PATCH','published/current',squat,doc,403),
 ('helper without reports reads them','GET','reports/r1',texts,None,403),
 ('texts helper edits a draft','PATCH','drafts/d1',texts,doc,200),('texts helper publishes the list','PATCH','published/current',texts,doc,200),('texts helper keeps a version','PATCH','history/000001',texts,doc,200),
 ('texts helper deletes a draft','DELETE','drafts/d1',texts,None,403),('texts helper deletes the list','DELETE','published/current',texts,None,403),('head deletes the list','DELETE','published/current',head,None,403),('head deletes the settings','DELETE','published/config',head,None,403),
