@@ -88,6 +88,15 @@ final class PhonemeFeed {
         return near.contains([a.c, b]) ? 0.5 : 1
     }
 
+    /// The same, for a du'a or poem in «حفّظني», where nothing after the word makes up for a sound misheard:
+    /// «مَروعه» is often said, and written, «مروعت» or «بروعه».
+    private func differ(_ i: Int, _ ref: [Sound], _ own: [Int], _ b: Character) -> Double {
+        let c = Self.differ(ref[i], b)
+        guard c == 1, atOnce, !quran else { return c }
+        let first = i == 0 || own[i - 1] != own[i], last = i + 1 == ref.count || own[i + 1] != own[i]
+        return last && ref[i].c == "ه" && b == "ت" || first && ref[i].c == "م" && b == "ب" ? 0.5 : c
+    }
+
     /// `stop`: the word ends its line (in the Qur'an, an ayah: a «ةٍ» is read «ه» there).
     static func sounds(_ txt: String, next: String?, quran: Bool = false, stop: Bool = false) -> [Sound] {
         var letters: [(Character, Bool)] = []      // the letter, and whether a tanwin is on it
@@ -197,6 +206,8 @@ final class PhonemeFeed {
     /// A sound heard that is none of the text's (a word read again, a word added) costs this; a
     /// sound of the text unheard, or heard as another, costs one.
     static let extra = 0.35
+    /// What is heard is taken for words before the place, in a du'a or poem of «حفّظني», only when it fits them better by this much.
+    static let again = 0.3
     /// Each sound of the text that is heard draws the lining up on by this much: without it, what
     /// follows a word said wrong would sooner be taken for words added.
     static let pull = 0.3
@@ -251,12 +262,16 @@ final class PhonemeFeed {
         guard n > 0, m > 0 else { return [] }
         var d = [[Double]](repeating: [Double](repeating: 0, count: m + 1), count: n + 1)
         var bk = [[UInt8]](repeating: [UInt8](repeating: 0, count: m + 1), count: n + 1)
-        for j in 1...m { d[0][j] = Self.extra * Double(j); bk[0][j] = 3 }
+        // (A line rhymes with the one before, «الشريعه» «مَروعه», and the reader is not saying that one again. A short
+        // word is too easily found inside another for that.)
+        let again = nb > 0 && atOnce && !quran && list.first.map(weight) ?? 0 >= 4 ? Self.again : 0
+        d[0][0] = again
+        for j in 1...m { d[0][j] = again + Self.extra * Double(j); bk[0][j] = 3 }
         for i in 1...n {
             let del = ref[i - 1].may ? 0.0 : 1.0
-            d[i][0] = i <= nb ? 0 : d[i - 1][0] + del; bk[i][0] = 2
+            d[i][0] = i < nb ? again : i == nb ? 0 : d[i - 1][0] + del; bk[i][0] = 2
             for j in 1...m {
-                let a = d[i - 1][j - 1] + Self.differ(ref[i - 1], buf[j - 1]) - (i > nb ? Self.pull : 0)
+                let a = d[i - 1][j - 1] + differ(i - 1, ref, own, buf[j - 1]) - (i > nb ? Self.pull : 0)
                 let b = d[i - 1][j] + del
                 let c = d[i][j - 1] + Self.extra
                 if a <= b + tie, a <= c + tie { d[i][j] = a; bk[i][j] = 1 } else if b <= c + tie { d[i][j] = b; bk[i][j] = 2 } else { d[i][j] = c; bk[i][j] = 3 }
@@ -278,7 +293,7 @@ final class PhonemeFeed {
             let w = own[i - 1]
             switch bk[i][j] {
             case 1:
-                let c = Self.differ(ref[i - 1], buf[j - 1])
+                let c = differ(i - 1, ref, own, buf[j - 1])
                 err[w, default: 0] += c; other[w, default: 0] += c
                 okAt[i - 1] = c < 1
                 // (Sounds added inside a word are that word's; between two words, nobody's.)
