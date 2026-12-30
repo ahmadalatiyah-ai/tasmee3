@@ -22,6 +22,11 @@ struct HafzStep: Equatable {
     let words: Range<Int>
 }
 
+extension TextItem {
+    /// Its lines are halves of verses, two by two.
+    var isPoem: Bool { cat == "الرثاء والشعر" || cat == "الشعر الشعبي" }
+}
+
 enum Hafz {
     /// A part is no longer than this many words where the text allows it, and no shorter than `least`.
     static let most = 12, least = 4
@@ -33,16 +38,24 @@ enum Hafz {
     /// The pieces of a text, in order, each a range of words in it; `starts`: which of them begin a line.
     /// (A basmala that is no ayah is in none: it is shown and heard once, not learnt.)
     /// `joined`: the words written with the one before them, the letters of «الٓمٓ» after the first among them.
-    struct Parts: Equatable { var all: [Range<Int>] = []; var starts: Set<Int> = []; var joined: Set<Int> = [] }
+    struct Parts: Equatable { var all: [Range<Int>] = []; var starts: Set<Int> = []; var joined: Set<Int> = []; var verses = false }
 
-    /// `ayah`: the surah and ayah of a line, in the Qur'an.
-    static func parts(_ words: [Word], without: Set<Int> = [], ayah: ((Int) -> (surah: Int, ayah: Int)?)? = nil) -> Parts {
+    /// `ayah`: the surah and ayah of a line, in the Qur'an. `verses`: a poem, a verse to every two lines; a verse
+    /// is one piece, or its two halves when it is long.
+    static func parts(_ words: [Word], without: Set<Int> = [], verses: Bool = false, ayah: ((Int) -> (surah: Int, ayah: Int)?)? = nil) -> Parts {
         var out = Parts(), i = 0
         out.joined = Set(words.indices.filter { words[$0].glue })
+        out.verses = verses
         while i < words.count {
             var j = i
             while j < words.count, words[j].seg == words[i].seg { j += 1 }
             if without.contains(words[i].seg) { i = j; continue }
+            if verses {
+                if words[i].seg % 2 == 1, let l = out.all.last, words[l.lowerBound].seg == words[i].seg - 1 {
+                    if j - l.lowerBound <= most { out.all[out.all.count - 1] = l.lowerBound..<j } else { out.all.append(i..<j) }
+                } else { out.starts.insert(out.all.count); out.all.append(i..<j) }
+                i = j; continue
+            }
             out.starts.insert(out.all.count)
             let line = Array(words[i..<j])
             out.all += (ayah?(words[i].seg).map { quran(line, cuts["\($0.surah):\($0.ayah)"] ?? []) } ?? cut(line)).map { $0.lowerBound + i ..< $0.upperBound + i }
@@ -175,10 +188,10 @@ enum Hafz {
 
     /// A day's pieces, the very short ayat among them put together: «وَالْفَجْرِ وَلَيَالٍ عَشْرٍ وَالشَّفْعِ وَالْوَتْرِ».
     static func grouped(_ p: Parts, _ day: Range<Int>) -> Parts {
-        var out = Parts(joined: p.joined), short = false   // whether the last one holds only whole, very short ayat
+        var out = Parts(joined: p.joined, verses: p.verses), short = false   // whether the last one holds only whole, very short ayat
         for k in day {
             let r = p.all[k], starts = p.starts.contains(k) || k == day.lowerBound
-            let small = r.count <= least && p.starts.contains(k) && (k + 1 == p.all.count || p.starts.contains(k + 1))
+            let small = !p.verses && r.count <= least && p.starts.contains(k) && (k + 1 == p.all.count || p.starts.contains(k + 1))
             if small, short, let l = out.all.last, l.upperBound == r.lowerBound, l.count + r.count <= together {
                 out.all[out.all.count - 1] = l.lowerBound..<r.upperBound
                 continue

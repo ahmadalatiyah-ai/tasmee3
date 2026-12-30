@@ -1,5 +1,5 @@
 import Foundation
-// swiftc -o /tmp/hafz tools/hafz/main.swift Tasmee3/{Hafz,Session,Arabic}.swift && /tmp/hafz Tasmee3/quran.json
+// swiftc -o /tmp/hafz tools/hafz/main.swift Tasmee3/{Hafz,Session,Arabic}.swift && /tmp/hafz Tasmee3/quran.json Tasmee3/haqiba.json
 struct File: Decodable { let items: [TextItem] }
 let surahs = try! JSONDecoder().decode(File.self, from: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))).items
 func words(_ t: TextItem) -> [Word] { let s = Session(); s.load(t, quiet: true); return s.words }
@@ -65,4 +65,21 @@ let one = Hafz.covered(HafzStep(kind: .fade(1), words: 5..<14)), two = Hafz.cove
 precondition(one.count == 3 && two.count == 6 && one.isSubset(of: two))
 // A word joined to another is covered with it.
 precondition(Hafz.covered(HafzStep(kind: .fade(2), words: 0..<5), joined: [1, 3]) == [2, 3, 4])
+// A poem goes by the verse, its two halves together, or one after the other when it is long; no two verses are ever mixed.
+let poems = try! JSONDecoder().decode(File.self, from: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[2]))).items.filter(\.isPoem)
+var verses = 0, halved = 0
+for t in poems {
+    let w = words(t), p = Hafz.parts(w, verses: true)
+    func verse(_ i: Int) -> Int { w[i].seg / 2 }
+    precondition(p.all.flatMap { Array($0) } == Array(w.indices), t.title)
+    precondition(p.starts.count == Set(w.map { $0.seg / 2 }).count, t.title)
+    precondition(p.all.allSatisfy { verse($0.lowerBound) == verse($0.upperBound - 1) && ($0.lowerBound == 0 || w[$0.lowerBound - 1].seg != w[$0.lowerBound].seg) }, t.title)
+    for k in p.starts { let d = Hafz.day(p, from: k, ayat: 1); precondition(Set(p.all[d].flatMap { $0.map(verse) }).count == 1, t.title) }
+    precondition(Hafz.grouped(p, p.all.indices).all == p.all, t.title)
+    // A place kept from when they went by the half stays in its verse.
+    let old = Hafz.parts(w)
+    for k in old.all.indices { precondition(verse(p.all[Hafz.moved(k, from: old, to: p)].lowerBound) == verse(old.all[k].lowerBound), t.title) }
+    verses += p.starts.count; halved += p.all.count - p.starts.count
+}
+print("poems", poems.count, "verses", verses, "learnt by halves", halved)
 print("ok")
