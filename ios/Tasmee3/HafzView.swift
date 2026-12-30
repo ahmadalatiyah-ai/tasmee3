@@ -15,6 +15,8 @@ struct HafzPlan: Codable, Equatable {
     var last: Int?
     /// Once the whole text is known: when it is to be recited again.
     var recall: Recall?
+    /// How the ayat were cut when `at` was written: nil before 2026-12-30.
+    var cut: Int? = 1
 }
 
 /// shortcut: kept on this phone only; add to `Sync` when it should follow the reader's account.
@@ -118,13 +120,22 @@ struct HafzView: View {
         times = qari.times()
         kept = Qari.kept()
         refs = TilawaEar.quranRefs(item) ?? []
-        let item = item
+        let item = item, refs = refs
         DispatchQueue.global(qos: .userInitiated).async {
             let s = Session()
             s.load(item, quiet: true)
-            let w = s.words, p = Hafz.parts(w, without: Set(item.lines.indices.filter { basmala($0) }))
+            let w = s.words, none = Set(item.lines.indices.filter { basmala($0) })
+            let p = Hafz.parts(w, without: none, ayah: refs.isEmpty ? nil : { $0 < refs.count ? refs[$0] : nil })
+            let old = refs.isEmpty ? p : Hafz.parts(w, without: none)
             DispatchQueue.main.async {
                 words = w; parts = p
+                if plan.cut == nil {
+                    plan.at = Hafz.moved(plan.at, from: old, to: p)
+                    plan.before = plan.before.map { Hafz.moved($0, from: old, to: p) }
+                    if old != p { plan.step = 0 }
+                    plan.cut = 1
+                    HafzStore.save(item.title, plan)
+                }
                 plan.at = min(plan.at, p.all.count)
                 pickToday()
                 phase = .setup
@@ -603,7 +614,7 @@ struct HafzView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 18).padding(.vertical, 16)
 
-            text(session.words[(step.flatMap { opening($0.words) } == nil ? span : 0..<span.upperBound).clamped(to: 0..<session.words.count)], hidden: step.map(Hafz.covered) ?? [], cursor: player.playing ? nil : session.cursor)
+            text(session.words[(step.flatMap { opening($0.words) } == nil ? span : 0..<span.upperBound).clamped(to: 0..<session.words.count)], hidden: step.map { Hafz.covered($0, joined: parts.joined) } ?? [], cursor: player.playing ? nil : session.cursor)
                 // (Drawn afresh for each step: a word being covered would show through while it fades.)
                 .id("\(at)-\(tries)")
 
