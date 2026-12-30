@@ -43,6 +43,8 @@ final class PhonemeFeed {
     /// other sounds were heard in its place (the model drops sounds on a reciter's long vowels).
     /// Measured on the Mac, 19 Dec 2026: 16 of the user's 19 swaps, 10 false in 2884 words.
     let quran: Bool
+    /// «حفّظني»: a wrong word is red at once, though nothing is said after it.
+    var atOnce = false
 
     init(words: [Word], quran: Bool = false) {
         self.words = words
@@ -230,7 +232,7 @@ final class PhonemeFeed {
 
     /// The words from `p` on against what is heard: each word reached, whether it was heard right,
     /// whether enough follows it to say so, and where in what is heard it ends.
-    private func line(from p: Int, flush: Bool) -> [Judged] {
+    private func line(from p: Int, flush: Bool, tie: Double = 0) -> [Judged] {
         var ref: [Sound] = [], own: [Int] = [], list: [Int] = []
         // The words before the place too: the reader may be reading some of them again, from any
         // of them (after a stop, most do).
@@ -253,7 +255,7 @@ final class PhonemeFeed {
                 let a = d[i - 1][j - 1] + Self.differ(ref[i - 1], buf[j - 1]) - (i > nb ? Self.pull : 0)
                 let b = d[i - 1][j] + del
                 let c = d[i][j - 1] + Self.extra
-                if a <= b, a <= c { d[i][j] = a; bk[i][j] = 1 } else if b <= c { d[i][j] = b; bk[i][j] = 2 } else { d[i][j] = c; bk[i][j] = 3 }
+                if a <= b + tie, a <= c + tie { d[i][j] = a; bk[i][j] = 1 } else if b <= c + tie { d[i][j] = b; bk[i][j] = 2 } else { d[i][j] = c; bk[i][j] = 3 }
             }
         }
         // How far into the text the reader is: where the lining up of all that is heard is cheapest.
@@ -291,6 +293,9 @@ final class PhonemeFeed {
         }
         // (A word begun, then said again whole but for its first sound, «الـ… عليم»: only that sound is wanting.)
         for (w, g) in gaps { for x in g { err[w, default: 0] += x.cost <= 3 && x.after >= 3 && Int(x.after) >= weight(w) - 1 ? min(x.cost, 1) : x.cost } }
+        // (The Qur'an judged by this ear alone, «حفّظني»: a word not heard was left out. But the microphone
+        // may open a moment into the first word, and then the one after it is heard.)
+        func clipped(_ w: Int) -> Bool { given == 0 && w == list.first && list.count > 1 && (hits[list[1]] ?? 0) >= 2 }
         var out: [Judged] = []
         var carried = 0
         for w in list {
@@ -298,7 +303,7 @@ final class PhonemeFeed {
             let hits = okAt[(last + 1)..<top].filter { $0 }.count
             let e = end[w] ?? carried
             carried = e
-            out.append(Judged(word: w, right: !(tooFar(err[w] ?? 0, weight(w)) && (!quran || (other[w] ?? 0) >= 1)), done: flush || hits >= Self.after, heardStart: start[w], heardEnd: e))
+            out.append(Judged(word: w, right: !(tooFar(err[w] ?? 0, weight(w)) && (!quran || (other[w] ?? 0) >= 1 || atOnce && !clipped(w))), done: flush || hits >= Self.after, heardStart: start[w], heardEnd: e))
         }
         return out
     }
@@ -386,7 +391,17 @@ final class PhonemeFeed {
                 }
             }
             let got = line(from: p, flush: flush)
-            guard let first = got.first, first.word == p, first.done else { return }
+            if atOnce, !stopped, flush, got.isEmpty, wentPast(p) {
+                note("«\(words[p].txt)» ✗ لم تُقل، سُمع ما بعدها: \(String(buf.prefix(16)))")
+                giveUnsounded(at..<p)
+                give(Self.wrong)
+                if held?() != true { give(Self.wrong) }
+                buf = []
+                return
+            }
+            guard var first = got.first, first.word == p, first.done else { return }
+            // (After a word with no sound of its own, «يا», a sound heard may be that word's: laid out at the same cost, it is before this one, not in it.)
+            if !first.right, !stopped, p > 0, !words[p - 1].opt, sounds[p - 1].isEmpty, let again = line(from: p, flush: flush, tie: 1e-9).first, again.word == p, again.done, again.right { first = again }
             let said = first.right && !quran ? otherWord(p, first) : nil
             if let said { note("«\(words[p].txt)» ✗ سُمعت «\(said)»") }
             if first.right, said == nil {
@@ -412,6 +427,8 @@ final class PhonemeFeed {
                 note("«\(words[p].txt)» ✗ سُمع \(String(buf.prefix(12)))")
                 giveUnsounded(at..<p)
                 give(Self.wrong)
+                // (`Session` marks a word only once another is heard after it, and the reader may have stopped here.)
+                if atOnce, held?() != true { give(Self.wrong) }
                 guard held?() == true else { buf.removeFirst(min(buf.count, max(1, first.heardEnd))); continue }
                 if !lenient { buf = []; return }
                 continue
@@ -423,6 +440,17 @@ final class PhonemeFeed {
             }
             guard goOn(past: p, got) else { return }
         }
+    }
+
+    /// Whether all that was heard is words that come after `p` in the text: `p` was left out.
+    private func wentPast(_ p: Int) -> Bool {
+        guard buf.count >= 5, !readAgain(buf, before: p) else { return false }
+        var ref: [Sound] = []
+        for k in p + 1..<min(words.count, p + Self.window) where !words[k].opt { ref += sounds(of: k, after: ref) }
+        guard ref.count >= buf.count else { return false }
+        var d = [Double](repeating: 0, count: ref.count + 1)
+        for h in buf { Self.step(&d, ref, h) }
+        return (d.min() ?? 99) <= Double(buf.count) * 0.25
     }
 
     /// Stopped at `p`, the reader reads on: once two words after it are heard right, with few gone

@@ -56,15 +56,16 @@ final class ArabicEar {
     }
 
     /// Starts following the reader of a du'a from where `reading` is.
-    func start(_ reading: Session, onWords: @escaping ([String], Bool) -> Void, onTaskStart: @escaping () -> Void) {
+    func start(_ reading: Session, atOnce: Bool = false, onWords: @escaping ([String], Bool) -> Void, onTaskStart: @escaping () -> Void) {
         self.reading = reading
         reading.exactInput = true
-        let f = PhonemeFeed(words: reading.words)
+        let f = PhonemeFeed(words: reading.words, quran: reading.quran)
         f.expected = { [weak reading] in reading?.pos ?? 0 }
         f.held = { [weak reading] in reading.map { $0.pos < $0.words.count && $0.words[$0.pos].state == .bad } ?? false }
         f.lenient = !reading.strict
         f.onGoOn = { [weak reading] p, read in reading?.goOn(to: p, read: read) }
         f.onBegin = { [weak reading] p in reading?.begin(at: p) }
+        f.atOnce = atOnce
         f.onWords = onWords
         f.onTaskStart = onTaskStart
         #if DEBUG
