@@ -72,12 +72,17 @@ service cloud.firestore {
         && request.resource.data.keys().hasAll(['email', 'by', 'app', 'created', 'seen'])
         && request.resource.data.email == request.auth.token.email
         && text(request.resource.data, 'by', 40) && text(request.resource.data, 'app', 60)
-        && request.resource.data.created is int && request.resource.data.seen is int;
+        && request.resource.data.created is int && request.resource.data.seen is int
+        // (A time far ahead would sit on top of the panel's list for good.)
+        && request.resource.data.seen <= request.time.toMillis() + 86400000;
     }
 
     // Anyone using the app can send a report; only an admin can see them.
     match /reports/{id} {
-      allow read, update: if can('reports');
+      allow read: if can('reports');
+      // The panel only marks one as seen to; what was sent stays as it was sent.
+      allow update: if can('reports') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done'])
+        && request.resource.data.done is bool;
       allow create: if request.resource.data.keys().hasOnly(['kind', 'text', 'seg', 'word', 'reason', 'note', 'app', 'at', 'body'])
         && request.resource.data.keys().hasAll(['kind', 'note', 'app', 'at'])
         && text(request.resource.data, 'kind', 40) && text(request.resource.data, 'note', 5000)
