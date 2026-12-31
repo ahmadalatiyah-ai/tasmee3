@@ -86,6 +86,7 @@ class Contribute(context: Context, private val scope: CoroutineScope, private va
     /** From the microphone's own thread. */
     fun add(b: ByteArray, n: Int): Unit = synchronized(lock) {
         val o = out ?: return
+        if (written + n > MOST) return
         try { o.write(b, 0, n); written += n } catch (e: IOException) { out = null; Log.w("Tasmee3", "contribute: $e") }
     }
 
@@ -115,7 +116,7 @@ class Contribute(context: Context, private val scope: CoroutineScope, private va
                 for (j in dir.listFiles { f -> f.extension == "json" }.orEmpty()) {
                     if (!on) break
                     val wav = File(dir, j.nameWithoutExtension + ".wav")
-                    if (!wav.exists()) { j.delete(); continue }
+                    if (!wav.exists() || wav.length() > MOST + 44) { wav.delete(); j.delete(); continue }
                     if (!put(wav) || !put(j)) break
                     wav.delete(); j.delete()
                 }
@@ -151,6 +152,7 @@ class Contribute(context: Context, private val scope: CoroutineScope, private va
 
     companion object {
         /** Where worker/worker.js runs; empty until it does, and then nothing of this shows. */
+        private const val MOST = 25L * 1024 * 1024 - 44
         const val BASE = "https://tasmee3-recordings.ahmadalatiyah.workers.dev"
 
         /** The start of a 16 kHz mono 16-bit WAV with [bytes] of sound after it. */
