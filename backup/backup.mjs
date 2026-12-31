@@ -102,6 +102,21 @@ const secret = () => {
   return s
 }
 
+/** The bucket's door takes this much (worker.js). */
+export const MAX = 90 * 1024 * 1024
+/** Anyone can send a report with a long text in it: if a flood of them makes the copy too big
+ *  for the bucket, the bucket's copy goes without those texts, so the rest still gets there. */
+export function fit(o, key, max = MAX) {
+  const all = seal(o, key)
+  if (all.length <= max) return all
+  const docs = Object.fromEntries(Object.entries(o.docs).map(([p, d]) => {
+    if (!p.startsWith('reports/') || !d.body) return [p, d]
+    const { body, ...rest } = d
+    return [p, rest]
+  }))
+  return seal({ ...o, docs }, key)
+}
+
 // ---------- what went since the last copy
 
 const group = p => { const s = p.split('/'); return s.filter((_, i) => i % 2 === 0).join('/') }
@@ -141,7 +156,9 @@ export async function backup(project) {
   const up = home('.tasmee3-backup-upload')
   if (!emulator && fs.existsSync(up)) {
     const u = JSON.parse(fs.readFileSync(up, 'utf8'))
-    const r = await fetch(`${u.url}/${name}`, { method: 'PUT', body: sealed, headers: { authorization: 'Bearer ' + u.key, 'x-alert': went.alert ? '1' : '0' } })
+    const small = fit({ project, at, docs, accounts }, key)
+    if (small.length < sealed.length) tell('النسخة أكبر من حد المخزن: رُفعت بلا نصوص البلاغات. راجع البلاغات، قد تكون إغراقًا.')
+    const r = await fetch(`${u.url}/${name}`, { method: 'PUT', body: small, headers: { authorization: 'Bearer ' + u.key, 'x-alert': went.alert ? '1' : '0' } })
     if (!r.ok) throw new Error(`upload: ${r.status}`)
     where.push('locked bucket')
   }

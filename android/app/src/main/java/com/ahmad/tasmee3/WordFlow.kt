@@ -98,7 +98,7 @@ fun WordFlow(modifier: Modifier = Modifier, spacing: Dp = 7.dp, lineSpacing: Dp 
 @Composable
 fun WordView(
     word: Word, isCursor: Boolean, hint: Boolean, peek: Boolean, weak: Boolean,
-    size: Float, tashkeel: Boolean, modifier: Modifier = Modifier, tint: Color? = null,
+    size: Float, modifier: Modifier = Modifier, tint: Color? = null,
     /** Read, but kept covered until its segment is finished («الجملة كاملة»). */
     hold: Boolean = false,
     /** The Qur'an's font (Settings.quranFont). */
@@ -148,7 +148,7 @@ fun WordView(
                 } else if (!peek && (weak || chronic) && !covered && word.state == WState.SHOWN) Modifier.background(if (chronic) Theme.redBg else Theme.weakBg.copy(alpha = 0.6f), RoundedCornerShape(6.dp)) else Modifier),
             Alignment.Center,
         ) {
-            Plain(glyph ?: word.display(quranFont == "amiri").let { if (tashkeel) it else AR.stripDiacritics(it) }, color = color,
+            Plain(glyph ?: word.display(quranFont == "amiri"), color = color,
                 fontFamily = if (glyph != null) glyphFont else if (word.shown.isEmpty()) Theme.amiri else Theme.quran(quranFont), fontSize = fontSize,
                 textDecoration = if (mark.isNotEmpty() && Theme.noColor) TextDecoration.Underline else null,
                 maxLines = 1, softWrap = false, modifier = Modifier.wrapContentHeight(unbounded = true).alpha(1f - cover))

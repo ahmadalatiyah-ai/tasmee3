@@ -81,6 +81,23 @@ class PhonemeFeed(
 
     fun finish() = drain(flush = true)
 
+    /** Word [p], near enough to be taken as read, was heard as another word that stands close by in the text,
+     *  sound for sound («النقم» for «النعم»): that word, or null. (Only a sound said for one unlike it, after a
+     *  first sound that is the same: one unheard, a near one or another «و» or «ف» before the word is the engine's slip.) */
+    private fun otherWord(p: Int, j: Judged): String? {
+        val own = sounds[p].filter { !it.may }
+        val from = j.heardStart ?: return null
+        val h = buf.subList(from, j.heardEnd)
+        if (own.size < 3 || h.size < 3) return null
+        // (The «ل» of the article goes unwritten now and then.)
+        fun bare(w: List<Char>) = if (w.first() == 'ل' && w.size > 3) w.drop(1) else w
+        val mine = bare(own.map { it.c }); val said = bare(h)
+        if (mine.size != said.size || mine[0] != said[0] || mine.indices.none { differ(Sound(mine[it]), said[it]) >= 1 }) return null
+        val q = (maxOf(0, p - MIXED)..minOf(words.size - 1, p + MIXED)).firstOrNull { q ->
+            q != p && sounds[q].filter { !it.may }.map { it.c }.let { it.isNotEmpty() && bare(it) == said } } ?: return null
+        return words[q].txt
+    }
+
     /** How much of a word must differ for it to be another word. */
     private fun tooFar(err: Double, weight: Int): Boolean = when {
         weight <= 1 -> false
@@ -93,7 +110,7 @@ class PhonemeFeed(
 
     /** The words from [p] on against what is heard: each word reached, whether it was heard right,
      *  whether enough follows it to say so, and where in what is heard it ends. */
-    private fun line(p: Int, flush: Boolean): List<Judged> {
+    private fun line(p: Int, flush: Boolean, tie: Double = 0.0): List<Judged> {
         val ref = ArrayList<Sound>(); val own = ArrayList<Int>(); val list = ArrayList<Int>()
         // The words before the place too: the reader may be reading some of them again, from any
         // of them (after a stop, most do).
@@ -116,7 +133,7 @@ class PhonemeFeed(
                 val a = d[i - 1][j - 1] + differ(ref[i - 1], buf[j - 1]) - (if (i > nb) PULL else 0.0)
                 val b = d[i - 1][j] + del
                 val c = d[i][j - 1] + EXTRA
-                if (a <= b && a <= c) { d[i][j] = a; bk[i][j] = 1 } else if (b <= c) { d[i][j] = b; bk[i][j] = 2 } else { d[i][j] = c; bk[i][j] = 3 }
+                if (a <= b + tie && a <= c + tie) { d[i][j] = a; bk[i][j] = 1 } else if (b <= c + tie) { d[i][j] = b; bk[i][j] = 2 } else { d[i][j] = c; bk[i][j] = 3 }
             }
         }
         // How far into the text the reader is: where the lining up of all that is heard is cheapest.
@@ -242,9 +259,14 @@ class PhonemeFeed(
                 }
             }
             val got = line(p, flush)
-            val first = got.firstOrNull() ?: return
+            var first = got.firstOrNull() ?: return
             if (first.word != p || !first.done) return
-            if (first.right) {
+            // (After a word with no sound of its own, «يا», a sound heard may be that word's: laid out at the same cost, it is before this one, not in it.)
+            if (!first.right && !stopped && p > 0 && !words[p - 1].opt && sounds[p - 1].isEmpty())
+                line(p, flush, tie = 1e-9).firstOrNull()?.let { if (it.word == p && it.done && it.right) first = it }
+            val said = if (first.right && !quran) otherWord(p, first) else null
+            if (said != null) note { "«${words[p].txt}» ✗ سُمعت «$said»" }
+            if (first.right && said == null) {
                 note { "«${words[p].txt}» ← ${text(0, first.heardEnd)}" }
                 dropFirst(first.heardEnd)
                 given += 1
@@ -346,6 +368,8 @@ class PhonemeFeed(
         /** The words after the reader's place that what is heard is laid against, and those before it that they may be reading again. */
         const val WINDOW = 14
         const val BEHIND = 16
+        /** How far another word of the text is looked for: a reader mixes up what stands close together. */
+        const val MIXED = 40
         /** A sound heard that is none of the text's (a word read again, a word added) costs this; a
          *  sound of the text unheard, or heard as another, costs one. */
         const val EXTRA = 0.35

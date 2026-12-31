@@ -1,0 +1,9 @@
+# The two reciters' recordings «حفّظني» plays, public: public/husary/SSSAAA.mp3 and public/minshawi/SSSAAA.mp3, as they are at
+# everyayah.com (Husary_Muallim_128kbps, Minshawy_Murattal_128kbps). Static files only: no code, no storage, nothing private.
+# The recordings are not in this repository: the archives are on the owner's external disk, everyayah/.
+# Unpack them into public/, then here `npx wrangler@4 deploy`.
+name = "tasmee3-qari"
+compatibility_date = "2026-12-01"
+
+[assets]
+directory = "./public"
