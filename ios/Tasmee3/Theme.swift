@@ -121,7 +121,7 @@ enum Progress {
     static var last: String? { d.string(forKey: "lastTitle") }
 
     static func save(_ title: String, pos: Int, total: Int) {
-        WidgetFeed.recited(gain: pos - d.integer(forKey: "pos." + title))
+        if pos > d.integer(forKey: "pos." + title) { WidgetFeed.recited(gain: pos - d.integer(forKey: "pos." + title)) }
         d.set(pos, forKey: "pos." + title)
         d.set("" + title, forKey: "lastTitle")
         if total > 0 && pos >= total { d.set(true, forKey: "done." + title) }
@@ -267,7 +267,7 @@ enum Renames {
     /// Progress saved under a title the text no longer has.
     static func carry(_ old: String, to new: String) {
         let d = UserDefaults.standard
-        for k in ["pos.", "done.", "weak.", "hard."] {
+        for k in ["pos.", "done.", "weak.", "hard.", "hafz2."] {
             guard let v = d.object(forKey: k + old) else { continue }
             if d.object(forKey: k + new) == nil { d.set(v, forKey: k + new) }
             d.removeObject(forKey: k + old)

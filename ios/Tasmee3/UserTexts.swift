@@ -9,7 +9,12 @@ enum UserTexts {
 
     static func load() -> [TextItem] {
         guard let url, let data = try? Data(contentsOf: url) else { return [] }
-        return ((try? JSONDecoder().decode([TextItem].self, from: data)) ?? [])
+        guard let items = try? JSONDecoder().decode([TextItem].self, from: data) else {
+            // Set aside, and what was agreed with the account forgotten: its texts then come back here.
+            if (try? FileManager.default.moveItem(at: url, to: url.appendingPathExtension("bad"))) != nil { SyncState.forget() }
+            return []
+        }
+        return items
             .map { TextItem(cat: Renames.cat($0.cat), title: $0.title, lines: $0.lines) }
     }
 
