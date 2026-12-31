@@ -305,8 +305,12 @@ class UserTexts(context: Context, private val renames: Renames) {
     private val file = File(context.filesDir, "user-texts.json")
 
     fun load(): List<TextItem> = runCatching { Texts.parse(file.readText()) }.getOrElse {
-        // Set aside, and what was agreed with the account forgotten: its texts then come back here.
-        if (file.exists() && file.renameTo(File(file.path + ".bad"))) File(file.parentFile, "sync.json").delete()
+        // Set aside, and what was agreed with the account about texts forgotten: they then come back here.
+        // (The account's id and the progress agreed with it stay.)
+        if (file.exists() && file.renameTo(File(file.path + ".bad"))) runCatching {
+            val sync = File(file.parentFile, "sync.json")
+            sync.writeText(JSONObject(sync.readText()).apply { remove("texts") }.toString())
+        }
         emptyList()
     }
         .map { it.copy(cat = renames.cat(it.cat)) }

@@ -10,8 +10,10 @@ enum UserTexts {
     static func load() -> [TextItem] {
         guard let url, let data = try? Data(contentsOf: url) else { return [] }
         guard let items = try? JSONDecoder().decode([TextItem].self, from: data) else {
-            // Set aside, and what was agreed with the account forgotten: its texts then come back here.
-            if (try? FileManager.default.moveItem(at: url, to: url.appendingPathExtension("bad"))) != nil { SyncState.forget() }
+            // Set aside, and what was agreed with the account about texts forgotten: they then come back here.
+            let bad = url.appendingPathExtension("bad")
+            try? FileManager.default.removeItem(at: bad)
+            if (try? FileManager.default.moveItem(at: url, to: bad)) != nil { SyncState.forgetTexts() }
             return []
         }
         return items

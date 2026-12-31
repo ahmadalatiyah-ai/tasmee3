@@ -165,6 +165,10 @@ struct SyncState: Codable {
         try? d.write(to: f, options: .atomic)
     }
     static func forget() { if let f = file { try? FileManager.default.removeItem(at: f) } }
+    /// Only the texts: the account's id and the progress agreed with it stay.
+    static func forgetTexts() {
+        if var s = load() { s.texts = nil; s.save() }
+    }
 
     /// The phone was another account's: what that account holds leaves the phone, and only
     /// what was never shared with it stays.
