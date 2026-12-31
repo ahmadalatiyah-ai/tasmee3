@@ -90,16 +90,39 @@ object Cloud {
         } finally { c.disconnect() }
     }.getOrNull()
 
-    /** True once the document is there, now or from an earlier try. */
-    fun create(collection: String, id: String, fields: JSONObject): Boolean = runCatching {
-        val c = open(collection, "&documentId=$id")
-        try {
-            c.doOutput = true
-            c.setRequestProperty("Content-Type", "application/json")
-            c.outputStream.use { it.write(JSONObject().put("fields", fields).toString().toByteArray()) }
-            c.responseCode == 200 || c.responseCode == 409
-        } finally { c.disconnect() }
+    /**
+     * A report to the control panel, written together with the count it takes (firestore.rules: so many
+     * an hour, and a few offered texts a day). True once it is there, now or from an earlier try.
+     */
+    fun report(id: String, fields: JSONObject): Boolean = runCatching {
+        val root = base.substringAfter("/v1/") + "/$DOCS"
+        var now = System.currentTimeMillis()
+        repeat(2) {
+            val bucket = bucket(fields.has("body"), now)
+            val write = JSONObject().put("update", JSONObject().put("name", "$root/reports/$id").put("fields", fields))
+                .put("currentDocument", JSONObject().put("exists", false))
+            val count = JSONObject().put("update", JSONObject().put("name", "$root/quota/$bucket")
+                .put("fields", JSONObject().put("last", JSONObject().put("stringValue", id))))
+                .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("last")))
+                .put("updateTransforms", JSONArray().put(JSONObject().put("fieldPath", "n").put("increment", JSONObject().put("integerValue", "1"))))
+            val c = connect("$base/$DOCS:commit?key=$KEY")
+            val server = try {
+                if (exchange(c, JSONObject().put("writes", JSONArray().put(write).put(count)).toString()).first == 200) return true
+                c.date
+            } finally { c.disconnect() }
+            // Refused because it is there already? (Only a report that is there may not be asked after;
+            // the second question guards against rules that refuse every one.)
+            if (status("reports/$id") == 403 && status("reports/$id-") == 404) return true
+            // The phone's clock is wrong: once more, by the server's.
+            if (server == 0L || bucket(fields.has("body"), server) == bucket) return false
+            now = server
+        }
+        false
     }.getOrDefault(false)
+
+    private fun bucket(offer: Boolean, at: Long) = if (offer) "b${at / 86_400_000}" else "h${at / 3_600_000}"
+
+    private fun status(path: String): Int { val c = open(path); return try { c.responseCode } finally { c.disconnect() } }
 }
 
 /**

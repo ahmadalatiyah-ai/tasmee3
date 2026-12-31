@@ -32,7 +32,6 @@ private enum ReportForm {
 
     /// To the control panel. Sent again after a failure it has the same name, so it's never there twice.
     static func toPanel(_ r: Report) async -> Bool {
-        guard let u = Cloud.url("reports", "&documentId=\(r.id.uuidString)") else { return false }
         func s(_ v: String, _ max: Int) -> [String: String] { ["stringValue": String(String.UnicodeScalarView(v.unicodeScalars.prefix(max)))] }
         var f: [String: Any] = ["kind": s(r.kind, 40), "note": s(r.note, 5000), "app": s("آيفون \(version)", 60),
                                 "at": ["integerValue": String(Int(r.date.timeIntervalSince1970 * 1000))]]
@@ -41,12 +40,7 @@ private enum ReportForm {
         if let w = r.reason { f["reason"] = s(w, 200) }
         if let b = r.body { f["body"] = s(b, Report.longest) }
         if let n = r.seg { f["seg"] = ["integerValue": String(n)] }
-        var q = URLRequest(url: u, timeoutInterval: 20)
-        q.httpMethod = "POST"
-        q.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        q.httpBody = try? JSONSerialization.data(withJSONObject: ["fields": f])
-        guard let (_, a) = try? await URLSession.shared.data(for: q), let code = (a as? HTTPURLResponse)?.statusCode else { return false }
-        return code == 200 || code == 409
+        return await Cloud.report(r.id.uuidString, f)
     }
 
     static func body(_ r: Report) -> Data {
