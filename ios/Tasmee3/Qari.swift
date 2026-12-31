@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import AVFoundation
 
 /// A reciter's recordings of the Qur'an, a file for each ayah («089005.mp3»), brought from the internet the
@@ -120,6 +121,20 @@ final class QariPlayer: NSObject, ObservableObject {
 
     var rate: Float = 1 { didSet { player?.rate = rate } }
     private var player: AVAudioPlayer?
+
+    override init() {
+        super.init()
+        // A call, or the headphones taken off: wait where it is, for the reader to press on.
+        let n = NotificationCenter.default
+        n.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+            if note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue { self?.hold() }
+        }
+        n.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
+            if note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue { self?.hold() }
+        }
+    }
+
+    private func hold() { if playing && !paused { pause() } }
     private var timer: Timer?
     private var clips: [Clip] = []
     /// How many of the clips, at the front, are heard the first time only.
@@ -197,6 +212,7 @@ final class QariPlayer: NSObject, ObservableObject {
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
         try? AVAudioSession.sharedInstance().setActive(true)
         playing = true
+        UIApplication.shared.isIdleTimerDisabled = true
         begin()
         timer = Timer.scheduledTimer(withTimeInterval: 0.03, repeats: true) { [weak self] _ in self?.tick() }
     }
@@ -208,6 +224,7 @@ final class QariPlayer: NSObject, ObservableObject {
         bringing?.cancel(); bringing = nil
         guard playing else { return }
         playing = false; word = nil; turn = false; turnEnds = nil; done = nil
+        UIApplication.shared.isIdleTimerDisabled = false
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 

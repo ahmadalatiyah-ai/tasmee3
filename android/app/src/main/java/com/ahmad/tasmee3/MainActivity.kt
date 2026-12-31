@@ -118,6 +118,8 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         model.speech.stop()
+        // (The system may end the app while it is away: keep what was got wrong now.)
+        model.leftBeside()
         model.account.sync()
         model.feedWidgets()
     }

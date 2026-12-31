@@ -132,7 +132,7 @@ class SpeechEngine(private val context: Context) {
         deaf = 0
         if (!cantKeep && keep?.invoke() == true) {
             onOpen?.invoke()
-            mic = Mic { b, n -> onAudio?.invoke(b, n) }.takeIf { it.open() }
+            mic = Mic({ closeMic() }) { b, n -> onAudio?.invoke(b, n) }.takeIf { it.open() }
             if (mic == null) onClose?.invoke()
         }
         beginTask()

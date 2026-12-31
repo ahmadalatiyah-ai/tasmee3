@@ -5,3 +5,9 @@ compatibility_date = "2026-12-01"
 [[r2_buckets]]
 binding = "BUCKET"
 bucket_name = "tasmee3-backups"
+
+# GET /status: a few a minute from one address.
+[[ratelimits]]
+name = "LIMIT"
+namespace_id = "1002"
+simple = { limit = 10, period = 60 }

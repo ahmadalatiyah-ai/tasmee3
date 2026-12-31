@@ -198,6 +198,8 @@ struct ContentView: View {
                     userTexts.removeAll { $0.title == d.title }
                     UserTexts.save(userTexts)
                     Progress.clear(d.title)
+                    // (Another text given the same name starts clean.)
+                    for k in ["weak.", "hard.", "hafz2."] { UserDefaults.standard.removeObject(forKey: k + d.title) }
                     if favs.contains(d.title) { Favourites.toggle(d.title); favs = Favourites.all }
                     if current?.title == d.title { current = nil; session.words = [] }
                     account.sync()
