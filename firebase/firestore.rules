@@ -72,7 +72,9 @@ service cloud.firestore {
         && request.resource.data.keys().hasAll(['email', 'by', 'app', 'created', 'seen'])
         && request.resource.data.email == request.auth.token.email
         && text(request.resource.data, 'by', 40) && text(request.resource.data, 'app', 60)
-        && request.resource.data.created is int && request.resource.data.seen is int;
+        && request.resource.data.created is int && request.resource.data.seen is int
+        // (A time far ahead would sit on top of the panel's list for good.)
+        && request.resource.data.seen <= request.time.toMillis() + 86400000;
     }
 
     // Anyone using the app can send a report; only an admin can see them.
@@ -80,7 +82,10 @@ service cloud.firestore {
       // (Anyone may ask after a report that is not there, and only that: a refusal to one who wrote it
       // means it arrived, so it is not sent for ever.)
       allow get: if resource == null || can('reports');
-      allow list, update: if can('reports');
+      allow list: if can('reports');
+      // The panel only marks one as seen to; what was sent stays as it was sent.
+      allow update: if can('reports') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done'])
+        && request.resource.data.done is bool;
       // Each report is written together with the count it takes (quota/…, below), or not at all.
       allow create: if getAfter(quota()).data.last == id
         && getAfter(quota()).data.n == (exists(quota()) ? get(quota()).data.n + 1 : 1)

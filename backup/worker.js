@@ -12,6 +12,8 @@ export default {
   async fetch(req, env) {
     const name = new URL(req.url).pathname.slice(1)
     if (req.method === 'GET' && name === 'status') {
+      // (Each asking lists the bucket, which is counted against the free allowance.)
+      if (env.LIMIT && !(await env.LIMIT.limit({ key: req.headers.get('cf-connecting-ip') || '' })).success) return new Response('', { status: 429 })
       let last, cursor
       do {
         const l = await env.BUCKET.list({ cursor, include: ['customMetadata'] })

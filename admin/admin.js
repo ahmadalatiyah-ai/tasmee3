@@ -1457,8 +1457,11 @@ const DID = {
 };
 const person = (e) => h("span", {}, e.name ? h("b", {}, e.name, " ") : null, h("bdi", {}, e.by));
 
+/** An entry's details; nothing from one that was written badly, which must not break the whole list. */
+const written = (e) => { try { return JSON.parse(e.json) ?? {}; } catch { return {}; } };
+
 function logDetails(e) {
-  const j = e.json ? JSON.parse(e.json) : {}, out = [];
+  const j = written(e), out = [];
   for (const [label, a, b] of j.fields ?? []) out.push(h("p.hint", {}, label), a ? h("p.del", {}, a) : null, h("p.add", {}, b));
   if (j.lines?.length) out.push(h("p.hint", {}, "النص"), ...j.lines.map(([c, t]) => h("p." + c, {}, t)));
   if (j.more) out.push(h("p.hint", {}, `و${num(j.more)} مقطعاً آخر`));
@@ -1493,7 +1496,7 @@ function drawLog() {
   $("logWho").replaceChildren(h("option", { value: "" }, "كل الأشخاص"), ...[...people].map(([by, name]) => h("option", { value: by }, name ? `${name} (${by})` : by)));
   $("logWho").value = S.logWho;
   const q = plain(S.logQuery.trim());
-  const has = (e) => !q || plain(e.title ?? "").includes(q) || (e.what === "publish" && JSON.parse(e.json).texts.some(([t]) => plain(t).includes(q)));
+  const has = (e) => !q || plain(String(e.title ?? "")).includes(q) || (e.what === "publish" && (written(e).texts ?? []).some(([t]) => plain(t).includes(q)));
   const shown = S.log.filter((e) => (!S.logWho || e.by === S.logWho) && has(e));
   const open = new Set([...document.querySelectorAll("#log details[open]")].map((d) => d.dataset.key));
   const out = [];
@@ -1501,7 +1504,9 @@ function drawLog() {
   for (const e of shown) {
     const d = day(e.at);
     if (d !== last) out.push(h("div.cat", {}, last = d));
-    const [did, cls] = DID[e.what] ?? [e.what, "grey"], more = logDetails(e), draft = e.id && S.drafts.get(e.id);
+    let more = [];
+    try { more = logDetails(e); } catch {}
+    const [did, cls] = DID[e.what] ?? [e.what, "grey"], draft = e.id && S.drafts.get(e.id);
     const box = more.length ? h("details", { open: open.has(e.key) }, h("summary", {}, "عرض التفاصيل"), h("div.diff", {}, more)) : null;
     if (box) box.dataset.key = e.key;
     out.push(h("div.card.entry", {},

@@ -432,7 +432,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** From the list beside a text being read (a wide screen): what was got wrong in it is kept, as on leaving it. */
-    private fun leftBeside() { if (reading) progress.recordWeak(live.now, covered = !peek) }
+    fun leftBeside() { if (reading) progress.recordWeak(live.now, covered = !peek) }
 
     /** A line or two: always from its beginning. */
     fun open(h: Hadith) {
@@ -504,12 +504,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         link = uri
         if (uri?.scheme != "tasmee3" || texts.isEmpty()) return
         link = null
-        if (uri.host == "amal") { if (!off("amal")) { if (screen != Screen.HOME) { if (reading) leave(); close() }; inHadith = false; amalAsked = true } }
+        if (uri.host == "amal") { if (!off("amal")) { if (screen != Screen.HOME) { close(); if (reading) leave() }; inHadith = false; amalAsked = true } }
         else if (uri.host == "today") {
             val k = if (uri.getQueryParameter("k") == "ziyara") "ziyarat" else "duas"
             com.ahmad.tasmee3.core.Today.items(k, texts).firstOrNull()?.second?.let { if (over != null) close(); inHadith = false; open(it) }
         }
-        else if (uri.host == "hadith") { if (!off("hadith")) { if (screen != Screen.HOME) { if (reading) leave(); close() }; inHadith = true } }
+        else if (uri.host == "hadith") { if (!off("hadith")) { if (screen != Screen.HOME) { close(); if (reading) leave() }; inHadith = true } }
         else texts.firstOrNull { it.title == uri.getQueryParameter("t") }?.let {
             if (over != null) close()
             inHadith = false

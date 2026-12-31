@@ -4,7 +4,7 @@ B='http://127.0.0.1:8180/v1/projects/demo-tasmee3/databases/(default)/documents/
 b=lambda o: base64.urlsafe_b64encode(json.dumps(o).encode()).rstrip(b'=').decode()
 def tok(uid,email,ver=True,by='google.com'):
     n=int(time.time()); return b({'alg':'none','typ':'JWT'})+'.'+b({'iss':'https://securetoken.google.com/demo-tasmee3','aud':'demo-tasmee3','iat':n,'exp':n+3600,'auth_time':n,'sub':uid,'user_id':uid,'email':email,'email_verified':ver,'firebase':{'sign_in_provider':by,'identities':{}}})+'.'
-def v(x): return {'integerValue':str(x)} if isinstance(x,int) else {'arrayValue':{'values':[v(i) for i in x]}} if isinstance(x,list) else {'stringValue':x}
+def v(x): return {'booleanValue':x} if isinstance(x,bool) else {'integerValue':str(x)} if isinstance(x,int) else {'arrayValue':{'values':[v(i) for i in x]}} if isinstance(x,list) else {'stringValue':x}
 def q(m,p,t=None,f=None):
     r=urllib.request.Request(B+p,method=m,data=None if f is None else json.dumps({'fields':{k:v(x) for k,x in f.items()}}).encode(),headers={'content-type':'application/json',**({'authorization':'Bearer '+t} if t else {})})
     try: return urllib.request.urlopen(r).status
@@ -33,7 +33,8 @@ T=[('anon reads reports','GET','reports/r1',None,None,403),('anon lists users','
 ('reader writes own progress','PATCH','users/me/data/progress',me,doc,200),('reader reads own','GET','users/me/data/progress',me,None,200),
 ('other reads it','GET','users/me/data/progress',other,None,403),('other writes it','PATCH','users/me/data/progress',other,doc,403),('odd document id','PATCH','users/me/data/evil',me,doc,403),
 ('own account row','PATCH','accounts/me',me,acc,200),('account row, another email','PATCH','accounts/ot',other,acc,403),('makes self admin','PATCH','admins/me',me,{},403),('makes self helper','PATCH','helpers/m@x.com',me,{'at':1},403),
-('helper reads reports','GET','reports/r1',helper,None,200),('helper outside their part','PATCH','published/config',helper,doc,403),('helper widens own part','PATCH','helpers/h@x.com',helper,{'at':1,'can':['reports','app']},403),('helper sees accounts','GET','accounts/me',helper,None,403),
+('helper reads reports','GET','reports/r1',helper,None,200),('helper marks a report seen to','PATCH','reports/r1',helper,{'kind':'a','note':'n','app':'x','at':1,'done':True},200),('helper rewrites a report','PATCH','reports/r1',helper,{'kind':'a','note':'other','app':'x','at':1,'done':True},403),
+('account seen far ahead','PATCH','accounts/me',me,{**acc,'seen':int(time.time()*1000)+3*86400000},403),('helper outside their part','PATCH','published/config',helper,doc,403),('helper widens own part','PATCH','helpers/h@x.com',helper,{'at':1,'can':['reports','app']},403),('helper sees accounts','GET','accounts/me',helper,None,403),
 ('helper sees own entry','GET','helpers/h@x.com',helper,None,200),('UNVERIFIED address of a helper: entry','GET','helpers/h@x.com',fake,None,403),('UNVERIFIED address: reports','GET','reports/r1',fake,None,403),
 ('head publishes','PATCH','published/config',head,doc,200),('head reads log','GET','log',head,None,200),
 ('good report, no sign-in','SEND','reports',None,{'kind':'a','note':'n','app':'x','at':1},200),('huge report','SEND','reports',None,{'kind':'a','note':'n'*5001,'app':'x','at':1},403),('report with extra field','SEND','reports',None,{'kind':'a','note':'n','app':'x','at':1,'z':1},403),
