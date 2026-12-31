@@ -72,13 +72,24 @@ service cloud.firestore {
         && request.resource.data.keys().hasAll(['email', 'by', 'app', 'created', 'seen'])
         && request.resource.data.email == request.auth.token.email
         && text(request.resource.data, 'by', 40) && text(request.resource.data, 'app', 60)
-        && request.resource.data.created is int && request.resource.data.seen is int;
+        && request.resource.data.created is int && request.resource.data.seen is int
+        // (A time far ahead would sit on top of the panel's list for good.)
+        && request.resource.data.seen <= request.time.toMillis() + 86400000;
     }
 
     // Anyone using the app can send a report; only an admin can see them.
     match /reports/{id} {
-      allow read, update: if can('reports');
-      allow create: if request.resource.data.keys().hasOnly(['kind', 'text', 'seg', 'word', 'reason', 'note', 'app', 'at', 'body'])
+      // (Anyone may ask after a report that is not there, and only that: a refusal to one who wrote it
+      // means it arrived, so it is not sent for ever.)
+      allow get: if resource == null || can('reports');
+      allow list: if can('reports');
+      // The panel only marks one as seen to; what was sent stays as it was sent.
+      allow update: if can('reports') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done'])
+        && request.resource.data.done is bool;
+      // Each report is written together with the count it takes (quota/…, below), or not at all.
+      allow create: if getAfter(quota()).data.last == id
+        && getAfter(quota()).data.n == (exists(quota()) ? get(quota()).data.n + 1 : 1)
+        && request.resource.data.keys().hasOnly(['kind', 'text', 'seg', 'word', 'reason', 'note', 'app', 'at', 'body'])
         && request.resource.data.keys().hasAll(['kind', 'note', 'app', 'at'])
         && text(request.resource.data, 'kind', 40) && text(request.resource.data, 'note', 5000)
         && text(request.resource.data, 'app', 60) && request.resource.data.at is int
@@ -91,6 +102,25 @@ service cloud.firestore {
         && (!('body' in request.resource.data) || (request.resource.data.kind == 'نص مقترح'
           && text(request.resource.data, 'body', 60000)))
         && (!('seg' in request.resource.data) || request.resource.data.seg is int);
+      function quota() {
+        return /databases/$(database)/documents/quota/$('body' in request.resource.data
+          ? 'b' + string(request.time.toMillis() / 86400000) : 'h' + string(request.time.toMillis() / 3600000));
+      }
+    }
+
+    // The limit on reports, with no server: 20 an hour, and 10 offered texts a day (they are large).
+    // The count is named after the server's own hour or day, so nothing has to reset it.
+    match /quota/{q} {
+      function report() { return /databases/$(database)/documents/reports/$(request.resource.data.last); }
+      function fits(n) {
+        return request.resource.data.keys().hasOnly(['n', 'last']) && request.resource.data.n == n
+          && !exists(report()) && existsAfter(report())
+          && ('body' in getAfter(report()).data
+            ? q == 'b' + string(request.time.toMillis() / 86400000) && n <= 10
+            : q == 'h' + string(request.time.toMillis() / 3600000) && n <= 20);
+      }
+      allow create: if fits(1);
+      allow update: if fits(resource.data.n + 1);
     }
   }
 }

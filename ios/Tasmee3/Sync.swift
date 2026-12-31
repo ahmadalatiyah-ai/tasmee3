@@ -165,6 +165,10 @@ struct SyncState: Codable {
         try? d.write(to: f, options: .atomic)
     }
     static func forget() { if let f = file { try? FileManager.default.removeItem(at: f) } }
+    /// Only the texts: the account's id and the progress agreed with it stay.
+    static func forgetTexts() {
+        if var s = load() { s.texts = nil; s.save() }
+    }
 
     /// The phone was another account's: what that account holds leaves the phone, and only
     /// what was never shared with it stays.
@@ -172,7 +176,7 @@ struct SyncState: Codable {
         let d = UserDefaults.standard
         if let progress {
             let now = ProgressDoc.local(known: progress, now: .max)
-            for (title, m) in now.p where m.t != .max { for k in ["pos.", "done.", "weak.", "hard."] { d.removeObject(forKey: k + title) } }
+            for (title, m) in now.p where m.t != .max { for k in ["pos.", "done.", "weak.", "hard.", "hafz2."] { d.removeObject(forKey: k + title) } }
             if now.last?.t != .max { d.removeObject(forKey: "lastTitle") }
             Favourites.all = Favourites.all.filter { now.fav?[$0]?.t == .max }
             HadithStore.recall = HadithStore.recall.filter { progress.recall?[$0.key] == nil }

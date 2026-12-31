@@ -26,7 +26,8 @@ class Progress(private val context: Context) {
     val last: String? get() = d.getString("lastTitle", null)
 
     fun save(title: String, pos: Int, total: Int) {
-        WidgetFeed.recited(context, pos - pos(title))
+        // (Opening or starting over is no reciting: it doesn't count towards the days in a row.)
+        if (pos > pos(title)) WidgetFeed.recited(context, pos - pos(title))
         d.edit().apply {
             putInt("pos.$title", pos)
             putString("lastTitle", title)
@@ -303,7 +304,15 @@ class Renames(context: Context) {
 class UserTexts(context: Context, private val renames: Renames) {
     private val file = File(context.filesDir, "user-texts.json")
 
-    fun load(): List<TextItem> = runCatching { Texts.parse(file.readText()) }.getOrDefault(emptyList())
+    fun load(): List<TextItem> = runCatching { Texts.parse(file.readText()) }.getOrElse {
+        // Set aside, and what was agreed with the account about texts forgotten: they then come back here.
+        // (The account's id and the progress agreed with it stay.)
+        if (file.exists() && file.renameTo(File(file.path + ".bad"))) runCatching {
+            val sync = File(file.parentFile, "sync.json")
+            sync.writeText(JSONObject(sync.readText()).apply { remove("texts") }.toString())
+        }
+        emptyList()
+    }
         .map { it.copy(cat = renames.cat(it.cat)) }
 
     fun save(items: List<TextItem>) {
