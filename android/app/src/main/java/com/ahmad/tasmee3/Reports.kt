@@ -72,7 +72,7 @@ private object ReportForm {
             .put("app", s("أندرويد $version", 60)).put("at", n(o.getLong("date")))
         for ((k, max) in listOf("text" to 400, "word" to 200, "reason" to 200, "body" to LONGEST)) if (o.has(k)) f.put(k, s(o.getString(k), max))
         if (o.has("seg")) f.put("seg", n(o.getLong("seg")))
-        return Cloud.create("reports", o.getString("id"), f)
+        return Cloud.report(o.getString("id"), f)
     }
 
     fun send(o: JSONObject, version: String): Boolean = toPanel(o, version) && runCatching {

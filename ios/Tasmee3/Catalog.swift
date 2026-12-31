@@ -50,6 +50,43 @@ enum Cloud {
         return await request("POST", URL(string: "\(base)/\(docs):commit?key=\(key)"), token, body)?.1 == 200
     }
 
+    /// A report to the control panel, written together with the count it takes (firestore.rules: so many
+    /// an hour, and a few offered texts a day). True once it is there, now or from an earlier try.
+    static func report(_ id: String, _ fields: [String: Any]) async -> Bool {
+        let root = (base.components(separatedBy: "/v1/").last ?? "") + "/\(docs)"
+        func bucket(_ at: Date) -> String {
+            fields["body"] != nil ? "b\(Int(at.timeIntervalSince1970) / 86_400)" : "h\(Int(at.timeIntervalSince1970) / 3_600)"
+        }
+        func status(_ path: String) async -> Int? {
+            guard let u = url(path), let (_, a) = try? await URLSession.shared.data(for: URLRequest(url: u, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)) else { return nil }
+            return (a as? HTTPURLResponse)?.statusCode
+        }
+        let clock = DateFormatter()
+        clock.locale = Locale(identifier: "en_US_POSIX")
+        clock.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
+        var now = Date()
+        for _ in 0..<2 {
+            let write: [String: Any] = ["update": ["name": "\(root)/reports/\(id)", "fields": fields] as [String: Any], "currentDocument": ["exists": false]]
+            let count: [String: Any] = ["update": ["name": "\(root)/quota/\(bucket(now))", "fields": ["last": ["stringValue": id]]] as [String: Any],
+                                        "updateMask": ["fieldPaths": ["last"]],
+                                        "updateTransforms": [["fieldPath": "n", "increment": ["integerValue": "1"]] as [String: Any]]]
+            guard let u = URL(string: "\(base)/\(docs):commit?key=\(key)"), let body = try? JSONSerialization.data(withJSONObject: ["writes": [write, count]]) else { return false }
+            var q = URLRequest(url: u, timeoutInterval: 20)
+            q.httpMethod = "POST"
+            q.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            q.httpBody = body
+            guard let (_, a) = try? await URLSession.shared.data(for: q), let h = a as? HTTPURLResponse else { return false }
+            if h.statusCode == 200 { return true }
+            // Refused because it is there already? (Only a report that is there may not be asked after;
+            // the second question guards against rules that refuse every one.)
+            if await status("reports/\(id)") == 403, await status("reports/\(id)-") == 404 { return true }
+            // The phone's clock is wrong: once more, by the server's.
+            guard let server = h.value(forHTTPHeaderField: "Date").flatMap(clock.date), bucket(server) != bucket(now) else { return false }
+            now = server
+        }
+        return false
+    }
+
     private static func request(_ method: String, _ u: URL?, _ token: String, _ body: Data?) async -> (Data, Int)? {
         guard let u else { return nil }
         var q = URLRequest(url: u, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)

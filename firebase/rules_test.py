@@ -10,6 +10,16 @@ def q(m,p,t=None,f=None):
     try: return urllib.request.urlopen(r).status
     except urllib.error.HTTPError as e: return e.code
 O='owner'
+ROOT=B.split('/v1/')[1]
+hour=lambda: 'h'+str(int(time.time())//3600); day=lambda: 'b'+str(int(time.time())//86400)
+rid=[0]
+def send(f,i=None,count=True,bucket=None,report=True):
+    rid[0]+=1; i=i or 'n%d'%rid[0]; w=[]
+    if report: w.append({'update':{'name':ROOT+'reports/'+i,'fields':{k:v(x) for k,x in f.items()}},'currentDocument':{'exists':False}})
+    if count: w.append({'update':{'name':ROOT+'quota/'+(bucket or (day() if 'body' in f else hour())),'fields':{'last':v(i)}},'updateMask':{'fieldPaths':['last']},'updateTransforms':[{'fieldPath':'n','increment':v(1)}]})
+    r=urllib.request.Request(B[:-1]+':commit',data=json.dumps({'writes':w}).encode(),headers={'content-type':'application/json'})
+    try: return urllib.request.urlopen(r).status
+    except urllib.error.HTTPError as e: return e.code
 # A clean start, so a second run is as the first.
 urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8180/emulator/v1/projects/demo-tasmee3/databases/(default)/documents',method='DELETE'))
 q('PATCH','admins/head',O,{}); q('PATCH','helpers/h@x.com',O,{'at':1,'can':['reports']}); q('PATCH','helpers/t@x.com',O,{'at':1,'can':['texts']}); q('PATCH','reports/r1',O,{'kind':'a','note':'n','app':'x','at':1})
@@ -26,9 +36,9 @@ T=[('anon reads reports','GET','reports/r1',None,None,403),('anon lists users','
 ('helper reads reports','GET','reports/r1',helper,None,200),('helper outside their part','PATCH','published/config',helper,doc,403),('helper widens own part','PATCH','helpers/h@x.com',helper,{'at':1,'can':['reports','app']},403),('helper sees accounts','GET','accounts/me',helper,None,403),
 ('helper sees own entry','GET','helpers/h@x.com',helper,None,200),('UNVERIFIED address of a helper: entry','GET','helpers/h@x.com',fake,None,403),('UNVERIFIED address: reports','GET','reports/r1',fake,None,403),
 ('head publishes','PATCH','published/config',head,doc,200),('head reads log','GET','log',head,None,200),
-('good report, no sign-in','POST','reports',None,{'kind':'a','note':'n','app':'x','at':1},200),('huge report','POST','reports',None,{'kind':'a','note':'n'*5001,'app':'x','at':1},403),('report with extra field','POST','reports',None,{'kind':'a','note':'n','app':'x','at':1,'z':1},403),
-('offered text','POST','reports',None,{'kind':'نص مقترح','text':'t','note':'','app':'x','at':1,'body':'ن'*60000},200),('offered text too long','POST','reports',None,{'kind':'نص مقترح','note':'','app':'x','at':1,'body':'n'*60001},403),('offered text not a string','POST','reports',None,{'kind':'نص مقترح','note':'','app':'x','at':1,'body':5},403),
-('body on another kind','POST','reports',None,{'kind':'a','note':'','app':'x','at':1,'body':'n'},403),('report dated far ahead','POST','reports',None,{'kind':'a','note':'n','app':'x','at':int(time.time()*1000)+3*86400000},403),('report dated now','POST','reports',None,{'kind':'a','note':'n','app':'x','at':int(time.time()*1000)},200),
+('good report, no sign-in','SEND','reports',None,{'kind':'a','note':'n','app':'x','at':1},200),('huge report','SEND','reports',None,{'kind':'a','note':'n'*5001,'app':'x','at':1},403),('report with extra field','SEND','reports',None,{'kind':'a','note':'n','app':'x','at':1,'z':1},403),
+('offered text','SEND','reports',None,{'kind':'نص مقترح','text':'t','note':'','app':'x','at':1,'body':'ن'*60000},200),('offered text too long','SEND','reports',None,{'kind':'نص مقترح','note':'','app':'x','at':1,'body':'n'*60001},403),('offered text not a string','SEND','reports',None,{'kind':'نص مقترح','note':'','app':'x','at':1,'body':5},403),
+('body on another kind','SEND','reports',None,{'kind':'a','note':'','app':'x','at':1,'body':'n'},403),('report dated far ahead','SEND','reports',None,{'kind':'a','note':'n','app':'x','at':int(time.time()*1000)+3*86400000},403),('report dated now','SEND','reports',None,{'kind':'a','note':'n','app':'x','at':int(time.time()*1000)},200),
 ('password sign-up with a helper address: entry','GET','helpers/t@x.com',squat,None,403),('...publishes','PATCH','published/current',squat,doc,403),
 ('helper without reports reads them','GET','reports/r1',texts,None,403),
 ('texts helper edits a draft','PATCH','drafts/d1',texts,doc,200),('texts helper publishes the list','PATCH','published/current',texts,doc,200),('texts helper keeps a version','PATCH','history/000001',texts,doc,200),
@@ -37,6 +47,20 @@ T=[('anon reads reports','GET','reports/r1',None,None,403),('anon lists users','
 ('head deletes a reader\'s progress','DELETE','users/me/data/progress',head,None,403),('other deletes it','DELETE','users/me/data/progress',other,None,403),('reader deletes own progress','DELETE','users/me/data/progress',me,None,200),('reader deletes own account row','DELETE','accounts/me',me,None,200)]
 bad=0
 for n,m,p,t,f,w in T:
-    g=q(m,p,t,f); bad+=g!=w; print('ok  ' if g==w else 'FAIL',n,g)
-print(len(T),'checks,',bad,'failed')
+    g=send(f) if m=='SEND' else q(m,p,t,f); bad+=g!=w; print('ok  ' if g==w else 'FAIL',n,g)
+def check(n,g,w):
+    global bad
+    bad+=g!=w; print('ok  ' if g==w else 'FAIL',n,g)
+ok={'kind':'a','note':'n','app':'x','at':1}; offer={'kind':'نص مقترح','note':'','app':'x','at':1,'body':'n'}
+def clear():
+    for k in (hour(),day()): q('DELETE','quota/'+k,O)
+clear()
+L=[('report without its count',lambda: send(ok,count=False),403),('count without a report',lambda: send(ok,report=False),403),
+('count of another hour',lambda: send(ok,bucket='h1'),403),('offered text on the hourly count',lambda: send(offer,bucket=hour()),403),
+('a report',lambda: send(ok,'same'),200),('the same one again',lambda: send(ok,'same'),403),('asking after one that arrived',lambda: q('GET','reports/same'),403),('asking after one that did not',lambda: q('GET','reports/none'),404),
+('anon lists reports',lambda: q('GET','reports'),403),('anon reads the count',lambda: q('GET','quota/'+hour()),403),('anon resets the count',lambda: q('PATCH','quota/'+hour(),None,{'n':0,'last':'same'}),403),
+('the other 19 of the hour',lambda: max(send(ok) for _ in range(19)),200),('the 21st',lambda: send(ok),403),
+('ten offered texts while reports are full',lambda: max(send(offer) for _ in range(10)),200),('the 11th',lambda: send(offer),403)]
+for n,f,w in L: check(n,f(),w)
+print(len(T)+len(L),'checks,',bad,'failed')
 raise SystemExit(bad)
