@@ -81,6 +81,7 @@ struct HafzView: View {
     @AppStorage("hafzPasses") private var passes = 1
     @AppStorage("hafzRate") private var rate = 1.0
     @AppStorage("hafzSilence") private var silence = true
+    @AppStorage("hafzStretch") private var stretch = 1.0
     @AppStorage(Pref.fontSize) private var fontSize = 27.0
     @AppStorage(Pref.haptics) private var haptics = true
     @AppStorage(Pref.quranFont) private var quranFont = "khatt"
@@ -486,6 +487,12 @@ struct HafzView: View {
         counter("كم مرة تتكرر المجموعة كلها", $passes)
         rateRow
         Toggle("سكتة بعد كل آية لأردّدها مع نفسي", isOn: $silence).font(.ui(15)).tint(Theme.teal)
+        if silence {
+            row("مدة السكتة") {
+                GlassSwitch(options: [(1.0, "عادية"), (2.0, "أطول"), (3.0, "أطول بكثير")], value: stretch) { stretch = $0 }
+                note(stretch == 1 ? "بقدر وقت قراءة القارئ." : stretch == 2 ? "ضِعف وقت قراءة القارئ." : "ثلاثة أضعاف وقت قراءة القارئ.")
+            }
+        }
         keepRow
     }
 
@@ -716,6 +723,7 @@ struct HafzView: View {
         }
         if basmala(line) { hear(line + 1); return }
         hearingLine = line
+        player.stretch = stretch
         guard let c = clips(range(line)) else { leave(); return }
         if line < to { bring(line + 1...min(to, line + 4)) }
         player.play(c, intro: pass == 1 ? opening(range(line)).flatMap(clips) ?? [] : [], times: repeats, silence: silence, rate: Float(rate)) { hear(line + 1) }

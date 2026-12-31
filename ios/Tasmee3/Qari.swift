@@ -120,6 +120,8 @@ final class QariPlayer: NSObject, ObservableObject {
     private var left = 0.0
 
     var rate: Float = 1 { didSet { player?.rate = rate } }
+    /// The reader's turn, as so many times what the reciter took.
+    var stretch = 1.0
     private var player: AVAudioPlayer?
 
     override init() {
@@ -261,9 +263,9 @@ final class QariPlayer: NSObject, ObservableObject {
         if at + 1 < clips.count { at += 1; begin(); return }
         word = nil
         guard silence else { again(); return }
-        // As long as the reciter took.
+        // As long as the reciter took, or longer for a reader who asked.
         turn = true
-        turnEnds = Date().addingTimeInterval(clips[once...].reduce(0) { $0 + $1.to - $1.from } / Double(rate))
+        turnEnds = Date().addingTimeInterval(clips[once...].reduce(0) { $0 + $1.to - $1.from } / Double(rate) * stretch)
     }
 
     private func again() {
